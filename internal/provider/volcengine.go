@@ -14,7 +14,7 @@ var volcengine = func() Definition {
 	const keys = "https://ark.volcengine.com/region:cn-beijing/apikey"
 	return Definition{
 		ID: "volcengine", Name: "Volcengine Ark", Group: groupCloud,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_VOLCENGINE",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_VOLCENGINE",
 		KeysURL:       keys,
 		ModelCatalog:  true, CatalogURL: base + "/models", CatalogAuth: "bearer",
 		endpoints: compatibleEndpoints(base, messages),

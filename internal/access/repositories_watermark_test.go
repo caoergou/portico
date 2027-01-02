@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 func TestConfigRevisionWatermarkAdvancesOnEveryMutationAndDeletion(t *testing.T) {
@@ -121,16 +121,16 @@ func TestConfigRevisionWatermarkAdvancesOnEveryMutationAndDeletion(t *testing.T)
 	// 3. Fixed model names (create, update, delete at lower revision than another slot).
 	for rev := int64(0); rev < 4; rev++ {
 		wm = mustAdvance("slot high", wm, func() error {
-			_, err := st.WriteModelSlot(ctx, ModelSlot{Name: "portico/high", PrimaryModel: "m-high", Revision: rev}, AuditEvent{Actor: "alice", AuthMethod: "session", RequestID: "r"})
+			_, err := st.WriteModelSlot(ctx, ModelSlot{Name: "tollarch/high", PrimaryModel: "m-high", Revision: rev}, AuditEvent{Actor: "alice", AuthMethod: "session", RequestID: "r"})
 			return err
 		})
 	}
 	wm = mustAdvance("slot low create (rev 1 < 4)", wm, func() error {
-		_, err := st.WriteModelSlot(ctx, ModelSlot{Name: "portico/low", PrimaryModel: "m-high", Revision: 0}, AuditEvent{Actor: "alice", AuthMethod: "session", RequestID: "r"})
+		_, err := st.WriteModelSlot(ctx, ModelSlot{Name: "tollarch/low", PrimaryModel: "m-high", Revision: 0}, AuditEvent{Actor: "alice", AuthMethod: "session", RequestID: "r"})
 		return err
 	})
 	wm = mustAdvance("slot low delete (rev 2 < 4)", wm, func() error {
-		_, err := st.WriteModelSlot(ctx, ModelSlot{Name: "portico/low", PrimaryModel: "", Revision: 1}, AuditEvent{Actor: "alice", AuthMethod: "session", RequestID: "r"})
+		_, err := st.WriteModelSlot(ctx, ModelSlot{Name: "tollarch/low", PrimaryModel: "", Revision: 1}, AuditEvent{Actor: "alice", AuthMethod: "session", RequestID: "r"})
 		return err
 	})
 

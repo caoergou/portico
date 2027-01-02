@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -216,5 +216,192 @@ func TestPostgresMemberLocksAreTakenInOrder(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPostgresOptionalReservationSkipsMemberLocksWhenUnused(t *testing.T) {
+	st := sharedAmountStore(t, postgresAccessTestDSN(t), 0)
+	blocker, err := st.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocker.Rollback()
+	if err := db.AcquireMemberLocks(t.Context(), db.DialectPostgres, blocker, []db.LockKey{memberLock("bob")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := st.WithOptionalReservationTx(ctx, bobInEng, func(_ context.Context, tx QuotaTx) error {
+		if tx.LocksOneMember() {
+			t.Error("expected LocksOneMember() == false before LockMembers is called")
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("optional reservation blocked on member lock without calling LockMembers: %v", err)
+	}
+	if err := blocker.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Must still wait on an exclusive store lock.
+	storeBlocker, err := st.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storeBlocker.Rollback()
+	if _, err := storeBlocker.Exec(`SELECT pg_advisory_xact_lock($1)`, pgWriteLockKey); err != nil {
+		t.Fatal(err)
+	}
+	short, stop := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	defer stop()
+	err = st.WithOptionalReservationTx(short, bobInEng, func(context.Context, QuotaTx) error {
+		t.Error("should not run while exclusive store lock is held")
+		return nil
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected optional reservation to wait for exclusive store lock, got %v", err)
+	}
+}
+
+func TestPostgresOptionalReservationLocksMembersAndGuards(t *testing.T) {
+	st := sharedAmountStore(t, postgresAccessTestDSN(t), 0)
+	attemptID, err := st.InsertAttemptIntent(t.Context(), AttemptIntent{RequestID: "opt-bob", UserID: "bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.WithOptionalReservationTx(t.Context(), bobInEng, func(ctx context.Context, tx QuotaTx) error {
+		if _, err := tx.ResolveGroupMemberIDs(ctx, "eng", "bob"); !errors.Is(err, errOutsideLocks) {
+			t.Errorf("ResolveGroupMemberIDs before LockMembers = %v, want errOutsideLocks", err)
+		}
+		if err := tx.SetPendingQuotaExemption(ctx, attemptID, true); !errors.Is(err, errOutsideLocks) {
+			t.Errorf("SetPendingQuotaExemption before LockMembers = %v, want errOutsideLocks", err)
+		}
+		if err := tx.LockMembers(ctx, bobInEng); err != nil {
+			return err
+		}
+		if !tx.LocksOneMember() {
+			t.Error("expected LocksOneMember() == true after LockMembers")
+		}
+		for mode, want := range map[string]int{"ShareLock": 2, "ExclusiveLock": 1} {
+			var n int
+			if err := tx.SQLTx().QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND mode = ?`, mode).Scan(&n); err != nil {
+				return err
+			}
+			if n != want {
+				t.Errorf("%s count = %d, want %d", mode, n, want)
+			}
+		}
+		return tx.SetPendingQuotaExemption(ctx, attemptID, true)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Falls back to exclusive store lock when group exceeds maxMemberLocks.
+	big := sharedAmountStore(t, postgresAccessTestDSN(t), maxMemberLocks-1)
+	if err := big.WithOptionalReservationTx(t.Context(), bobInEng, func(ctx context.Context, tx QuotaTx) error {
+		if err := tx.LockMembers(ctx, bobInEng); err != nil {
+			return err
+		}
+		if tx.LocksOneMember() {
+			t.Error("expected store-lock fallback for >maxMemberLocks group")
+		}
+		var excl int
+		if err := tx.SQLTx().QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND mode = 'ExclusiveLock'`).Scan(&excl); err != nil {
+			return err
+		}
+		if excl != 1 {
+			t.Errorf("ExclusiveLock count = %d, want 1", excl)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Falls back to exclusive store lock when a member's groups cannot be read.
+	bad := sharedAmountStore(t, postgresAccessTestDSN(t), 0)
+	if _, err := bad.DB().Exec(`UPDATE principals SET groups_json = '{' WHERE id = 'fred'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := bad.WithOptionalReservationTx(t.Context(), bobInEng, func(ctx context.Context, tx QuotaTx) error {
+		if err := tx.LockMembers(ctx, bobInEng); err != nil {
+			return err
+		}
+		if tx.LocksOneMember() {
+			t.Error("expected store-lock fallback for unreadable groups")
+		}
+		var excl int
+		if err := tx.SQLTx().QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND mode = 'ExclusiveLock'`).Scan(&excl); err != nil {
+			return err
+		}
+		if excl != 1 {
+			t.Errorf("ExclusiveLock count = %d, want 1", excl)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPostgresMemberAttemptTx(t *testing.T) {
+	st := sharedAmountStore(t, postgresAccessTestDSN(t), 0)
+	// Open a reservation lock for bob.
+	bobLock, err := st.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bobLock.Rollback()
+	if _, err := bobLock.Exec(`SELECT pg_advisory_xact_lock_shared($1)`, pgWriteLockKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AcquireMemberLocks(t.Context(), db.DialectPostgres, bobLock, []db.LockKey{memberLock("bob")}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// fred must proceed immediately beside bob's open reservation.
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := st.WithMemberAttemptTx(ctx, "fred", func(ctx context.Context, tx *sql.Tx) error {
+		var share, excl int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE mode = 'ShareLock'), COUNT(*) FILTER (WHERE mode = 'ExclusiveLock')
+			FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()`).Scan(&share, &excl); err != nil {
+			return err
+		}
+		if share != 1 || excl != 1 {
+			t.Errorf("locks share=%d excl=%d, want 1/1", share, excl)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WithMemberAttemptTx(fred) blocked by bob: %v", err)
+	}
+
+	// bob must wait on bob's member lock.
+	short, stop := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	defer stop()
+	if err := st.WithMemberAttemptTx(short, "bob", func(context.Context, *sql.Tx) error {
+		t.Error("bob attempt tx should wait on open bob reservation")
+		return nil
+	}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected WithMemberAttemptTx(bob) to block, got %v", err)
+	}
+	if err := bobLock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Must also wait on exclusive store lock.
+	storeLock, err := st.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storeLock.Rollback()
+	if _, err := storeLock.Exec(`SELECT pg_advisory_xact_lock($1)`, pgWriteLockKey); err != nil {
+		t.Fatal(err)
+	}
+	short2, stop2 := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	defer stop2()
+	if err := st.WithMemberAttemptTx(short2, "fred", func(context.Context, *sql.Tx) error {
+		t.Error("should wait on exclusive store lock")
+		return nil
+	}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected WithMemberAttemptTx(fred) to wait on exclusive store lock, got %v", err)
 	}
 }

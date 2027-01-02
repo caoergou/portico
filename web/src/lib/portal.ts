@@ -80,7 +80,7 @@ export function originRefusal(res: Response) {
 }
 
 export function responseError(res: Response) {
-  return refusals.get(res) ?? new PortalError(res.status, res.headers.get("X-Portico-Request-Id") ?? "")
+  return refusals.get(res) ?? new PortalError(res.status, res.headers.get("X-Tollarch-Request-Id") ?? "")
 }
 
 export function requestId(error: unknown): string {
@@ -101,12 +101,12 @@ export async function portalFetch(path: string, init: RequestInit = {}): Promise
   const method = (init.method ?? "GET").toUpperCase()
   // A sign-in GET normally has no Origin. Check the address before a key can
   // be entered or the browser can be sent to an identity provider.
-  if (method === "GET" && url.pathname === "/auth/info") headers.set("X-Portico-Console-Origin", base)
+  if (method === "GET" && url.pathname === "/auth/info") headers.set("X-Tollarch-Console-Origin", base)
   const owners = [...sessions.keys()]
   const res = await fetch(url.href, { ...init, headers, redirect: "error", credentials: withKey ? "omit" : "same-origin" })
   const error = res.status === 403 || (demoVersion && [429, 503].includes(res.status))
     ? (await res.clone().json().catch(() => null))?.error : undefined
-  const id = res.headers.get("X-Portico-Request-Id") ?? ""
+  const id = res.headers.get("X-Tollarch-Request-Id") ?? ""
   if (res.status === 403 && error?.code === "origin_mismatch") {
     refusals.set(res, new PortalError(403, id, "", "origin_mismatch", { expectedOrigin: publicOrigin(error.expected_origin) }))
   } else if (demoVersion && demoMessage(error?.code)) {
@@ -155,7 +155,7 @@ export async function portalJSON<T = void>(path: string, options: Options<T> = {
     // Do not attribute an earlier call to this check when the gateway and
     // browser clocks disagree. Exclude the ambiguous millisecond (or the
     // whole second on gateways that supply only the HTTP Date header).
-    const started = Date.parse(res.headers.get("X-Portico-Usage-Started") ?? "")
+    const started = Date.parse(res.headers.get("X-Tollarch-Usage-Started") ?? "")
     const boundary = Number.isFinite(started) ? started + 1 : Date.parse(res.headers.get("Date") ?? "") + 1000
     if (Number.isFinite(boundary)) options.onReadBoundary(boundary)
   }
@@ -176,7 +176,7 @@ async function sharedJSON(path: string, signal: AbortSignal): Promise<Payload> {
 }
 
 async function decode(res: Response): Promise<Payload> {
-  const id = res.headers.get("X-Portico-Request-Id") ?? ""
+  const id = res.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!res.ok) {
     const refusal = refusals.get(res)
     if (refusal) throw refusal

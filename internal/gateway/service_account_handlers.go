@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func (g *Gateway) serviceAccountAdmin(next http.HandlerFunc) http.HandlerFunc {

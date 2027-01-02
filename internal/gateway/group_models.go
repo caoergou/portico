@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // groupModelsChange names models as groupAccess.Models does.
@@ -37,7 +37,7 @@ func (g *Gateway) handleGroupModels(w http.ResponseWriter, r *http.Request) {
 	}
 	group := r.PathValue("group")
 	actor := g.auditActor(w, r)
-	event := access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod}
+	event := access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod, CreatedAt: actor.eventTime()}
 	add, addErr := g.managedNames(in.Add)
 	remove, removeErr := g.managedNames(in.Remove)
 	var revision string

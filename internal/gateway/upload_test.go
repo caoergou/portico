@@ -16,8 +16,8 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func auditRowOf(t *testing.T, e *env, id string) auditedRow {
@@ -51,12 +51,12 @@ func TestSlowUploadIsMeasured(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", body)
 	r.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	row := auditRowOf(t, e, w.Header().Get("X-Portico-Request-Id"))
+	row := auditRowOf(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 	if row.Upload == nil || row.Upload.Bytes != int64(len(pinChat)) || row.Upload.MS < 100 || row.Upload.MS > 10_000 {
 		t.Fatalf("upload: %+v", row.Upload)
 	}
@@ -94,7 +94,7 @@ func TestIncompleteUploadIsRecorded(t *testing.T) {
 			e := limitsFixture(t)
 			west, east := pinPool(t, e, chatAPI)
 			e.g.experimentalCapabilityHub.Store(true)
-			srv := httptest.NewUnstartedServer(e.g.Handler())
+			srv := httptest.NewUnstartedServer(e.requestHandler())
 			srv.Config.ReadTimeout = 300 * time.Millisecond
 			if !tc.timeout {
 				srv.Config.ReadTimeout = 20 * time.Second
@@ -113,7 +113,7 @@ func TestIncompleteUploadIsRecorded(t *testing.T) {
 					t.Fatal(err)
 				}
 				raw, _ := io.ReadAll(resp.Body)
-				if resp.StatusCode != http.StatusRequestTimeout || resp.Header.Get("X-Portico-Request-Id") == "" {
+				if resp.StatusCode != http.StatusRequestTimeout || resp.Header.Get("X-Tollarch-Request-Id") == "" {
 					t.Fatalf("%d %s", resp.StatusCode, raw)
 				}
 			} else {
@@ -189,7 +189,7 @@ func TestIncompleteTrialIsNotSent(t *testing.T) {
 				r.Header.Set("Authorization", "Bearer "+tc.key)
 				r.Header.Set("Content-Type", "application/json")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				e.g.Bus.Wait()
 				return w
 			}
@@ -202,7 +202,7 @@ func TestIncompleteTrialIsNotSent(t *testing.T) {
 				t.Fatalf("rows %+v", rows)
 			}
 			if tc.records == 1 {
-				if row := auditRowOf(t, e, w.Header().Get("X-Portico-Request-Id")); row.Origin != meter.OriginTrial || row.Charge != "not_billed" || row.Observed.Kind != observedNotSent {
+				if row := auditRowOf(t, e, w.Header().Get("X-Tollarch-Request-Id")); row.Origin != meter.OriginTrial || row.Charge != "not_billed" || row.Observed.Kind != observedNotSent {
 					t.Fatalf("record %+v", row)
 				}
 			}
@@ -248,7 +248,7 @@ func TestRefusalNamesOnlyKnownFields(t *testing.T) {
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("%s%s: %d %s", tool, top, w.Code, w.Body)
 		}
-		return auditRowOf(t, e, w.Header().Get("X-Portico-Request-Id"))
+		return auditRowOf(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 	}
 	for _, tc := range []struct{ tool, top, want string }{
 		{`,"eager_input_streaming":true`, ``, "tool.eager_input_streaming"},
@@ -273,7 +273,7 @@ func TestOperatorRequests(t *testing.T) {
 		if w := pinCall(e, "ka", "/v1/chat/completions", pinChat, nil); w.Code != http.StatusOK || first.Code != http.StatusOK {
 			t.Fatalf("%d %d", first.Code, w.Code)
 		}
-		id := first.Header().Get("X-Portico-Request-Id")
+		id := first.Header().Get("X-Tollarch-Request-Id")
 		path := filepath.Join(t.TempDir(), "op.sock")
 		stop, err := e.g.StartOperatorSocket(path)
 		if err != nil {
@@ -320,7 +320,7 @@ func TestOperatorRequests(t *testing.T) {
 	t.Run("memory", func(t *testing.T) { run(t, setup(t)) })
 	t.Run("sqlite", func(t *testing.T) {
 		e := setup(t)
-		st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+		st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

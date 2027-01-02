@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const (
@@ -26,7 +26,7 @@ func checkPaused(t *testing.T, e *env, w *httptest.ResponseRecorder, source, mes
 	if h := w.Header(); h.Get("Retry-After") != "" || h.Get("X-Should-Retry") != "false" {
 		t.Errorf("the refusal invites a retry: %v", h)
 	}
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	var record struct {
 		Rows []auditedRow `json:"rows"`
 	}
@@ -51,7 +51,7 @@ func TestPausedSpendingIsNamed(t *testing.T) {
 		checkPaused(t, e, limitsResponse(e, "POST", "/v1/messages", "", "kb", limitsChat), "person.month", yourPause)
 		checkPaused(t, e, limitsResponse(e, "POST", "/v1/search", "", "kb", `{"query":"test"}`), "person.month", yourPause)
 
-		zh := readActionable(t, actionableRequest(e.g.Handler(), "/v1/messages", "kb", "zh-CN", limitsChat), 402, "budget_exhausted")
+		zh := readActionable(t, actionableRequest(e.requestHandler(), "/v1/messages", "kb", "zh-CN", limitsChat), 402, "budget_exhausted")
 		if zh["message"] != "你的消费已暂停。请联系管理员恢复。" || zh["reason"] != "paused" {
 			t.Errorf("in Chinese: %v", zh)
 		}
@@ -115,7 +115,7 @@ func TestPauseWithUnreadableSharedLimit(t *testing.T) {
 			return limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", limitsChat)
 		}
 		checkPaused(t, e, chat(), "everyone.month", "The default spending limit for everyone is zero. Ask an administrator to change the default or set a limit for you.")
-		zh := readActionable(t, actionableRequest(e.g.Handler(), "/v1/messages", "kb", "zh-CN", limitsChat), 402, "budget_exhausted")
+		zh := readActionable(t, actionableRequest(e.requestHandler(), "/v1/messages", "kb", "zh-CN", limitsChat), 402, "budget_exhausted")
 		if zh["message"] != "全员默认花费上限为零。请联系管理员调整默认上限，或为你单独设置上限。" || zh["reason"] != "paused" || zh["limit_source"] != "everyone.month" {
 			t.Errorf("everyone zero in Chinese: %v", zh)
 		}

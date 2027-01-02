@@ -22,7 +22,7 @@ type MergeFormat string
 const (
 	// FormatJSON performs recursive key-level JSON object merging.
 	FormatJSON MergeFormat = "json"
-	// FormatTOMLManagedBlock performs in-place Portico managed block merging in TOML.
+	// FormatTOMLManagedBlock performs in-place Tollarch managed block merging in TOML.
 	FormatTOMLManagedBlock MergeFormat = "toml_managed_block"
 	// FormatENVManagedBlock merges the same kind of block into a file of NAME="value" lines.
 	FormatENVManagedBlock MergeFormat = "env_managed_block"
@@ -42,7 +42,7 @@ var (
 	// ErrBackupNotFound is returned when no valid backup exists for the requested target.
 	ErrBackupNotFound = errors.New("no valid backup found")
 	// ErrBackupUnreadable is returned when a backup exists but cannot be used.
-	ErrBackupUnreadable = errors.New("a Portico backup cannot be read")
+	ErrBackupUnreadable = errors.New("a Tollarch backup cannot be read")
 	// ErrPathTraversal is returned when a backup path or manifest entry attempts directory traversal.
 	ErrPathTraversal = errors.New("path traversal detected")
 	// ErrInvalidOptions is returned when required ApplyOptions fields are missing or invalid.
@@ -256,7 +256,7 @@ func (b backupRef) followUp() bool {
 		return entry.FollowUp
 	}
 	data, err := readBackup(b.dir, entry)
-	return err == nil && writtenByPortico(data)
+	return err == nil && writtenByTollarch(data)
 }
 
 // openBackups lists the backups of one file that were not restored yet, newest first.
@@ -408,14 +408,14 @@ func containsCredentials(content []byte) bool {
 		return false
 	}
 	s := string(content)
-	if ptcKeyPattern.MatchString(s) || skKeyPattern.MatchString(s) || bearerPattern.MatchString(s) {
+	if tlaKeyPattern.MatchString(s) || skKeyPattern.MatchString(s) || bearerPattern.MatchString(s) {
 		return true
 	}
 	return RedactSecrets(s) != s
 }
 
 func stageTempFile(dir string, content []byte, mode os.FileMode) (string, error) {
-	tmp, err := os.CreateTemp(dir, ".portico-tmp-*")
+	tmp, err := os.CreateTemp(dir, ".tollarch-tmp-*")
 	if err != nil {
 		return "", fmt.Errorf("create temp file: %w", err)
 	}
@@ -493,7 +493,7 @@ func createBackupSnapshot(backupRoot string, plan ChangePlan, backupCreds bool) 
 		Written:        hex.EncodeToString(written[:]),
 	}
 	if len(earlier) > 0 {
-		entry.FollowUp = earlier[0].entry().Written != "" || writtenByPortico(plan.OldContent)
+		entry.FollowUp = earlier[0].entry().Written != "" || writtenByTollarch(plan.OldContent)
 	}
 
 	var backupPath string

@@ -12,10 +12,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestResponsesMessagesDispatchCapabilityUnified(t *testing.T) {
@@ -77,7 +77,7 @@ func TestResponsesMessagesDispatchNonStreaming(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(reqBody))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
 		if w.Code != http.StatusOK {
@@ -138,7 +138,7 @@ func TestResponsesMessagesDispatchNonStreaming(t *testing.T) {
 			t.Fatalf("unexpected Responses usage: %+v", resp.Usage)
 		}
 
-		reqID := w.Header().Get("X-Portico-Request-Id")
+		reqID := w.Header().Get("X-Tollarch-Request-Id")
 		row := waitForAuditRow(t, e, reqID)
 		if row.Status != "ok" || row.RequestedModel != "pool" || len(row.Attempts) != 1 {
 			t.Fatalf("unexpected ledger row: %+v", row)
@@ -193,7 +193,7 @@ func TestResponsesMessagesDispatchNonStreaming(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"pool","input":"hi","store":false}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
 		if w.Code != http.StatusOK || hits.Load() != 1 || gotMaxTokens != 8192 {
@@ -335,7 +335,7 @@ func TestResponsesMessagesDispatchStreaming(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(reqBody))
 	req.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, req)
+	e.requestHandler().ServeHTTP(w, req)
 	e.g.Bus.Wait()
 
 	if w.Code != http.StatusOK || hits.Load() != 1 {
@@ -383,7 +383,7 @@ func TestResponsesMessagesDispatchStreaming(t *testing.T) {
 		t.Fatalf("sawCompleted=%v cached_tokens=%v, want true/200", sawCompleted, completedCached)
 	}
 
-	reqID := w.Header().Get("X-Portico-Request-Id")
+	reqID := w.Header().Get("X-Tollarch-Request-Id")
 	row := waitForAuditRow(t, e, reqID)
 	if row.Status != "ok" {
 		t.Fatalf("ledger status=%q, want ok", row.Status)
@@ -462,7 +462,7 @@ func TestResponsesMessagesDispatchThinkingAndApplyPatchRoundtrip(t *testing.T) {
 	r1 := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(turn1Req))
 	r1.Header.Set("Authorization", "Bearer kb")
 	w1 := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w1, r1)
+	e.requestHandler().ServeHTTP(w1, r1)
 	e.g.Bus.Wait()
 
 	if w1.Code != http.StatusOK {
@@ -519,7 +519,7 @@ func TestResponsesMessagesDispatchThinkingAndApplyPatchRoundtrip(t *testing.T) {
 		r2.Header.Set(sessionPinHeader, pin)
 	}
 	w2 := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w2, r2)
+	e.requestHandler().ServeHTTP(w2, r2)
 	e.g.Bus.Wait()
 
 	if w2.Code != http.StatusOK || hits.Load() != 2 {
@@ -583,7 +583,7 @@ func TestResponsesMessagesDispatchUnsupportedFeaturesNoFailover(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(tc.body))
 			req.Header.Set("Authorization", "Bearer kb")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 
 			if w.Code != http.StatusBadRequest {
@@ -592,9 +592,9 @@ func TestResponsesMessagesDispatchUnsupportedFeaturesNoFailover(t *testing.T) {
 			if primaryHits.Load() != 0 || backupHits.Load() != 0 {
 				t.Fatalf("unsupported feature triggered upstream/failover calls: primary=%d backup=%d", primaryHits.Load(), backupHits.Load())
 			}
-			reqID := w.Header().Get("X-Portico-Request-Id")
+			reqID := w.Header().Get("X-Tollarch-Request-Id")
 			if reqID == "" {
-				t.Fatal("missing X-Portico-Request-Id header on 400 response")
+				t.Fatal("missing X-Tollarch-Request-Id header on 400 response")
 			}
 			var env struct {
 				Error struct {

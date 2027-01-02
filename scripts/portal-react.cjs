@@ -297,7 +297,7 @@ for (const [name, same] of [['equal', true], ['strictEqual', true], ['notEqual',
   }
 }
 
-const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Portico-Request-Id': id } })
+const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Tollarch-Request-Id': id } })
 
 /** Lets a delayed read start and answer. */
 const settle = () => act(() => new Promise(done => setTimeout(done, 10)))
@@ -370,7 +370,7 @@ function panelHistory(win, path) {
       assert.ok(entries.length > 1)
       entries.pop()
       win.location = entries.at(-1).url
-      if (win.dispatchEvent(new Event('portico:before-popstate', { cancelable: true }))) win.dispatchEvent(new Event('popstate'))
+      if (win.dispatchEvent(new Event('tollarch:before-popstate', { cancelable: true }))) win.dispatchEvent(new Event('popstate'))
     },
   }
 }

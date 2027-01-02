@@ -23,23 +23,23 @@ func TestManagedProviderAttributionUsesAccountProvider(t *testing.T) {
 		body := `{"model":"pool","messages":[{"role":"user","content":"hi"}],"provider":{"only":["` + providerID + `"]}}`
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer kb")
-		req.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "pool", id))
+		req.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", id))
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
-		if w.Code != http.StatusOK || w.Header().Get("X-Portico-Request-Id") == "" {
+		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("member response: %d %v", w.Code, w.Header())
 		}
 		h := w.Result().Header.Clone()
-		h.Del("X-Portico-Request-Id")
+		h.Del("X-Tollarch-Request-Id")
 		return h
 	}
 	before := call("west-deployment", "west-relay")
-	if before.Get("X-Portico-Provider") != "west-relay" || before.Get("X-Portico-Fallback-From") != "" {
+	if before.Get("X-Tollarch-Provider") != "west-relay" || before.Get("X-Tollarch-Fallback-From") != "" {
 		t.Fatalf("unexpected member headers: %v", before)
 	}
 	setPoolProviders(t, e, map[string]string{"west-deployment": "shared-relay", "east-deployment": "shared-relay"})
-	before.Set("X-Portico-Provider", "shared-relay")
+	before.Set("X-Tollarch-Provider", "shared-relay")
 	after := call("west-deployment", "shared-relay")
 	p, err := e.g.Access.Authenticate("kb")
 	if err != nil {
@@ -60,7 +60,7 @@ func TestManagedProviderAttributionUsesAccountProvider(t *testing.T) {
 	if !reflect.DeepEqual(after, before) {
 		t.Fatalf("member headers did not follow the account provider: want=%v after=%v", before, after)
 	}
-	if got := call("east-deployment", "shared-relay").Get("X-Portico-Provider"); got != "shared-relay" {
+	if got := call("east-deployment", "shared-relay").Get("X-Tollarch-Provider"); got != "shared-relay" {
 		t.Fatalf("east member header = %q", got)
 	}
 	cands, err := e.g.candidates(p, "pool", ProviderPrefs{Only: []string{"shared-relay"}}, "")
@@ -87,10 +87,10 @@ func TestManagedProviderAttributionUsesAccountProvider(t *testing.T) {
 		t.Errorf("admin trace did not retain the custom endpoint title: %v", attempt)
 	}
 	const metricsToken = "synthetic-metrics-token"
-	t.Setenv("PORTICO_METRICS_TOKEN", metricsToken)
+	t.Setenv("TOLLARCH_METRICS_TOKEN", metricsToken)
 	code, _, raw = e.do(http.MethodGet, "/metrics", metricsToken, nil)
 	for _, want := range []string{
-		`portico_gen_ai_tokens_total{gen_ai_provider_name="shared-relay",gen_ai_request_model="pool",gen_ai_token_type="input"} 22`,
+		`tollarch_gen_ai_tokens_total{gen_ai_provider_name="shared-relay",gen_ai_request_model="pool",gen_ai_token_type="input"} 22`,
 		`gen_ai_client_token_usage{gen_ai_system="openai",gen_ai_operation_name="chat",gen_ai_request_model="pool",gen_ai_token_type="input"} 33`,
 	} {
 		if code != http.StatusOK || !strings.Contains(raw, want) {
@@ -164,15 +164,15 @@ func TestManagedResponseSupplierHeaders(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 			req.Header.Set("Authorization", "Bearer "+tc.key)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			wantProvider := "final-relay"
 			if tc.want == http.StatusForbidden {
 				wantProvider = ""
 			}
 			h := w.Result().Header
-			if w.Code != tc.want || h.Get("X-Portico-Request-Id") == "" ||
-				h.Get("X-Portico-Provider") != wantProvider || h.Get("X-Portico-Fallback-From") != tc.fallback {
+			if w.Code != tc.want || h.Get("X-Tollarch-Request-Id") == "" ||
+				h.Get("X-Tollarch-Provider") != wantProvider || h.Get("X-Tollarch-Fallback-From") != tc.fallback {
 				t.Fatalf("response attribution mismatch: status=%d headers=%v body=%s", w.Code, h, w.Body)
 			}
 			if strings.Contains(w.Body.String(), "private-") || (tc.stream && !strings.HasPrefix(h.Get("Content-Type"), "text/event-stream")) {
@@ -214,19 +214,19 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
-		if w.Code != http.StatusOK || w.Header().Get("X-Portico-Provider") != "provider-b" {
-			t.Fatalf("expected 200 from b, got status=%d provider=%q body=%s", w.Code, w.Header().Get("X-Portico-Provider"), w.Body.String())
+		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "provider-b" {
+			t.Fatalf("expected 200 from b, got status=%d provider=%q body=%s", w.Code, w.Header().Get("X-Tollarch-Provider"), w.Body.String())
 		}
 		if sawProviderField.Load() {
-			t.Fatal("Portico forwarded private 'provider' routing object upstream")
+			t.Fatal("Tollarch forwarded private 'provider' routing object upstream")
 		}
 		if aHits.Load() != 0 || bHits.Load() != 1 {
 			t.Fatalf("unexpected hit counts: a=%d b=%d, want 0/1", aHits.Load(), bHits.Load())
 		}
-		t.Logf("request_id=%s", w.Header().Get("X-Portico-Request-Id"))
+		t.Logf("request_id=%s", w.Header().Get("X-Tollarch-Request-Id"))
 
 		// 2. When b fails (429) with only=["provider-b"] and allow_fallbacks=false, never fail over to a.
 		bStatus.Store(http.StatusTooManyRequests)
@@ -237,13 +237,13 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req2.Header.Set("Authorization", "Bearer kb")
 		w2 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w2, req2)
+		e.requestHandler().ServeHTTP(w2, req2)
 		e.g.Bus.Wait()
 
 		if w2.Code != http.StatusTooManyRequests || aHits.Load() != 0 || bHits.Load() != 2 {
 			t.Fatalf("expected 429 without fallback to a, got status=%d a=%d b=%d", w2.Code, aHits.Load(), bHits.Load())
 		}
-		t.Logf("request_id=%s", w2.Header().Get("X-Portico-Request-Id"))
+		t.Logf("request_id=%s", w2.Header().Get("X-Tollarch-Request-Id"))
 	})
 
 	t.Run("allow_fallbacks_false_without_only_truncates_to_first", func(t *testing.T) {
@@ -262,7 +262,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
 		if w.Code != http.StatusTooManyRequests || aHits.Load() != 1 || bHits.Load() != 0 {
@@ -286,10 +286,10 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
-		if w.Code != http.StatusOK || w.Header().Get("X-Portico-Provider") != "provider-b" || aHits.Load() != 0 || bHits.Load() != 1 {
-			t.Fatalf("order preference ignored at equal priority: status=%d prov=%q a=%d b=%d", w.Code, w.Header().Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "provider-b" || aHits.Load() != 0 || bHits.Load() != 1 {
+			t.Fatalf("order preference ignored at equal priority: status=%d prov=%q a=%d b=%d", w.Code, w.Header().Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 		}
 
 		// ignore excludes b even if b has equal/higher priority.
@@ -300,10 +300,10 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req2.Header.Set("Authorization", "Bearer kb")
 		w2 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w2, req2)
+		e.requestHandler().ServeHTTP(w2, req2)
 		e.g.Bus.Wait()
-		if w2.Code != http.StatusOK || w2.Header().Get("X-Portico-Provider") != "provider-a" || aHits.Load() != 1 || bHits.Load() != 1 {
-			t.Fatalf("ignore filter failed: status=%d prov=%q a=%d b=%d", w2.Code, w2.Header().Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+		if w2.Code != http.StatusOK || w2.Header().Get("X-Tollarch-Provider") != "provider-a" || aHits.Load() != 1 || bHits.Load() != 1 {
+			t.Fatalf("ignore filter failed: status=%d prov=%q a=%d b=%d", w2.Code, w2.Header().Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 		}
 		if got := wrrProvider(t, e, `"hi"`, `,"provider":{"order":["dep-b"]}`); got != "provider-a" {
 			t.Fatalf("deployment ID influenced provider.order: %q", got)
@@ -355,15 +355,15 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 				fmt.Sprintf(`{"model":"shared","provider":{"only":[%q]},"messages":[{"role":"user","content":"hi"}]}`, id)))
 			req.Header.Set("Authorization", "Bearer kb")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			if w.Code != http.StatusServiceUnavailable || connAHits.Load() != 0 || connBHits.Load() != 0 ||
-				w.Header().Get("X-Portico-Provider") != "" || strings.Contains(w.Body.String(), id) {
+				w.Header().Get("X-Tollarch-Provider") != "" || strings.Contains(w.Body.String(), id) {
 				t.Fatalf("internal ID matched provider.only: status=%d a=%d b=%d body=%s", w.Code, connAHits.Load(), connBHits.Load(), w.Body.String())
 			}
 		}
 
-		// Invalid/conflicting provider object returns 400 invalid_request_error with X-Portico-Request-Id and 0 upstream hits.
+		// Invalid/conflicting provider object returns 400 invalid_request_error with X-Tollarch-Request-Id and 0 upstream hits.
 		for _, tc := range []struct {
 			name, path, body, headerPin, wantCode string
 		}{
@@ -380,20 +380,20 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 				badReq := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
 				badReq.Header.Set("Authorization", "Bearer kb")
 				if deployment, ok := strings.CutPrefix(tc.headerPin, "pin:"); ok {
-					badReq.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "shared", deployment))
+					badReq.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "shared", deployment))
 				} else if tc.headerPin != "" {
-					badReq.Header.Set("X-Portico-Channel", tc.headerPin)
+					badReq.Header.Set("X-Tollarch-Channel", tc.headerPin)
 				}
 				badW := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(badW, badReq)
+				e.requestHandler().ServeHTTP(badW, badReq)
 				e.g.Bus.Wait()
 
 				if badW.Code != http.StatusBadRequest || connAHits.Load() != beforeA || connBHits.Load() != beforeB {
 					t.Fatalf("expected 400 with 0 upstream hits, got status=%d a=%d b=%d body=%s", badW.Code, connAHits.Load(), connBHits.Load(), badW.Body.String())
 				}
-				reqID := badW.Header().Get("X-Portico-Request-Id")
+				reqID := badW.Header().Get("X-Tollarch-Request-Id")
 				if reqID == "" {
-					t.Fatal("missing X-Portico-Request-Id on 400 routing policy error")
+					t.Fatal("missing X-Tollarch-Request-Id on 400 routing policy error")
 				}
 				var env struct {
 					Type      string `json:"type"`

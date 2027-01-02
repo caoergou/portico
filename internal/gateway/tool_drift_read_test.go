@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/mcp"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/mcp"
 )
 
 const docsPlugin, docsSearch, docsWhoami = "mcp-demo-docs", "mcp-demo-docs__search-doc", "mcp-demo-docs__whoami"
@@ -168,7 +168,7 @@ func TestUnreadableToolVersionsRefuseCalls(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer ka")
 			r.Header.Set("Accept-Language", language)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			if got := w.Body.String(); !strings.Contains(got, says) || !strings.Contains(got, "request_id: ") {
 				t.Errorf("%s: %s", language, got)
 			}

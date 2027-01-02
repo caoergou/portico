@@ -278,7 +278,7 @@ func parseAnthropicSSE(t *testing.T, raw string) []parsedSSEEvent {
 }
 
 func TestExtractCompatWarningsAllLines(t *testing.T) {
-	const key = "X-Portico-Compat-Warnings"
+	const key = "X-Tollarch-Compat-Warnings"
 	hdr := http.Header{key: {"", " alpha , ,Beta, alpha ", "beta, Beta ,gamma"}}
 	if got := ExtractCompatWarnings(hdr); !slices.Equal(got, []string{"alpha", "Beta", "beta", "gamma"}) {
 		t.Errorf("warnings = %q", got)
@@ -297,7 +297,7 @@ func TestAddCompatWarnings(t *testing.T) {
 	}
 	AddCompatWarnings(hdr, " one, Two ", "one,two")
 	AddCompatWarnings(hdr, "Two,three")
-	if got := hdr.Values("X-Portico-Compat-Warnings"); !slices.Equal(got, []string{"one,Two,two,three"}) {
+	if got := hdr.Values("X-Tollarch-Compat-Warnings"); !slices.Equal(got, []string{"one,Two,two,three"}) {
 		t.Errorf("merged warnings = %q", got)
 	}
 }

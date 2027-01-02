@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestLimitOrderPerPeriod(t *testing.T) {

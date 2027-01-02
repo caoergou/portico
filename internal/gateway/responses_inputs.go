@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 // Managed members share a channel credential, so a caller must supply its

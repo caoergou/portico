@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -14,7 +15,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/caoergou/portico/internal/envyaml"
+	"github.com/caoergou/tollarch/internal/envyaml"
 )
 
 // Config is the whole gateway configuration.
@@ -46,8 +47,50 @@ type Config struct {
 	// IPRetentionDays is how long the source IPs of requests, and sign-ins with theirs, are kept. Read it with IPRetention.
 	IPRetentionDays *int `yaml:"ip_retention_days"`
 	// Archive controls the opt-in ARC0 request/response archive plugin (strictly disabled by default; INV-08).
-	Archive            *ArchiveConfig `yaml:"archive"`
+	Archive *ArchiveConfig `yaml:"archive"`
+	// Upload configures progress-based request body read timeouts for slow links.
+	Upload *UploadConfig `yaml:"upload"`
+	// HostedSearch configures bounded pessimistic spend holds for provider-hosted web search tools.
+	HostedSearch       *HostedSearchConfig `yaml:"hosted_search"`
 	publicURLDefaulted bool
+}
+
+// Defaults and bounds for progress-based request body upload timeouts.
+const (
+	DefaultUploadMinBytesPerSec = 4096
+	MinUploadMinBytesPerSec     = 1024
+	MaxUploadMinBytesPerSec     = 100 << 20
+	DefaultUploadMaxDuration    = 15 * time.Minute
+	MinUploadMaxDuration        = 5 * time.Second
+	MaxUploadMaxDuration        = time.Hour
+)
+
+// Defaults and bounds for bounded pessimistic hosted web search holds.
+const (
+	DefaultHostedSearchCap           = 8
+	DefaultHostedSearchUnboundedCap  = 10
+	MinHostedSearchCap               = 1
+	MaxHostedSearchCap               = 100
+	DefaultHostedSearchMaxCap        = 20
+	DefaultHostedSearchContextBuffer = 8192
+	MinHostedSearchContextBuffer     = 0
+	MaxHostedSearchContextBuffer     = 262144
+)
+
+// HostedSearchConfig configures pessimistic reservation caps and context buffers
+// for recognized priced provider-hosted web search tools under spending limits.
+type HostedSearchConfig struct {
+	DefaultCap                   *int   `yaml:"default_cap"`
+	MaxCap                       *int   `yaml:"max_cap"`
+	ContextBufferTokensPerSearch *int   `yaml:"context_buffer_tokens_per_search"`
+	StrictZeroOverdraft          bool   `yaml:"strict_zero_overdraft"`
+	strictZeroOverdraftRaw       string `yaml:"-"`
+}
+
+// UploadConfig configures progress-based deadlines for inbound model/upload bodies.
+type UploadConfig struct {
+	MinBytesPerSec *int   `yaml:"min_bytes_per_sec"`
+	MaxDuration    string `yaml:"max_duration"`
 }
 
 // ArchiveScopeRule configures an opt-in archive tier for a group or key ID.
@@ -66,7 +109,7 @@ type ArchiveConfig struct {
 	Rules             []ArchiveScopeRule `yaml:"rules"`
 }
 
-// User is a person known to Portico.
+// User is a person known to Tollarch.
 type User struct {
 	Name   string   `yaml:"name"`
 	Email  string   `yaml:"email"`
@@ -113,11 +156,26 @@ func IsExactOIDCGroup(name string) bool {
 
 // Builtin returns the configuration used when no file was selected.
 func Builtin() (*Config, error) {
-	data := os.Getenv("PORTICO_DATA_DIR")
+	data := os.Getenv("TOLLARCH_DATA_DIR")
 	if data == "" {
 		data = "/data"
 	}
-	c := Config{Profile: "selfhost", Listen: os.Getenv("PORTICO_LISTEN"), PublicURL: os.Getenv("PORTICO_PUBLIC_URL"), Database: filepath.Join(data, "portico.db"), CatalogURL: os.Getenv("PORTICO_CATALOG_URL"), OIDC: &OIDC{Issuer: os.Getenv("PORTICO_OIDC_ISSUER"), ClientID: os.Getenv("PORTICO_OIDC_CLIENT_ID"), ClientSecret: os.Getenv("PORTICO_OIDC_CLIENT_SECRET"), AdminSubject: os.Getenv("PORTICO_ADMIN_SUB"), SessionSecret: os.Getenv("PORTICO_SESSION_SECRET"), UserClaim: "sub", DefaultGroups: []string{"selfhost"}}, Groups: map[string]Group{"selfhost": {Allow: []string{"model:upstream/*"}}}}
+	database := filepath.Join(data, "tollarch.db")
+	if os.Getenv("TOLLARCH_DATABASE_URL") == "" && os.Getenv("DATABASE_URL") == "" && os.Getenv("TOLLARCH_DATABASE") == "" {
+		// A reused data volume must not silently start a second, empty ledger.
+		legacy := filepath.Join(data, "portico.db")
+		if _, err := os.Lstat(legacy); err == nil {
+			if _, err := os.Lstat(database); err == nil {
+				return nil, errors.New("both portico.db and tollarch.db exist: select the database explicitly")
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+			database = legacy
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+	c := Config{Profile: "selfhost", Listen: os.Getenv("TOLLARCH_LISTEN"), PublicURL: os.Getenv("TOLLARCH_PUBLIC_URL"), Database: database, CatalogURL: os.Getenv("TOLLARCH_CATALOG_URL"), OIDC: &OIDC{Issuer: os.Getenv("TOLLARCH_OIDC_ISSUER"), ClientID: os.Getenv("TOLLARCH_OIDC_CLIENT_ID"), ClientSecret: os.Getenv("TOLLARCH_OIDC_CLIENT_SECRET"), AdminSubject: os.Getenv("TOLLARCH_ADMIN_SUB"), SessionSecret: os.Getenv("TOLLARCH_SESSION_SECRET"), UserClaim: "sub", DefaultGroups: []string{"selfhost"}}, Groups: map[string]Group{"selfhost": {Allow: []string{"model:upstream/*"}}}}
 	c.PublicURLConfigured = c.PublicURL != ""
 	if c.Listen == "" {
 		c.Listen = ":8080"
@@ -135,7 +193,7 @@ func Builtin() (*Config, error) {
 	c.OptionalPluginDirs = append(c.OptionalPluginDirs, struct {
 		Path       string   `yaml:"path"`
 		WhenAnyEnv []string `yaml:"when_any_env"`
-	}{"/etc/portico/selfhost/plugins", []string{"PORTICO_UPSTREAM_MODEL", "PORTICO_UPSTREAM_BASE_URL", "PORTICO_SECRET_MODEL_UPSTREAM_API_KEY"}})
+	}{"/etc/tollarch/selfhost/plugins", []string{"TOLLARCH_UPSTREAM_MODEL", "TOLLARCH_UPSTREAM_BASE_URL", "TOLLARCH_SECRET_MODEL_UPSTREAM_API_KEY"}})
 	c.defaults()
 	return &c, c.validate()
 }
@@ -184,13 +242,13 @@ func (c *Config) defaults() {
 		}
 	}
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
-	for _, envKey := range []string{"PORTICO_DATABASE_URL", "DATABASE_URL", "PORTICO_DATABASE"} {
+	for _, envKey := range []string{"TOLLARCH_DATABASE_URL", "DATABASE_URL", "TOLLARCH_DATABASE"} {
 		if raw := strings.TrimSpace(os.Getenv(envKey)); raw != "" {
 			c.Database = raw
 			break
 		}
 	}
-	if raw := strings.TrimSpace(os.Getenv("PORTICO_IP_RETENTION_DAYS")); raw != "" {
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_IP_RETENTION_DAYS")); raw != "" {
 		days, _ := strconv.Atoi(raw) // validate refuses the 0 of a malformed value
 		c.IPRetentionDays = &days
 	}
@@ -198,7 +256,7 @@ func (c *Config) defaults() {
 	for i, item := range c.TrustedProxies {
 		c.TrustedProxies[i] = strings.TrimSpace(item)
 	}
-	if raw := strings.TrimSpace(os.Getenv("PORTICO_TRUSTED_PROXIES")); raw != "" {
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_TRUSTED_PROXIES")); raw != "" {
 		var proxies []string
 		for _, item := range strings.Split(raw, ",") {
 			if tok := strings.TrimSpace(item); tok != "" {
@@ -209,6 +267,64 @@ func (c *Config) defaults() {
 			c.TrustedProxies = []string{raw}
 		} else {
 			c.TrustedProxies = proxies
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_UPLOAD_MIN_BYTES_PER_SEC")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateUpload refuses malformed values
+		}
+		if c.Upload == nil {
+			c.Upload = &UploadConfig{}
+		}
+		c.Upload.MinBytesPerSec = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_UPLOAD_MAX_DURATION")); raw != "" {
+		if c.Upload == nil {
+			c.Upload = &UploadConfig{}
+		}
+		c.Upload.MaxDuration = raw
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_DEFAULT_CAP")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateHostedSearch refuses malformed values
+		}
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		c.HostedSearch.DefaultCap = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_MAX_CAP")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateHostedSearch refuses malformed values
+		}
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		c.HostedSearch.MaxCap = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_CONTEXT_BUFFER_TOKENS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateHostedSearch refuses malformed values
+		}
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		c.HostedSearch.ContextBufferTokensPerSearch = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_STRICT_ZERO_OVERDRAFT")); raw != "" {
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			c.HostedSearch.strictZeroOverdraftRaw = raw
+		} else {
+			c.HostedSearch.StrictZeroOverdraft = b
+			c.HostedSearch.strictZeroOverdraftRaw = ""
 		}
 	}
 }
@@ -318,6 +434,12 @@ func (c *Config) validate() error {
 	if err := c.validateArchive(); err != nil {
 		return err
 	}
+	if err := c.validateUpload(); err != nil {
+		return err
+	}
+	if err := c.validateHostedSearch(); err != nil {
+		return err
+	}
 	groupAdmin := false
 	if oidc := c.OIDC; oidc != nil {
 		if len(oidc.Scopes) > 0 && !slices.Contains(oidc.Scopes, "openid") {
@@ -332,7 +454,7 @@ func (c *Config) validate() error {
 				return fmt.Errorf("oidc.group_map requires nonempty names without wildcards")
 			}
 			if _, ok := c.Groups[group]; !ok {
-				return fmt.Errorf("oidc.group_map refers to an unknown Portico group")
+				return fmt.Errorf("oidc.group_map refers to an unknown Tollarch group")
 			}
 		}
 		for _, name := range oidc.AdminGroups {
@@ -413,10 +535,10 @@ func (c *Config) validateArchive() error {
 	if dbPath := LocalDatabasePath(c.Database); dbPath != "" {
 		protected = append(protected, filepath.Dir(dbPath))
 	}
-	if envData := strings.TrimSpace(os.Getenv("PORTICO_DATA_DIR")); envData != "" {
+	if envData := strings.TrimSpace(os.Getenv("TOLLARCH_DATA_DIR")); envData != "" {
 		protected = append(protected, envData)
 	}
-	if envKeys := strings.TrimSpace(os.Getenv("PORTICO_KEYS_DIR")); envKeys != "" {
+	if envKeys := strings.TrimSpace(os.Getenv("TOLLARCH_KEYS_DIR")); envKeys != "" {
 		protected = append(protected, envKeys)
 	}
 	arcAbs, err := filepath.Abs(c.Archive.Dir)
@@ -437,6 +559,116 @@ func (c *Config) validateArchive() error {
 		}
 	}
 	return nil
+}
+
+func (c *Config) validateUpload() error {
+	if c.Upload == nil {
+		return nil
+	}
+	if c.Upload.MinBytesPerSec != nil {
+		if rate := *c.Upload.MinBytesPerSec; rate < MinUploadMinBytesPerSec || rate > MaxUploadMinBytesPerSec {
+			return fmt.Errorf("upload.min_bytes_per_sec requires a whole number between %d and %d bytes/sec", MinUploadMinBytesPerSec, MaxUploadMinBytesPerSec)
+		}
+	}
+	if raw := strings.TrimSpace(c.Upload.MaxDuration); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < MinUploadMaxDuration || d > MaxUploadMaxDuration {
+			return fmt.Errorf("upload.max_duration requires a duration between %s and %s", MinUploadMaxDuration, MaxUploadMaxDuration)
+		}
+	}
+	return nil
+}
+
+// UploadMinBytesPerSec returns the minimum sustained upload rate in bytes per second.
+func (c *Config) UploadMinBytesPerSec() int {
+	if c == nil || c.Upload == nil || c.Upload.MinBytesPerSec == nil || *c.Upload.MinBytesPerSec <= 0 {
+		return DefaultUploadMinBytesPerSec
+	}
+	return *c.Upload.MinBytesPerSec
+}
+
+// UploadMaxDuration returns the maximum wall-clock duration allowed for one upload body.
+func (c *Config) UploadMaxDuration() time.Duration {
+	if c == nil || c.Upload == nil {
+		return DefaultUploadMaxDuration
+	}
+	raw := strings.TrimSpace(c.Upload.MaxDuration)
+	if raw == "" {
+		return DefaultUploadMaxDuration
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return DefaultUploadMaxDuration
+	}
+	return d
+}
+
+// HasExplicitUploadPolicy reports whether the operator explicitly configured upload progress bounds.
+func (c *Config) HasExplicitUploadPolicy() bool {
+	return c != nil && c.Upload != nil && (c.Upload.MinBytesPerSec != nil || strings.TrimSpace(c.Upload.MaxDuration) != "")
+}
+
+func (c *Config) validateHostedSearch() error {
+	if c.HostedSearch == nil {
+		return nil
+	}
+	if raw := strings.TrimSpace(c.HostedSearch.strictZeroOverdraftRaw); raw != "" {
+		return fmt.Errorf("hosted_search.strict_zero_overdraft requires a boolean value")
+	}
+	maxCap := DefaultHostedSearchMaxCap
+	if c.HostedSearch.MaxCap != nil {
+		if *c.HostedSearch.MaxCap < MinHostedSearchCap || *c.HostedSearch.MaxCap > MaxHostedSearchCap {
+			return fmt.Errorf("hosted_search.max_cap requires a whole number between %d and %d", MinHostedSearchCap, MaxHostedSearchCap)
+		}
+		maxCap = *c.HostedSearch.MaxCap
+	}
+	if c.HostedSearch.DefaultCap != nil {
+		if *c.HostedSearch.DefaultCap < MinHostedSearchCap || *c.HostedSearch.DefaultCap > maxCap {
+			return fmt.Errorf("hosted_search.default_cap requires a whole number between %d and %d", MinHostedSearchCap, maxCap)
+		}
+	}
+	if c.HostedSearch.ContextBufferTokensPerSearch != nil {
+		if buf := *c.HostedSearch.ContextBufferTokensPerSearch; buf < MinHostedSearchContextBuffer || buf > MaxHostedSearchContextBuffer {
+			return fmt.Errorf("hosted_search.context_buffer_tokens_per_search requires a whole number between %d and %d", MinHostedSearchContextBuffer, MaxHostedSearchContextBuffer)
+		}
+	}
+	return nil
+}
+
+// HostedSearchMaxCap returns the maximum allowed hosted web search cap per request.
+func (c *Config) HostedSearchMaxCap() int64 {
+	if c == nil || c.HostedSearch == nil || c.HostedSearch.MaxCap == nil || *c.HostedSearch.MaxCap < MinHostedSearchCap {
+		return DefaultHostedSearchMaxCap
+	}
+	return int64(*c.HostedSearch.MaxCap)
+}
+
+// HostedSearchDefaultCap returns the default pessimistic search cap clamped to HostedSearchMaxCap.
+func (c *Config) HostedSearchDefaultCap(ruleDefault int64, wireCapped bool) int64 {
+	maxCap := c.HostedSearchMaxCap()
+	if c != nil && c.HostedSearch != nil && c.HostedSearch.DefaultCap != nil && *c.HostedSearch.DefaultCap >= MinHostedSearchCap {
+		return min(int64(*c.HostedSearch.DefaultCap), maxCap)
+	}
+	if ruleDefault >= MinHostedSearchCap {
+		return min(ruleDefault, maxCap)
+	}
+	if wireCapped {
+		return min(int64(DefaultHostedSearchCap), maxCap)
+	}
+	return min(int64(DefaultHostedSearchUnboundedCap), maxCap)
+}
+
+// HostedSearchContextBufferTokens returns the pessimistic extra input tokens reserved per search call.
+func (c *Config) HostedSearchContextBufferTokens() int64 {
+	if c == nil || c.HostedSearch == nil || c.HostedSearch.ContextBufferTokensPerSearch == nil || *c.HostedSearch.ContextBufferTokensPerSearch < MinHostedSearchContextBuffer {
+		return DefaultHostedSearchContextBuffer
+	}
+	return int64(*c.HostedSearch.ContextBufferTokensPerSearch)
+}
+
+// HostedSearchStrictZeroOverdraft reports whether non-wire-capped hosted search tools must be refused under spending limits.
+func (c *Config) HostedSearchStrictZeroOverdraft() bool {
+	return c != nil && c.HostedSearch != nil && c.HostedSearch.StrictZeroOverdraft
 }
 
 // LocalDatabasePath returns the local filesystem path when raw configures a SQLite

@@ -3,7 +3,7 @@ package access
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // An active read is compatible with serving traffic but conflicts with ALTER
@@ -32,6 +32,7 @@ func TestPostgresRestartWhileReadingLimits(t *testing.T) {
 	for _, tc := range []struct{ name, query string }{
 		{"groups", "SELECT shared_pool_currency FROM groups LIMIT 0"},
 		{"api_keys", "SELECT sub_budget_currency FROM api_keys LIMIT 0"},
+		{"ledger_events", "SELECT cost_estimated FROM ledger_events LIMIT 0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader, err := pool.BeginTx(ctx, nil)

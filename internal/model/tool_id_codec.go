@@ -13,8 +13,8 @@ import (
 const (
 	// MaxToolCallIDLen is Anthropic Messages' hard 64-character tool_use.id limit.
 	MaxToolCallIDLen = 64
-	// SanitizedToolIDPrefix identifies deterministically hashed Portico tool call IDs.
-	SanitizedToolIDPrefix = "ptc_"
+	// SanitizedToolIDPrefix identifies deterministically hashed Tollarch tool call IDs.
+	SanitizedToolIDPrefix = "tla_"
 	// NamespaceToolSeparator joins namespace and tool name when flattened.
 	NamespaceToolSeparator = "__"
 	// MaxNamespaceToolsDescriptionBytes caps total copied namespace description bytes at 8 MiB.
@@ -77,7 +77,7 @@ func IsValidToolCallID(id string) bool {
 }
 
 // SanitizeToolCallID returns id unchanged if it already satisfies ^[a-zA-Z0-9_-]{1,64}$,
-// or deterministically hashes it to ptc_<32-char-base64url> (36 chars total).
+// or deterministically hashes it to tla_<32-char-base64url> (36 chars total).
 func SanitizeToolCallID(id string) string {
 	if IsValidToolCallID(id) {
 		return id
@@ -150,11 +150,6 @@ func NewNamespaceToolCodec() *NamespaceToolCodec {
 	}
 }
 
-// HasMappings reports whether any namespace tools were flattened.
-func (c *NamespaceToolCodec) HasMappings() bool {
-	return c != nil && len(c.flatToOrigin) > 0
-}
-
 // FlattenName returns namespace__name when namespace is non-empty.
 func FlattenNamespaceToolName(namespace, name string) string {
 	if namespace == "" {
@@ -191,17 +186,4 @@ func (c *NamespaceToolCodec) Restore(flatName string) (namespace, name string, o
 		return "", flatName, false
 	}
 	return orig.Namespace, orig.Name, true
-}
-
-// ApplyToItem mutates a Responses function_call / custom_tool_call item map in place
-// to restore its original "namespace" and "name" fields if it came from a flattened namespace tool.
-func (c *NamespaceToolCodec) ApplyToItem(item map[string]any) {
-	if c == nil || item == nil {
-		return
-	}
-	flatName, _ := item["name"].(string)
-	if ns, origName, ok := c.Restore(flatName); ok {
-		item["namespace"] = ns
-		item["name"] = origName
-	}
 }

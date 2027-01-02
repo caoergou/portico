@@ -2,11 +2,11 @@
 
 [English](roadmap.md)
 
-Portico 帮一个组织管理模型访问：谁能调用，能花多少，发生了什么。优先做两类事：减少管理员要反复处理的工作，缩短一个人从安装到发出第一条请求的时间。
+Tollarch 帮一个组织管理模型访问：谁能调用，能花多少，发生了什么。优先做两类事：减少管理员要反复处理的工作，缩短一个人从安装到发出第一条请求的时间。
 
 ## 当前源码可体验
 
-用模拟供应商[运行本地演示](https://github.com/caoergou/portico/blob/main/README.zh-CN.md#体验-portico)，或[新建自托管实例](guide/install.zh-CN.md)。从两个角色查看同一次调用。试用个人密钥、有负责人的服务账号、组共用额度、任务会话、按计费分组对账、费用 CSV 和固定模型名。接入真实用户前，请先了解[当前限制](known-limitations.zh-CN.md)。
+用模拟供应商[运行本地演示](https://github.com/caoergou/tollarch/blob/main/README.zh-CN.md#体验-tollarch)，或[新建自托管实例](guide/install.zh-CN.md)。从两个角色查看同一次调用。试用个人密钥、有负责人的服务账号、组共用额度、任务会话、按计费分组对账、费用 CSV 和固定模型名。接入真实用户前，请先了解[当前限制](known-limitations.zh-CN.md)。
 
 - 在待办中[核对供应商变更](guide/connect-provider.zh-CN.md#供应商调整模型或价格时)，收到调价或停用提醒后先看谁用过该模型。
 - [保留固定模型名，更换模型](guide/connect-provider.zh-CN.md#保留固定模型名更换模型)。确认前核对客户端需求、权限和备选顺序。
@@ -27,7 +27,7 @@ Portico 帮一个组织管理模型访问：谁能调用，能花多少，发生
 
 - **首次使用者独立完成**，记录用时和求助步骤。
 - 装有 Docker 的空白主机 → 接入**真实供应商** → 发请求。
-- 运行 `portico setup` → 从客户端再发一次 → 在**我的用量**核对两笔费用。
+- 运行 `tollarch setup` → 从客户端再发一次 → 在**我的用量**核对两笔费用。
 - 六个一键配置客户端逐一走完配置和请求流程。
 
 </details>
@@ -105,7 +105,7 @@ Portico 帮一个组织管理模型访问：谁能调用，能花多少，发生
 </summary>
 
 - 用演示逐条验证 **README** 和首页首屏的说法。
-- 按[产品范围里的四条规则](https://github.com/caoergou/portico/blob/main/PRODUCT.md#how-we-describe-portico)核查对比内容。
+- 按[产品范围里的四条规则](https://github.com/caoergou/tollarch/blob/main/PRODUCT.md#how-we-describe-tollarch)核查对比内容。
 
 </details>
 
@@ -134,19 +134,19 @@ Portico 帮一个组织管理模型访问：谁能调用，能花多少，发生
 2. **新模型发布当天可用。** 模型目录和供应商预设跟上供应商的发布。
 3. **国内供应商与 Coding 套餐。** 补齐预设和价格。按同一汇率核对阿里云百炼一天的 DeepSeek 账单，覆盖高峰和闲时，目标误差不超过 2%。
 4. **从其他网关迁入。** 导入已有的供应商、成员和密钥配置。
-5. **贡献一份供应商预设。** 写一份清单就能提交，说明见[贡献指南](https://github.com/caoergou/portico/blob/main/CONTRIBUTING.md)。
+5. **贡献一份供应商预设。** 写一份清单就能提交，说明见[贡献指南](https://github.com/caoergou/tollarch/blob/main/CONTRIBUTING.md)。
 
 ## 下一个版本
 
-- **远程工具服务与生图。** 现在由默认关闭的 `PORTICO_EXPERIMENTAL_CAPABILITY_HUB` 控制。
+- **远程工具服务与生图。** 现在由默认关闭的 `TOLLARCH_EXPERIMENTAL_CAPABILITY_HUB` 控制。
 - **只看本计费分组的角色。** 让对预算负责的人不必成为网关管理员也能查看本计费分组的花费。
 
 ## 不做的事
 
-Portico 不运行、不调度、也不观察 Agent。沙盒、本地工具、循环检测，以及需要每个人自己登录的工具服务，由运行 Agent 的那一层负责。聊天界面、充值、收款和额度转售也不在范围内。
+Tollarch 不运行、不调度、也不观察 Agent。沙盒、本地工具、循环检测，以及需要每个人自己登录的工具服务，由运行 Agent 的那一层负责。聊天界面、充值、收款和额度转售也不在范围内。
 
 ## 何时调整顺序
 
 如果一位首次使用者发出第一条请求仍需协助，优先简化这一步。如果团队还不能核对真实账单，优先解决归属问题，再做节省建议。目录同步和实验性工具能力，等多个团队反复遇到明确的需求再加大投入。
 
-欢迎[描述使用场景](https://github.com/caoergou/portico/issues/new?template=use-case.yml)，说明角色、反复执行的任务、卡住的步骤和预期结果。请勿提供密钥和对话内容。
+欢迎[描述使用场景](https://github.com/caoergou/tollarch/issues/new?template=use-case.yml)，说明角色、反复执行的任务、卡住的步骤和预期结果。请勿提供密钥和对话内容。

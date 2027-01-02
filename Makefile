@@ -1,21 +1,21 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-IMAGE   ?= ghcr.io/caoergou/portico:dev
+IMAGE   ?= ghcr.io/caoergou/tollarch:dev
 
 .PHONY: build connect-bin test check check-fast check-web check-go check-tests fmt-check vulncheck run validate docker up down helm-lint helm-test site check-site web web-check
 
 build:
-	go build -ldflags "-X github.com/caoergou/portico/internal/gateway.Version=$(VERSION)" -o bin/portico-server ./cmd/portico-server
-	go build -ldflags "-X main.Version=$(VERSION)" -o bin/portico ./cmd/portico
+	go build -ldflags "-X github.com/caoergou/tollarch/internal/gateway.Version=$(VERSION)" -o bin/tollarch-server ./cmd/tollarch-server
+	go build -ldflags "-X main.Version=$(VERSION)" -o bin/tollarch ./cmd/tollarch
 
 connect-bin:
 	@rm -rf bin/connect-bin && mkdir -p bin/connect-bin
 	@for target in "darwin arm64" "darwin amd64" "linux amd64" "linux arm64" "windows amd64" "windows arm64"; do \
 		set -- $$target; \
 		ext=""; [ "$$1" = "windows" ] && ext=".exe"; \
-		echo "Building portico-$$1-$$2$$ext..."; \
-		CGO_ENABLED=0 GOOS="$$1" GOARCH="$$2" go build -trimpath -ldflags "-s -w -X main.Version=$(VERSION)" -o "bin/connect-bin/portico-$$1-$$2$$ext" ./cmd/portico || exit 1; \
+		echo "Building tollarch-$$1-$$2$$ext..."; \
+		CGO_ENABLED=0 GOOS="$$1" GOARCH="$$2" go build -trimpath -ldflags "-s -w -X main.Version=$(VERSION)" -o "bin/connect-bin/tollarch-$$1-$$2$$ext" ./cmd/tollarch || exit 1; \
 	done
-	@(cd bin/connect-bin && sha256sum portico-* > SHA256SUMS)
+	@(cd bin/connect-bin && sha256sum tollarch-* > SHA256SUMS)
 
 test: check
 
@@ -66,9 +66,9 @@ check-tests:
 
 check-go: fmt-check
 	go vet ./...
-	PORTICO_MOCK_MCP_URL=http://127.0.0.1:9100/mcp go run ./cmd/portico-server validate -config examples/demo/portico.yaml
-	go build -trimpath -buildvcs=false -o bin/portico-server ./cmd/portico-server
-	go build -trimpath -buildvcs=false -o bin/portico ./cmd/portico
+	TOLLARCH_MOCK_MCP_URL=http://127.0.0.1:9100/mcp go run ./cmd/tollarch-server validate -config examples/demo/tollarch.yaml
+	go build -trimpath -buildvcs=false -o bin/tollarch-server ./cmd/tollarch-server
+	go build -trimpath -buildvcs=false -o bin/tollarch ./cmd/tollarch
 	@if helm version --short >/dev/null 2>&1; then \
 		$(MAKE) --no-print-directory helm-test; \
 	else \
@@ -89,12 +89,12 @@ vulncheck:
 
 # Run locally with the demo config; starts the mock MCP server too.
 run: build
-	@bin/portico-server mock-mcp -listen :9100 & \
-	PORTICO_MOCK_MCP_URL=http://127.0.0.1:9100/mcp bin/portico-server serve -config examples/demo/portico.yaml; \
+	@bin/tollarch-server mock-mcp -listen :9100 & \
+	TOLLARCH_MOCK_MCP_URL=http://127.0.0.1:9100/mcp bin/tollarch-server serve -config examples/demo/tollarch.yaml; \
 	kill %1 2>/dev/null || true
 
 validate: build
-	bin/portico-server validate -config examples/demo/portico.yaml
+	bin/tollarch-server validate -config examples/demo/tollarch.yaml
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
@@ -106,12 +106,12 @@ down:
 	docker compose down
 
 helm-lint:
-	helm lint deploy/helm/portico && helm template demo deploy/helm/portico >/dev/null
+	helm lint deploy/helm/tollarch && helm template demo deploy/helm/tollarch >/dev/null
 
 # Render assertions for the Helm chart; release.yml runs the same scripts before publishing.
 helm-test:
-	sh deploy/helm/portico/tests/production.sh
-	sh deploy/helm/portico/tests/replicas.sh
+	sh deploy/helm/tollarch/tests/production.sh
+	sh deploy/helm/tollarch/tests/replicas.sh
 
 site:
 	python3 scripts/gen_site.py .

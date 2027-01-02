@@ -19,13 +19,13 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/seal"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/seal"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 var (
@@ -35,6 +35,7 @@ var (
 
 // Connection owns the transport and credential shared by its model deployments.
 type Connection struct {
+	disabledSince          map[string]time.Time // immutable timestamps by public model, "" for the account
 	preset                 *presetSelection
 	presetReceipt          *subscription.ProviderPlugin
 	prepareSubscription    bool // one write only, never a routing or consent property
@@ -48,6 +49,7 @@ type Connection struct {
 	archivedAt             *time.Time
 	createdAt              time.Time
 	autoSyncSet            bool
+	syncStateRaw           *string // raw non-NULL sync_state_json kept for CAS repair when unreadable
 	omitted                omittedBilling
 	pendingModels          []modelSelection
 	ID                     string               `json:"id"`
@@ -68,11 +70,14 @@ type Connection struct {
 	BillingMode            string               `json:"billing_mode,omitempty"`
 	CostFactorBPS          *int64               `json:"cost_factor_bps,omitempty"`
 	PreferredCurrency      string               `json:"preferred_currency,omitempty"`
+	// OfficialPricing is set when the account charges the makers' official
+	// prices times CostFactorBPS.
+	OfficialPricing *pricing.OfficialTerms `json:"official_pricing,omitempty"`
 }
 
 // omittedBilling names the billing settings that an account write left out. The
 // write keeps the saved ones; the values of the Connection apply otherwise.
-type omittedBilling struct{ mode, factor, currency bool }
+type omittedBilling struct{ mode, factor, currency, official bool }
 
 // continueAs takes over the settings of the shared account that its only route
 // has left. Both call the same address, so the agreement with the provider, the
@@ -80,6 +85,7 @@ type omittedBilling struct{ mode, factor, currency bool }
 func (c *Connection) continueAs(shared Connection) {
 	c.BaseURL = shared.BaseURL
 	c.BillingMode, c.CostFactorBPS, c.PreferredCurrency = shared.BillingMode, cloneInt64Ptr(shared.CostFactorBPS), shared.PreferredCurrency
+	c.OfficialPricing = cloneTerms(shared.OfficialPricing)
 	c.softBudgetMicrodollars = cloneInt64Ptr(shared.softBudgetMicrodollars)
 	c.AutoSync, c.DefaultGroups, c.SyncState = shared.AutoSync, slices.Clone(shared.DefaultGroups), shared.SyncState.clone()
 	c.releaseUnrouted()
@@ -100,12 +106,29 @@ func (c *Connection) releaseUnrouted() {
 	}
 }
 
+// defaultPrice is the price in use for the routes without one of their own. Official
+// prices replace it. It stays saved then, and applies again once they are off.
+func (c Connection) defaultPrice() *string {
+	if c.OfficialPricing != nil {
+		return nil
+	}
+	return c.rateCardID
+}
+
 func (c Connection) billingPolicy() pricing.AccountBillingPolicy {
 	return pricing.AccountBillingPolicy{
 		Mode:              pricing.BillingMode(strings.TrimSpace(c.BillingMode)),
 		CostFactorBPS:     cloneInt64Ptr(c.CostFactorBPS),
 		PreferredCurrency: strings.ToUpper(strings.TrimSpace(c.PreferredCurrency)),
+		Official:          cloneTerms(c.OfficialPricing),
 	}
+}
+
+func cloneTerms(t *pricing.OfficialTerms) *pricing.OfficialTerms {
+	if t == nil {
+		return nil
+	}
+	return new(*t)
 }
 
 // connectionSyncState is the persisted upstream directory snapshot of one
@@ -186,6 +209,16 @@ func decodeSyncState(raw *string) *connectionSyncState {
 	return &s
 }
 
+// storedSyncState returns the persisted sync_state_json text for CAS checks,
+// preserving an unreadable raw value so a later sync or save can repair it
+// without disabling optimistic concurrency control.
+func (c Connection) storedSyncState() *string {
+	if c.SyncState != nil {
+		return snapshotText(c.SyncState)
+	}
+	return c.syncStateRaw
+}
+
 type Deployment struct {
 	rateCardID             *string
 	weight                 int
@@ -214,8 +247,14 @@ type Deployment struct {
 	OfficialPrice   *pricing.OfficialLink `json:"official_price,omitempty"`
 	InputModalities []string              `json:"input_modalities,omitempty"`
 	Enabled         bool                  `json:"enabled"`
-	Revision        uint64                `json:"revision"`
-	BasePath        string                `json:"base_path,omitempty"`
+	// EverEnabled records that the route has been enabled at least once, so a
+	// retest can tell a route that never ran from one that was paused.
+	EverEnabled bool `json:"ever_enabled"`
+	// DisabledAt records when the route became off. It is read-only: writes
+	// keep the saved time while the route stays off and clear it on enable.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	Revision   uint64     `json:"revision"`
+	BasePath   string     `json:"base_path,omitempty"`
 }
 
 type secretUpdate struct {
@@ -340,6 +379,152 @@ func applyRateCard(saved *string, rc *pricing.RateCard, clear bool) (*string, er
 	return encodeRateCard(rc)
 }
 
+type routePriorState struct {
+	hidden          bool
+	hasTokens       bool
+	hasSearch       bool
+	hadOfficial     bool
+	droppedOfficial bool
+}
+
+func captureRoutePrior(defaultCardRaw *string, d Deployment) routePriorState {
+	if defaultCardRaw == nil {
+		return routePriorState{}
+	}
+	rc := parseRateCard(d.rateCardID)
+	return routePriorState{
+		hidden:      (d.rateCardID != nil && *d.rateCardID != *defaultCardRaw) || (d.rateCardID == nil && d.OfficialPrice != nil),
+		hasTokens:   rc.HasOwnTokenPrice(),
+		hasSearch:   rc != nil && rc.SearchPerCallMicrodollars != nil,
+		hadOfficial: d.OfficialPrice != nil,
+	}
+}
+
+func searchOnlyRateCard(rc *pricing.RateCard) (*string, bool) {
+	if rc == nil || rc.SearchPerCallMicrodollars == nil {
+		return nil, false
+	}
+	cur := strings.ToUpper(strings.TrimSpace(rc.Currency))
+	if *rc.SearchPerCallMicrodollars < 0 || (cur != "" && !pricing.ValidCurrency(cur)) {
+		return nil, false
+	}
+	encoded, err := encodeRateCard(&pricing.RateCard{
+		Currency:                  rc.Currency,
+		SearchPerCallMicrodollars: cloneInt64Ptr(rc.SearchPerCallMicrodollars),
+	})
+	if err != nil || encoded == nil {
+		return nil, false
+	}
+	return encoded, true
+}
+
+// clearSingleRouteDefault removes an inherited or duplicated account-level
+// default card when a route-level write replaces or clears all live routes'
+// pricing, narrows token+search defaults to search-only when hidden search
+// fees must survive, and refuses mixed supplier writes whose routes conflict.
+func clearSingleRouteDefault(conn *Connection, editedRoutes int, clearCard, setOfficial bool, newCard *pricing.RateCard, priors []routePriorState) error {
+	if conn.defaultPrice() == nil || conn.liveRoutes() != editedRoutes {
+		return nil
+	}
+	defaultCard := parseRateCard(conn.defaultPrice())
+	defaultHasTokens := defaultCard.HasOwnTokenPrice()
+	defaultHasSearch := defaultCard != nil && defaultCard.SearchPerCallMicrodollars != nil
+	switch {
+	case clearCard:
+	case setOfficial:
+		var anyNeedSearch, anyStrippedSearch bool
+		for _, p := range priors {
+			if defaultHasSearch && ((p.hasTokens && p.hasSearch) || (defaultHasTokens && !p.hidden && !p.hasSearch)) {
+				anyStrippedSearch = true
+			}
+			if defaultHasSearch && !p.hasSearch && (p.hidden || !defaultHasTokens) {
+				anyNeedSearch = true
+			}
+		}
+		if anyStrippedSearch && anyNeedSearch {
+			return badRequestHint("This account has a default search fee that conflicts with mixed route overrides; edit the account default or clear route overrides first.")
+		}
+		if anyNeedSearch {
+			if defaultHasTokens {
+				searchCard, ok := searchOnlyRateCard(defaultCard)
+				if !ok {
+					return badRequestHint("This account has a default rate card that conflicts with route overrides; edit the account default first.")
+				}
+				conn.rateCardID, conn.RateCard = searchCard, nil
+			}
+			return nil
+		}
+		if !defaultHasTokens && !anyStrippedSearch {
+			return nil
+		}
+	case newCard != nil:
+		newHasSearch := newCard.SearchPerCallMicrodollars != nil
+		newHasTokens := newCard.HasOwnTokenPrice() || !newHasSearch
+		var anyNeedTokens, anyNeedSearch, anyStrippedTokens, anyStrippedSearch bool
+		for _, p := range priors {
+			if defaultHasTokens && !newHasTokens {
+				if !p.hasTokens && !p.hadOfficial {
+					anyNeedTokens = true
+				} else if p.hasTokens || p.droppedOfficial {
+					anyStrippedTokens = true
+				}
+			}
+			if defaultHasSearch && !newHasSearch {
+				if p.hidden && !p.hasSearch {
+					anyNeedSearch = true
+				} else {
+					anyStrippedSearch = true
+				}
+			}
+		}
+		if (anyStrippedSearch && anyNeedSearch) || (anyStrippedTokens && anyNeedTokens) || (anyNeedTokens && anyStrippedSearch) {
+			return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default or include both token and search prices.")
+		}
+		if anyNeedSearch && defaultHasTokens && !anyNeedTokens {
+			if searchCard, ok := searchOnlyRateCard(defaultCard); ok {
+				conn.rateCardID, conn.RateCard = searchCard, nil
+				return nil
+			}
+			return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default first.")
+		}
+		if anyNeedTokens || anyNeedSearch {
+			return nil
+		}
+	default:
+		var anyDroppedSearchOnly, anyNeedTokens, anyNeedSearch bool
+		for _, p := range priors {
+			if p.droppedOfficial && p.hasSearch && !p.hasTokens {
+				anyDroppedSearchOnly = true
+				continue
+			}
+			if defaultHasTokens && !p.hasTokens && (!p.hadOfficial || p.droppedOfficial) {
+				anyNeedTokens = true
+			}
+			if defaultHasSearch && !p.hasSearch {
+				anyNeedSearch = true
+			}
+		}
+		if !anyDroppedSearchOnly {
+			return nil
+		}
+		if anyNeedTokens {
+			return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default or clear route overrides first.")
+		}
+		if anyNeedSearch {
+			if defaultHasTokens {
+				searchCard, ok := searchOnlyRateCard(defaultCard)
+				if !ok {
+					return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default first.")
+				}
+				conn.rateCardID, conn.RateCard = searchCard, nil
+			}
+			return nil
+		}
+	}
+	conn.rateCardID, conn.RateCard = nil, nil
+	return nil
+}
+
 func encodeRateCard(rc *pricing.RateCard) (*string, error) {
 	if rc == nil {
 		return nil, nil
@@ -352,10 +537,16 @@ func encodeRateCard(rc *pricing.RateCard) (*string, error) {
 		rc.OutputMicrodollarsPer1M,
 		rc.CacheReadMicrodollarsPer1M,
 		rc.CacheWriteMicrodollarsPer1M,
+		rc.SearchPerCallMicrodollars,
+		rc.ExplicitCacheReadMicrodollarsPer1M,
+		rc.CacheWrite1hMicrodollarsPer1M,
 	} {
 		if ptr != nil && *ptr < 0 {
 			return nil, badRequestHint("Set non-negative prices in rate_card.")
 		}
+	}
+	if rc.ExplicitCacheReadBps < 0 || rc.CacheWrite1hBps < 0 {
+		return nil, badRequestHint("Set non-negative cache rules in rate_card.")
 	}
 	copyCard := *rc
 	copyCard.Currency = strings.ToUpper(strings.TrimSpace(copyCard.Currency))
@@ -397,9 +588,11 @@ func (c Connection) clone() Connection {
 	c.rateCardID = cloneStrPtr(c.rateCardID)
 	c.softBudgetMicrodollars = cloneInt64Ptr(c.softBudgetMicrodollars)
 	c.CostFactorBPS = cloneInt64Ptr(c.CostFactorBPS)
+	c.OfficialPricing = cloneTerms(c.OfficialPricing)
 	c.archivedAt = cloneTimePtr(c.archivedAt)
 	c.DefaultGroups = slices.Clone(c.DefaultGroups)
 	c.SyncState = c.SyncState.clone()
+	c.syncStateRaw = cloneStrPtr(c.syncStateRaw)
 	if c.pendingModels != nil {
 		c.pendingModels = slices.Clone(c.pendingModels)
 		for i := range c.pendingModels {
@@ -413,6 +606,7 @@ func (c Connection) clone() Connection {
 		deployments[i].rateCardID = cloneStrPtr(deployments[i].rateCardID)
 		deployments[i].softBudgetMicrodollars = cloneInt64Ptr(deployments[i].softBudgetMicrodollars)
 		deployments[i].archivedAt = cloneTimePtr(deployments[i].archivedAt)
+		deployments[i].DisabledAt = cloneTimePtr(deployments[i].DisabledAt)
 	}
 	c.Deployments = deployments
 	return c
@@ -449,13 +643,20 @@ func loadedProvider(endpoint, saved, name, accountID string) string {
 }
 
 func (g *Gateway) listConnections() []Connection {
+	conns, _ := g.routingSnapshot()
+	return conns
+}
+
+// Read the route state and its account and model timestamps under the same
+// lock. A ledger scan can take long enough for routing to change again.
+func (g *Gateway) routingSnapshot() ([]Connection, []Channel) {
 	g.channels.mu.RLock()
 	defer g.channels.mu.RUnlock()
 	result := make([]Connection, len(g.channels.connections))
 	for i, conn := range g.channels.connections {
 		result[i] = conn.clone()
 	}
-	return result
+	return result, g.channels.rows
 }
 
 func (g *Gateway) configRepo() access.ConfigRepository {
@@ -543,9 +744,10 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 			weight = c.weight
 		}
 	}
-	rc, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.rateCardID)
-	ownPrice := rc != nil
-	if !ownPrice && d.OfficialPrice == nil {
+	dCard, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.defaultPrice())
+	ownPrice := dCard.HasOwnTokenPrice()
+	rc := dCard
+	if rc == nil && d.OfficialPrice == nil {
 		rc = accountPrice
 	}
 	return Channel{
@@ -565,13 +767,13 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 		ConnectionID:     c.ID, ID: d.ID, Name: d.Name, Protocol: d.Protocol, BaseURL: base,
 		CredentialEnv: c.CredentialEnv, Proxy: c.Proxy, PublicModel: d.PublicModel, UpstreamModel: d.UpstreamModel, BaseModel: strings.TrimSpace(d.BaseModel),
 		offWithSupplier: d.offWithSupplier, Priority: d.Priority, Weight: weight, RateCard: rc,
-		InputModalities: d.InputModalities, Enabled: d.Enabled, Revision: d.Revision,
+		InputModalities: d.InputModalities, Enabled: d.Enabled, DisabledAt: cloneTimePtr(d.DisabledAt), everEnabled: d.EverEnabled || d.Enabled, Revision: d.Revision,
 	}, nil
 }
 
 func deploymentFromChannel(c Channel) Deployment {
 	return Deployment{OfficialPrice: c.OfficialPrice, priceOpen: c.priceOpen, ID: c.ID, Name: c.Name, Protocol: c.Protocol, PublicModel: c.PublicModel, UpstreamModel: c.UpstreamModel, BaseModel: strings.TrimSpace(c.BaseModel),
-		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, Revision: c.Revision}
+		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, DisabledAt: cloneTimePtr(c.DisabledAt), EverEnabled: c.Enabled, Revision: c.Revision}
 }
 
 func singleConnection(id string, rev uint64, c Channel) Connection {
@@ -654,8 +856,12 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 			later.add(d.ID, "input_modalities", kind)
 		}
 		var official *pricing.OfficialLink
-		if d.OfficialList != "" && d.RateCardID == nil { // an earlier version can have set an own price since
+		if d.OfficialList != "" && !parseRateCard(d.RateCardID).HasOwnTokenPrice() { // an earlier version can have set an own price since
 			official = &pricing.OfficialLink{List: d.OfficialList, Model: d.OfficialModel}
+		}
+		var disabledAt *time.Time
+		if !d.Enabled {
+			disabledAt = cloneTimePtr(d.DisabledAt)
 		}
 		deps = append(deps, Deployment{
 			OfficialPrice:          official,
@@ -676,11 +882,19 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 			InputModalities:        inputs,
 			laterInputs:            laterInputs,
 			Enabled:                d.Enabled,
+			EverEnabled:            d.EverEnabled || d.Enabled,
+			DisabledAt:             disabledAt,
 			Revision:               d.Revision,
 			BasePath:               d.BasePath,
 		})
 	}
+	syncState := decodeSyncState(rec.SyncStateJSON)
+	var syncStateRaw *string
+	if syncState == nil && rec.SyncStateJSON != nil {
+		syncStateRaw = cloneStrPtr(rec.SyncStateJSON)
+	}
 	c := Connection{
+		disabledSince:          maps.Clone(rec.DisabledSince),
 		sealedSecret:           derefStr(rec.SealedSecret),
 		secretMaskedHint:       derefStr(rec.SecretMaskedHint),
 		secretKeyVersion:       derefStr(rec.SecretKeyVersion),
@@ -701,10 +915,14 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		Deployments:            deps,
 		DefaultGroups:          slices.Clone(rec.DefaultGroups),
 		AutoSync:               rec.AutoSync,
-		SyncState:              decodeSyncState(rec.SyncStateJSON),
+		SyncState:              syncState,
+		syncStateRaw:           syncStateRaw,
 		BillingMode:            rec.BillingMode,
 		CostFactorBPS:          cloneInt64Ptr(rec.CostFactorBPS),
 		PreferredCurrency:      rec.PreferredCurrency,
+	}
+	if rec.OfficialCurrency != "" {
+		c.OfficialPricing = &pricing.OfficialTerms{Currency: rec.OfficialCurrency, RateMicros: rec.OfficialRateMicros}
 	}
 	c.notePlan()
 	return c
@@ -828,7 +1046,14 @@ func (g *Gateway) checkSubscription(p *access.Principal, ch Channel, asked strin
 			if subscription {
 				return routeChangedError{"billing mode changed"}
 			}
-			if ok, err := g.paidEntry(ch, asked); err != nil {
+			if !meteredRoute(ch) {
+				return nil
+			}
+			direct, alias, err := stored.SpendingBoundaries(ch.PublicModel, asked)
+			if err != nil {
+				return g.fundingReadError(ch.ConnectionID, err)
+			}
+			if ok, err := g.paidEntryWith(ch, asked, direct, alias, stored, true); err != nil {
 				return err
 			} else if !ok {
 				return routeChangedError{"subscription-only name"}
@@ -878,7 +1103,12 @@ func (g *Gateway) subscriptionGateFor(p *access.Principal, asked string, approve
 		consent access.SubscriptionConsent
 		err     error
 	}
+	type boundaryRead struct {
+		boundary access.SpendingBoundary
+		err      error
+	}
 	known := map[string]read{}
+	boundaries := map[string]boundaryRead{}
 	limits := g.capacityReader(context.Background())
 	var stops *subscriptionStops
 	return func(c Channel) (bool, error) {
@@ -886,7 +1116,46 @@ func (g *Gateway) subscriptionGateFor(p *access.Principal, asked string, approve
 			return false, nil
 		}
 		if c.billingPolicy.Mode != pricing.BillingSubscriptionQuota {
-			return g.paidEntry(c, asked)
+			if !meteredRoute(c) {
+				return true, nil
+			}
+			var toFetch []string
+			if _, ok := boundaries[c.PublicModel]; !ok {
+				toFetch = append(toFetch, c.PublicModel)
+			}
+			checkAlias := asked != "" && asked != c.PublicModel
+			if checkAlias {
+				if _, ok := boundaries[asked]; !ok {
+					toFetch = append(toFetch, asked)
+				}
+			}
+			if len(toFetch) > 0 {
+				repo := g.configRepo()
+				loaded, err := access.ReadSpendingBoundaries(context.Background(), repo, toFetch...)
+				if err != nil && len(toFetch) > 1 {
+					// Isolate per-target errors so a corrupt sibling model cannot poison asked.
+					for _, name := range toFetch {
+						b, singleErr := access.ReadSpendingBoundary(context.Background(), repo, name)
+						boundaries[name] = boundaryRead{boundary: b, err: singleErr}
+					}
+				} else {
+					for _, name := range toFetch {
+						boundaries[name] = boundaryRead{boundary: loaded[name], err: err}
+					}
+				}
+			}
+			direct := boundaries[c.PublicModel]
+			if direct.err != nil {
+				return false, g.fundingReadError(c.ConnectionID, direct.err)
+			}
+			var alias boundaryRead
+			if checkAlias {
+				alias = boundaries[asked]
+				if alias.err != nil {
+					return false, g.fundingReadError(c.ConnectionID, alias.err)
+				}
+			}
+			return g.paidEntryWith(c, asked, direct.boundary, alias.boundary, nil, false)
 		}
 		r, ok := known[c.ConnectionID]
 		if !ok {
@@ -1020,6 +1289,7 @@ func (g *Gateway) decideSubscription(ctx context.Context, id string, revision ui
 		return Connection{}, fmt.Errorf("%w: subscription consent: %w", access.ErrStoreUnreadable, err)
 	}
 	next := access.SubscriptionConsent{OperationID: in.OperationID, State: state, Revision: in.Revision, Plan: plan, Automation: in.Automation, Authorized: in.Authorized, HardStop: in.HardStop}
+	now := g.clockUTC()
 	if state == access.SubscriptionApproved {
 		if !in.AcknowledgeRisk || in.NoticeSHA256 != subscriptionNoticeSHA256() {
 			return Connection{}, badRequestHint("Read the current risk notice and send acknowledge_risk: true with its notice_sha256.")
@@ -1040,7 +1310,6 @@ func (g *Gateway) decideSubscription(ctx context.Context, id string, revision ui
 		if !review.CanApprove || review.Automation != in.Automation {
 			return Connection{}, badRequestHint("Check model access and whether the provider permits service accounts.")
 		}
-		now := time.Now().UTC()
 		next.NoticeSHA256, next.ApprovedBy, next.ApprovedAt = in.NoticeSHA256, actor.actor, &now
 	}
 	// Withdrawal ends access but does not turn a plugin account into a direct account.
@@ -1062,7 +1331,7 @@ func (g *Gateway) decideSubscription(ctx context.Context, id string, revision ui
 	ev := access.AuditEvent{
 		RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod, Action: "connection.update",
 		Summary: fmt.Sprintf("subscription %s for %s (revision=%d, provider=%s, plan=%s, notice_sha256=%s, terms_url=%s, model permissions, automation=%t, provider_authorized=%t, stops_at_limit=%t)",
-			in.Action, id, recorded.Revision, plan.Provider, plan.Name, recorded.NoticeSHA256, recorded.TermsURL, recorded.Automation, recorded.Authorized, recorded.HardStop), CreatedAt: time.Now().UTC(),
+			in.Action, id, recorded.Revision, plan.Provider, plan.Name, recorded.NoticeSHA256, recorded.TermsURL, recorded.Automation, recorded.Authorized, recorded.HardStop), CreatedAt: now,
 	}
 	err = access.WriteSubscriptionConsent(ctx, repo, id, revision, next, withAuditChanges(ev, c.Name, auditSubscription(previous, recorded)))
 	if errors.Is(err, access.ErrQuotaSettingsConflict) {
@@ -1205,9 +1474,16 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 		}
 	}
 	// A new account gets its creation time before its routes take it.
+	now := g.clockUTC()
+	trackDisabledSets(g.channels.connections, conns, now)
 	for i := range conns {
 		if conns[i].createdAt.IsZero() {
-			conns[i].createdAt = time.Now().UTC()
+			// A new account created off starts at the same instant as
+			// its initial routes, even if validation crossed a clock tick.
+			conns[i].createdAt = now
+			if at, ok := conns[i].disabledSince[""]; ok {
+				conns[i].createdAt = at
+			}
 		}
 	}
 	rows, err := projectChannels(conns, proxies)
@@ -1242,12 +1518,12 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 		}
 		for _, c := range g.channels.connections {
 			expected.Accounts[c.ID] = c.Revision
-			expected.SyncState[c.ID] = snapshotText(c.SyncState)
+			expected.SyncState[c.ID] = c.storedSyncState()
 		}
 		for id, p := range g.channels.proxies {
 			expected.Proxies[id] = p.Revision
 		}
-		switch err := commitRenameRepo(context.Background(), repo, expected, conns, g.channels.probeHistory, proxies, auditEv, rename); {
+		switch err := commitRenameRepo(context.Background(), repo, expected, conns, g.channels.probeHistory, proxies, auditEv, rename, now); {
 		case errors.Is(err, access.ErrRoutingChanged):
 			return fmt.Errorf("%w: provider settings changed, reload before saving", channelConflict)
 		case errors.Is(err, access.ErrSubscriptionDraftName):
@@ -1267,6 +1543,7 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 	for i := range conns {
 		conns[i].prepareSubscription = false
 		conns[i].presetReceipt = nil
+		conns[i].syncStateRaw = nil
 	}
 	g.channels.connections, g.channels.rows = conns, rows
 	g.setProxiesLocked(proxies)
@@ -1284,11 +1561,19 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 }
 
 func commitRoutingRepo(ctx context.Context, repo access.ConfigRepository, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent) error {
-	return commitRenameRepo(ctx, repo, nil, conns, history, proxies, auditEv, nil)
+	var now time.Time
+	if auditEv != nil && !auditEv.CreatedAt.IsZero() {
+		now = auditEv.CreatedAt.UTC()
+	}
+	return commitRenameRepo(ctx, repo, nil, conns, history, proxies, auditEv, nil, now)
 }
 
-func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expected *access.RoutingRevisions, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent, rename *access.ModelRename) error {
-	now := time.Now().UTC()
+func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expected *access.RoutingRevisions, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent, rename *access.ModelRename, now time.Time) error {
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
 	proxyRecs := make([]access.ProxyRecord, 0, len(proxies))
 	for id, p := range proxies {
 		created := p.createdAt
@@ -1317,6 +1602,7 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 			weight = 1
 		}
 		rec := access.ChannelRecord{
+			DisabledSince:          maps.Clone(c.disabledSince),
 			PrepareSubscription:    c.prepareSubscription,
 			ID:                     c.ID,
 			ProviderID:             derefStr(c.ProviderID),
@@ -1344,6 +1630,9 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 			CostFactorBPS:          cloneInt64Ptr(c.CostFactorBPS),
 			PreferredCurrency:      c.PreferredCurrency,
 		}
+		if terms := c.OfficialPricing; terms != nil {
+			rec.OfficialCurrency, rec.OfficialRateMicros = terms.Currency, terms.RateMicros
+		}
 		if c.SyncState != nil {
 			snapshot := *c.SyncState
 			snapshot.raw = rec.SyncStateJSON
@@ -1359,6 +1648,10 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 				dWeight = 1
 			}
 			official := cmp.Or(d.OfficialPrice, &pricing.OfficialLink{})
+			var disabledAt *time.Time
+			if !d.Enabled {
+				disabledAt = cloneTimePtr(d.DisabledAt)
+			}
 			rec.Deployments = append(rec.Deployments, access.DeploymentRecord{
 				OfficialList:           official.List,
 				OfficialModel:          official.Model,
@@ -1377,7 +1670,9 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 				RateCardID:             cloneStrPtr(d.rateCardID),
 				SoftBudgetMicrodollars: cloneInt64Ptr(d.softBudgetMicrodollars),
 				Enabled:                d.Enabled,
+				EverEnabled:            d.EverEnabled || d.Enabled,
 				OffWithSupplier:        d.offWithSupplier && !d.Enabled,
+				DisabledAt:             disabledAt,
 				Revision:               d.Revision,
 				ArchivedAt:             cloneTimePtr(d.archivedAt),
 				CreatedAt:              d.createdAt,
@@ -1549,30 +1844,19 @@ func (g *Gateway) saveConnection(input Connection, create bool) (Connection, err
 	return g.saveConnectionWithSecretAndAudit(input, create, secretUpdate{}, g.defaultAuditActor())
 }
 
-func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool, upd secretUpdate, actor auditActorContext) (Connection, error) {
-	g.channels.mu.Lock()
-	defer g.channels.mu.Unlock()
-	conns := slices.Clone(g.channels.connections)
-	index := connectionIndex(conns, input.ID)
-	switch {
-	case create && (index >= 0 || input.Revision != 0):
-		return input, fmt.Errorf("%w: duplicate connection or revision supplied on creation", channelConflict)
-	case !create && index < 0:
-		return input, channelNotFound
-	case !create && conns[index].Revision != input.Revision:
-		return input, fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
-	}
+// draftConnection returns the account that a write would store, before its secret and
+// its routes: the settings are checked, and what the write left out stays as it was.
+// A preview of its prices uses it too, so that both see the same account.
+func draftConnection(input, previous Connection, exists bool) (Connection, error) {
 	c := input.clone()
 	c.BaseURL = provider.SanitizeEndpointBaseURL(c.BaseURL)
 	if _, err := connectionFields(c.ID, c.Name, c.BaseURL, c.CredentialEnv, c.Proxy); err != nil {
-		return input, badRequestCause("Check the connection ID, name, endpoint, and proxy settings.", err)
+		return Connection{}, badRequestCause("Check the connection ID, name, endpoint, and proxy settings.", err)
 	}
 	if err := provider.CheckCredentialOrigin(c.CredentialEnv, c.BaseURL); err != nil {
-		return input, badRequestCause("Use an endpoint that matches the configured credential.", err)
+		return Connection{}, badRequestCause("Use an endpoint that matches the configured credential.", err)
 	}
-	var previous Connection
-	if index >= 0 {
-		previous = conns[index]
+	if exists {
 		c.createdAt = previous.createdAt
 		c.rateCardID = cloneStrPtr(previous.rateCardID)
 		c.weight = previous.weight
@@ -1587,44 +1871,77 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 		if c.omitted.currency {
 			c.PreferredCurrency = previous.PreferredCurrency
 		}
+		if c.omitted.official {
+			c.OfficialPricing = cloneTerms(previous.OfficialPricing)
+		}
 	}
+	omitted := c.omitted
 	c.omitted = omittedBilling{} // it describes this write, not the account
 	configured := derefStr(previous.ProviderID)
 	if c.ProviderID != nil {
 		configured = *c.ProviderID
 		if !connectionProviderPattern.MatchString(configured) {
-			return input, badRequestHint("Use 2 to 32 lowercase letters, digits, or hyphens for the provider ID.")
+			return Connection{}, badRequestHint("Use 2 to 32 lowercase letters, digits, or hyphens for the provider ID.")
 		}
 	}
 	id := resolveConnectionProvider(c.BaseURL, configured, c.Name, c.ID)
 	if c.ProviderID != nil && configured != id {
 		if _, registered := provider.Lookup(id); registered {
-			return input, badRequestHint("Set provider to the registered ID for this endpoint.")
+			return Connection{}, badRequestHint("Set provider to the registered ID for this endpoint.")
 		}
-		return input, badRequestHint("Set provider to a custom ID that does not match a registered provider.")
+		return Connection{}, badRequestHint("Set provider to a custom ID that does not match a registered provider.")
 	}
 	c.ProviderID = &id
 	c.BillingMode = strings.TrimSpace(c.BillingMode)
 	if !pricing.ValidBillingMode(c.BillingMode) {
-		return input, badRequestHint("Set billing_mode to paygo, subscription_quota, or free_pool.")
+		return Connection{}, badRequestHint("Set billing_mode to paygo, subscription_quota, or free_pool.")
 	}
 	if c.CostFactorBPS != nil && (*c.CostFactorBPS < 0 || *c.CostFactorBPS > pricing.MaxCostFactorBPS) {
-		return input, badRequestHint("Set cost_factor_bps between 0 and 1000000 (10000 = 1.00x).")
+		return Connection{}, badRequestHint("Set cost_factor_bps between 0 and 1000000 (10000 = 1.00x).")
 	}
 	c.PreferredCurrency = strings.ToUpper(strings.TrimSpace(c.PreferredCurrency))
 	if c.PreferredCurrency != "" && !pricing.ValidCurrency(c.PreferredCurrency) {
-		return input, badRequestHint("Set preferred_currency to a three-letter code such as USD or CNY.")
+		return Connection{}, badRequestHint("Set preferred_currency to a three-letter code such as USD or CNY.")
 	}
 	if c.Weight < 0 {
-		return input, badRequestHint("Weight must be positive.")
+		return Connection{}, badRequestHint("Weight must be positive.")
 	}
 	if c.Weight > 0 {
 		c.weight = c.Weight
 	}
 	if rateCardID, err := applyRateCard(c.rateCardID, c.RateCard, c.ClearRateCard); err != nil {
-		return input, err
+		return Connection{}, err
 	} else {
 		c.rateCardID, c.ClearRateCard = rateCardID, false
+	}
+	if err := c.checkOfficialPricing(omitted); err != nil {
+		return Connection{}, err
+	}
+	c.SyncState = previous.SyncState.clone()
+	c.notePlan()
+	return c, nil
+}
+
+func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool, upd secretUpdate, actor auditActorContext) (Connection, error) {
+	g.channels.mu.Lock()
+	defer g.channels.mu.Unlock()
+	conns := slices.Clone(g.channels.connections)
+	index := connectionIndex(conns, input.ID)
+	switch {
+	case create && (index >= 0 || input.Revision != 0):
+		return input, fmt.Errorf("%w: duplicate connection or revision supplied on creation", channelConflict)
+	case !create && index < 0:
+		return input, channelNotFound
+	case !create && conns[index].Revision != input.Revision:
+		return input, fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
+	}
+	var previous Connection
+	if index >= 0 {
+		previous = conns[index]
+	}
+	c, err := draftConnection(input, previous, index >= 0)
+	if err != nil {
+		return input, err
 	}
 	if c.Proxy != previous.Proxy && model.IsManagedProxy(c.Proxy) && g.channels.proxies[c.Proxy].Revision == 0 {
 		return input, badRequestHint("Select a saved proxy.")
@@ -1642,8 +1959,6 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 	if err := g.validateConnectionGroups(c.DefaultGroups); err != nil {
 		return input, err
 	}
-	c.SyncState = previous.SyncState.clone()
-	c.notePlan()
 	secAction, err := g.applyConnectionSecret(&c, previous, upd, create)
 	if err != nil {
 		return input, err
@@ -1797,6 +2112,25 @@ func (d *Deployment) keepOfficialPrice(saved Deployment, inherited *pricing.Offi
 }
 
 func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
+	return g.prepareDeploymentsWithProxies(c, previous, g.channels.proxies)
+}
+
+// stampDisabledAt records when a route became off and clears the time when it
+// is on. A route that stays off keeps its saved time, including an unknown one.
+func stampDisabledAt(d *Deployment, prior *Deployment, now time.Time) {
+	switch {
+	case d.Enabled:
+		d.DisabledAt = nil
+	case prior != nil && !prior.Enabled:
+		d.DisabledAt = cloneTimePtr(prior.DisabledAt)
+	default:
+		at := now.UTC()
+		d.DisabledAt = &at
+	}
+}
+
+func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connection, proxies map[string]savedProxy) error {
+	now := g.clockUTC()
 	old := make(map[string]Deployment, len(previous.Deployments))
 	var removed []Deployment
 	for _, d := range previous.Deployments {
@@ -1841,6 +2175,11 @@ func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
 			d.archivedAt = cloneTimePtr(prior.archivedAt)
 			d.offWithSupplier = prior.offWithSupplier && !d.Enabled
 			d.laterInputs = prior.laterInputs
+			d.EverEnabled = prior.EverEnabled || d.Enabled
+			stampDisabledAt(d, &prior, now)
+		} else {
+			d.EverEnabled = d.Enabled
+			stampDisabledAt(d, nil, now)
 		}
 		d.BaseModel = strings.TrimSpace(d.BaseModel)
 		var peer *pricing.OfficialLink
@@ -1860,7 +2199,7 @@ func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
 			return err
 		} else {
 			d.rateCardID, d.ClearRateCard = rateCardID, false
-			if d.RateCard != nil {
+			if d.RateCard != nil && parseRateCard(rateCardID).HasOwnTokenPrice() {
 				d.OfficialPrice = nil
 			}
 		}
@@ -1878,7 +2217,7 @@ func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
 				continue
 			}
 		}
-		if err := g.validateChannelWrite(row); err != nil {
+		if err := g.validateChannelWriteWithProxies(row, proxies); err != nil {
 			return err
 		}
 		if err := g.validatePublicName(row.PublicModel, prior.PublicModel); err != nil {
@@ -1946,10 +2285,12 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 	if c.Revision, err = nextRevision(c.Revision); err != nil {
 		return c, err
 	}
+	now := g.clockUTC()
 
-	detach, sameAddress := false, false
+	detach, sameAddress, cleared := false, false, false
 	var splitRoute Deployment
 	var inheritedIcon, inheritedPrice *string
+	var prior routePriorState
 	var splitFrom Connection // the shared account that a detached route leaves
 	var previousProvider string
 	var secAction string
@@ -1960,29 +2301,35 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		conn := conns[ci].clone()
 		previousProvider = derefStr(conn.ProviderID)
 		di := slices.IndexFunc(conn.Deployments, func(d Deployment) bool { return d.ID == c.ID })
+		prevDep := conn.Deployments[di]
 		d := deploymentFromChannel(c)
-		d.BasePath = conn.Deployments[di].BasePath
-		if err := d.keepOfficialPrice(conn.Deployments[di], nil); err != nil {
+		d.BasePath = prevDep.BasePath
+		if err := d.keepOfficialPrice(prevDep, nil); err != nil {
 			return c, err
 		}
-		d.rateCardID = cloneStrPtr(conn.Deployments[di].rateCardID)
-		d.weight = conn.Deployments[di].weight
+		d.rateCardID = cloneStrPtr(prevDep.rateCardID)
+		d.weight = prevDep.weight
 		if c.Weight < 0 {
 			return c, badRequestHint("Weight must be positive.")
 		}
 		if c.Weight > 0 {
 			d.weight = c.Weight
 		}
-		if c.ClearRateCard && conn.liveRoutes() == 1 {
-			// Creating a single route also stored its price as the account default.
-			conn.rateCardID, conn.RateCard = nil, nil
-		}
-		cleared := c.ClearRateCard
+		cleared = c.ClearRateCard
+		prior = captureRoutePrior(conn.defaultPrice(), prevDep)
+		prior.droppedOfficial = prevDep.OfficialPrice != nil && d.OfficialPrice == nil
 		if rateCardID, err := applyRateCard(d.rateCardID, c.RateCard, c.ClearRateCard); err != nil {
 			return c, err
 		} else {
-			d.rateCardID, c.ClearRateCard = rateCardID, false
+			var encodedNewCard *pricing.RateCard
 			if c.RateCard != nil {
+				encodedNewCard = parseRateCard(rateCardID)
+			}
+			if err := clearSingleRouteDefault(&conn, 1, cleared, false, encodedNewCard, []routePriorState{prior}); err != nil {
+				return c, err
+			}
+			d.rateCardID, c.ClearRateCard = rateCardID, false
+			if encodedNewCard.HasOwnTokenPrice() {
 				d.OfficialPrice = nil
 			}
 			c.OfficialPrice, c.priceOpen = d.OfficialPrice, d.priceOpen
@@ -1992,6 +2339,9 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		d.createdAt = conn.Deployments[di].createdAt
 		d.offWithSupplier = conn.Deployments[di].offWithSupplier && !d.Enabled
 		d.laterInputs = conn.Deployments[di].laterInputs
+		d.EverEnabled = prevDep.EverEnabled || d.Enabled
+		stampDisabledAt(&d, &prevDep, now)
+		c.DisabledAt = cloneTimePtr(d.DisabledAt)
 
 		endpointChanged := c.BaseURL != existing.BaseURL
 		secretChanged := upd.apiKey != nil
@@ -2010,7 +2360,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			splitFrom.weight = cmp.Or(d.weight, conn.weight)
 			inheritedIcon = cloneStrPtr(conn.Icon)
 			if inheritedPrice = d.rateCardID; inheritedPrice == nil && !cleared && d.OfficialPrice == nil {
-				inheritedPrice = cloneStrPtr(conn.rateCardID) // the account default this route was billed at
+				inheritedPrice = cloneStrPtr(conn.defaultPrice()) // the account default this route was billed at
 			}
 			conn.Deployments = slices.Delete(conn.Deployments, di, di+1)
 			conn.releaseUnrouted()
@@ -2020,7 +2370,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 				conn.BaseURL, d.BasePath = c.BaseURL, ""
 				// Another address starts as pay-as-you-go, as for a route split off:
 				// a plan that does not cover it would count its costs as zero.
-				conn.BillingMode, conn.CostFactorBPS, conn.PreferredCurrency = "", nil, ""
+				conn.BillingMode, conn.CostFactorBPS, conn.PreferredCurrency, conn.OfficialPricing = "", nil, "", nil
 			}
 			id := resolveConnectionProvider(conn.BaseURL, previousProvider, conn.Name, conn.ID)
 			conn.ProviderID = &id
@@ -2050,6 +2400,8 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			}
 			conn := conns[ci].clone()
 			d := deploymentFromChannel(c)
+			stampDisabledAt(&d, nil, now)
+			c.DisabledAt = cloneTimePtr(d.DisabledAt)
 			if c.Weight < 0 {
 				return c, badRequestHint("Weight must be positive.")
 			}
@@ -2061,7 +2413,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			} else {
 				d.rateCardID, c.ClearRateCard = rateCardID, false
 			}
-			if d.rateCardID == nil {
+			if !parseRateCard(d.rateCardID).HasOwnTokenPrice() {
 				d.OfficialPrice = conn.supplierOfficialPrice(d.PublicModel, d.UpstreamModel)
 				c.OfficialPrice = d.OfficialPrice
 			}
@@ -2089,7 +2441,10 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		conn := singleConnection(id, 1, c)
 		if detach {
 			conn.Deployments[0] = splitRoute
+		} else {
+			stampDisabledAt(&conn.Deployments[0], nil, now)
 		}
+		c.DisabledAt = cloneTimePtr(conn.Deployments[0].DisabledAt)
 		if sameAddress {
 			conn.continueAs(splitFrom)
 		}
@@ -2110,6 +2465,23 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		}
 		c.ClearRateCard = false
 		conn.rateCardID, conn.Deployments[0].rateCardID = cloneStrPtr(price), price
+		priceCard := parseRateCard(price)
+		if detach && !cleared && splitRoute.OfficialPrice == nil && price != nil && !priceCard.HasOwnTokenPrice() && !prior.hasTokens && !prior.hadOfficial && parseRateCard(splitFrom.defaultPrice()).HasOwnTokenPrice() {
+			conn.rateCardID = cloneStrPtr(splitFrom.defaultPrice())
+		} else if detach && !cleared && (c.RateCard == nil || (c.RateCard.SearchPerCallMicrodollars == nil && prior.hidden && !prior.hasSearch)) {
+			if acct := parseRateCard(splitFrom.defaultPrice()); acct != nil && acct.SearchPerCallMicrodollars != nil && conn.OfficialPricing == nil {
+				if (splitRoute.OfficialPrice != nil && price == nil) || (price != nil && (priceCard == nil || priceCard.SearchPerCallMicrodollars == nil)) {
+					searchCard, ok := searchOnlyRateCard(acct)
+					if !ok {
+						return c, badRequestHint("This account has a default rate card that conflicts with route overrides; edit the account default first.")
+					}
+					conn.rateCardID = searchCard
+				}
+			}
+		}
+		if price == nil && conn.OfficialPricing != nil {
+			conn.rateCardID = cloneStrPtr(splitFrom.rateCardID) // not in use, and not lost either
+		}
 		conn.Icon = inheritedIcon
 		secAction, err = g.applyConnectionSecret(&conn, Connection{}, upd, true)
 		if err != nil {
@@ -2192,11 +2564,10 @@ func (g *Gateway) rotateOrResealChannel(id string, revision uint64, upd secretUp
 	return updated, nil
 }
 
-// ResealAllCredentials re-wraps every sealed channel and proxy credential onto the active primary keyring key atomically.
-func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorContext) (int, error) {
+func (g *Gateway) resealAllCredentials(_ context.Context, actor auditActorContext) (int, string, error) {
 	kr, err := seal.NewKeyringFromEnv()
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	g.channels.mu.Lock()
 	defer g.channels.mu.Unlock()
@@ -2205,9 +2576,59 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		conns[i] = g.channels.connections[i].clone()
 	}
 	proxies := maps.Clone(g.channels.proxies)
-	now := time.Now().UTC()
+	now := g.clockUTC()
 	resealed := 0
 	var targets []string
+
+	for id, p := range proxies {
+		if p.Secret == "" {
+			continue
+		}
+		if !kr.NeedsReseal(p.Secret) {
+			if p.url == nil {
+				auth, err := p.openWith(kr, id)
+				if err != nil {
+					return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+				}
+				u, err := p.addressURL()
+				if err != nil {
+					return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+				}
+				u.User = url.UserPassword(auth.Username, auth.Password)
+				p.url = u
+				proxies[id] = p
+			}
+			continue
+		}
+		auth, err := p.openWith(kr, id)
+		if err != nil {
+			return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+		}
+		raw, err := json.Marshal(auth)
+		if err != nil {
+			return 0, "", err
+		}
+		cred, err := kr.SealOriginSecret(seal.KindProxy, id, p.Scheme+"://"+p.Address, raw)
+		clear(raw)
+		if err != nil {
+			return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+		}
+		if p.url == nil {
+			u, err := p.addressURL()
+			if err != nil {
+				return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+			}
+			u.User = url.UserPassword(auth.Username, auth.Password)
+			p.url = u
+		}
+		p.Secret = cred.Envelope
+		if p.Revision, err = nextRevision(p.Revision); err != nil {
+			return 0, "", err
+		}
+		proxies[id] = p
+		resealed++
+		targets = append(targets, "proxy:"+id)
+	}
 
 	for i := range conns {
 		c := &conns[i]
@@ -2217,7 +2638,7 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		prev := c.clone()
 		cred, changed, err := kr.ResealOriginSecret(seal.KindChannel, c.ID, c.BaseURL, c.sealedSecret)
 		if err != nil {
-			return 0, fmt.Errorf("reseal channel %q: %w", c.ID, err)
+			return 0, "", fmt.Errorf("reseal channel %q: %w", c.ID, err)
 		}
 		if !changed {
 			continue
@@ -2227,44 +2648,19 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		if cred.MaskedHint != "" {
 			c.secretMaskedHint = cred.MaskedHint
 		}
-		if err := g.prepareDeployments(c, prev); err != nil {
-			return 0, err
+		if err := g.prepareDeploymentsWithProxies(c, prev, proxies); err != nil {
+			return 0, "", err
 		}
 		if c.Revision, err = nextRevision(prev.Revision); err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		resealed++
 		targets = append(targets, "channel:"+c.ID)
 	}
 
-	for id, p := range proxies {
-		if p.Secret == "" || !kr.NeedsReseal(p.Secret) {
-			continue
-		}
-		auth, err := p.open(id)
-		if err != nil {
-			return 0, fmt.Errorf("reseal proxy %q: %w", id, err)
-		}
-		raw, err := json.Marshal(auth)
-		if err != nil {
-			return 0, err
-		}
-		cred, err := kr.SealOriginSecret(seal.KindProxy, id, p.Scheme+"://"+p.Address, raw)
-		clear(raw)
-		if err != nil {
-			return 0, fmt.Errorf("reseal proxy %q: %w", id, err)
-		}
-		p.Secret = cred.Envelope
-		if p.Revision, err = nextRevision(p.Revision); err != nil {
-			return 0, err
-		}
-		proxies[id] = p
-		resealed++
-		targets = append(targets, "proxy:"+id)
-	}
-
+	keyVersion := kr.PrimaryVersion()
 	if resealed == 0 {
-		return 0, nil
+		return 0, keyVersion, nil
 	}
 	slices.Sort(targets)
 	ev := access.AuditEvent{
@@ -2273,13 +2669,13 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		AuthMethod:    actor.authMethod,
 		Action:        "vault.keyring.reseal",
 		TargetKind:    "vault",
-		TargetID:      kr.PrimaryVersion(),
+		TargetID:      keyVersion,
 		ChangedFields: []string{"sealed_secret", "secret_key_version"},
-		Summary:       fmt.Sprintf("resealed %d credential(s) to key_version=%s (%s)", resealed, kr.PrimaryVersion(), strings.Join(targets, ",")),
+		Summary:       fmt.Sprintf("resealed %d credential(s) to key_version=%s (%s)", resealed, keyVersion, strings.Join(targets, ",")),
 		CreatedAt:     now,
 	}
 	if err := g.commitRoutingWithAudit(conns, proxies, &ev); err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	return resealed, nil
+	return resealed, keyVersion, nil
 }

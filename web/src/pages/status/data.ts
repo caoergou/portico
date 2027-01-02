@@ -83,10 +83,11 @@ export type Alert = AlertImpact & {
   name: string
   state: string
   reason?: string
+  /** When this model became off on this account; absent when unknown. */
+  disabled_at?: string
   remaining_seconds: number
   members_affected: boolean
 }
-export type AlertItem = Alert
 
 // Keep the gateway's priority order, including when another alert separates
 // two models. Only a paused key ties alerts to the same account-wide problem.
@@ -116,10 +117,11 @@ export function fixedNameImpact(a: Pick<AlertImpact, "fixed_names">, t: (key: Me
     : t("status.impact.fixed_fails", f.name))
 }
 
-export const validImpact = (a: AlertImpact) => typeof a?.model === "string" && typeof a.direct_fails === "boolean" &&
+export const validImpact = (a: AlertImpact & { disabled_at?: string }) => typeof a?.model === "string" && typeof a.direct_fails === "boolean" &&
   Array.isArray(a.fixed_names) && a.fixed_names.every(f =>
     typeof f?.name === "string" && (f.served_by === undefined || typeof f.served_by === "string")) &&
-  Array.isArray(a.backups) && a.backups.every(b => typeof b?.connection === "string" && typeof b.name === "string")
+  Array.isArray(a.backups) && a.backups.every(b => typeof b?.connection === "string" && typeof b.name === "string") &&
+  (a.disabled_at === undefined || typeof a.disabled_at === "string" && Number.isFinite(Date.parse(a.disabled_at)))
 
 // What members see while the alert lasts, as the gateway decided it: each fixed
 // name on its backup or failing, then direct calls to the model.

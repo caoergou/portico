@@ -135,7 +135,7 @@ export function Example({ base, models, query }: ReferenceProps) {
   const { t } = useI18n()
   const [modelId, setModel] = useState(query?.get("model") || models[0].id)
   const [chosen, setProtocol] = useState(query?.get("protocol"))
-  const [format, setFormat] = useState<Format>(readPref("portico-example") === "python" ? "python" : "curl")
+  const [format, setFormat] = useState<Format>(readPref("tollarch-example") === "python" ? "python" : "curl")
   const model = models.find((m) => m.id === modelId)
   const protocol = model?.protocols.find((p) => p === chosen) ?? model?.protocols[0]
   useSetupChoice(model?.id, protocol)

@@ -107,31 +107,31 @@ test('keyboard search keeps a visible focus indicator and opaque placeholder', a
 test('setup and invitation pages share language, theme and account mark across navigation', async t => {
   const { default: Setup } = await load('pages/setup.tsx');
   const { default: Invite } = await load('pages/invite.tsx');
-  const ui = await mount(t, h(Setup), { prefs: { 'portico-lang': 'zh' }, dark: true });
+  const ui = await mount(t, h(Setup), { prefs: { 'tollarch-lang': 'zh' }, dark: true });
   assert.equal(ui.doc.documentElement.lang, 'zh-CN');
-  assert.equal(ui.find('h1').textContent, '初始化 Portico');
+  assert.equal(ui.find('h1').textContent, '初始化 Tollarch');
   assert.equal(ui.doc.documentElement.style.colorScheme, 'dark');
-  assert.equal(ui.find('img').getAttribute('src'), '/portico-dark.svg');
-  assert.equal(ui.prefs['portico-theme'], undefined);
+  assert.equal(ui.find('img').getAttribute('src'), '/tollarch-dark.svg');
+  assert.equal(ui.prefs['tollarch-theme'], undefined);
   const { LOCALES } = await load('i18n/index.ts');
   const codes = Object.keys(LOCALES);
   for (const code of [...codes.slice(codes.indexOf('zh-CN') + 1), 'en']) {
     await ui.click(LOCALES[code]['shell.language_name']);
-    assert.equal(ui.prefs['portico-lang'], code);
+    assert.equal(ui.prefs['tollarch-lang'], code);
   }
-  assert.equal(ui.prefs['portico-lang'], 'en');
-  assert.equal(ui.find('h1').textContent, 'Set up Portico');
+  assert.equal(ui.prefs['tollarch-lang'], 'en');
+  assert.equal(ui.find('h1').textContent, 'Set up Tollarch');
   await ui.click('Switch to light theme');
-  assert.equal(ui.prefs['portico-theme'], 'light');
+  assert.equal(ui.prefs['tollarch-theme'], 'light');
   assert.equal(ui.doc.documentElement.style.colorScheme, 'light');
   ui.win.setTimeout = () => 1;
   await ui.render(h(Invite, { token: { current: '' } }));
   assert.equal(ui.find('h1').textContent, 'Accept invitation');
-  assert.equal(ui.find('img').getAttribute('src'), '/portico-light.svg');
+  assert.equal(ui.find('img').getAttribute('src'), '/tollarch-light.svg');
   await ui.click('Switch to dark theme');
-  assert.equal(ui.prefs['portico-theme'], 'dark');
+  assert.equal(ui.prefs['tollarch-theme'], 'dark');
   await ui.click('中文');
-  assert.equal(ui.prefs['portico-lang'], 'zh-CN');
+  assert.equal(ui.prefs['tollarch-lang'], 'zh-CN');
   assert.equal(ui.find('h1').textContent, '接受邀请');
 });
 

@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 // Why a member's request has no known cost. The member's usage shows these

@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { h, load, mount, network, markup, failure, settle, panelHistory, act } = require('./portal-react.cjs')
+const { h, load, mount, network, markup, failure, settle, panelHistory, act, plainPages } = require('./portal-react.cjs')
+plainPages.popover = new RegExp(plainPages.popover.source + '|components/filters\\.tsx$')
 
 const owner = { id: 'team<1>', name: 'R&D <Lab>' }
 const price = { currency: 'USD', input: 1.25, output: 10, cache_read: .125, cache_write: 0, source: 'rate_card' }
@@ -360,7 +361,7 @@ test('removing a provider says what happens and archives every API format of it'
   assert.equal(slotReads.length, 0) // another provider remains
   const text = row(owner.id).by('data-confirm', '').textContent
   assert.match(text, /Clients can no longer call alias through R&D <Lab>\. Past usage stays/)
-  assert.doesNotMatch(text, /portico\/fast/)
+  assert.doesNotMatch(text, /tollarch\/fast/)
   assert.deepEqual(requests, [])
   await row(owner.id).button('Remove from this provider').click()
   assert.deepEqual(requests.map(({ method, path }) => [method, path]), [['POST', '/admin/api/channels/archive']])
@@ -372,12 +373,12 @@ test('removing the last provider names the fixed model names that stop working a
   const own = twoFormats.slice(0, 2)
   const { row } = await supplierList(t, () => ({ ok: true }), {
     d: { ...rowDirectory, channels: own, suppliers: suppliers.slice(1) }, model: { ...rowModel, routes: own },
-    slots: () => ({ slots: [{ name: 'portico/fast', primary_model: 'alias', revision: 1 }, { name: 'portico/safe', primary_model: 'x', fallback_models: ['alias'], revision: 1 }] }),
+    slots: () => ({ slots: [{ name: 'tollarch/fast', primary_model: 'alias', revision: 1 }, { name: 'tollarch/safe', primary_model: 'x', fallback_models: ['alias'], revision: 1 }] }),
   })
   assert.equal(row(owner.id).all(n => n.attrs.has('data-place') || n.attrs.has('data-move')).length, 0)
   await row(owner.id).by('data-remove', '').click()
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/fast and portico\/safe/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/fast and tollarch\/safe/)
   await row(owner.id).button('Remove from this provider').click()
   assert.equal(window.location.pathname, '/models')
 })
@@ -540,7 +541,7 @@ test('a test in the list runs at once and shows the first choice in place', asyn
   let opened = 0
   const timed = { ...rowModel, s: { ...rowModel.s, total_p50_ms: 720, non_stream_tps_p50: 138 } }
   const page = await mount(t, ModelRow, { d: rowDirectory, model: timed, accounts, refresh() {}, open() { opened++ } })
-  assert.equal(page.by('data-total-time', '').textContent, 'Total time 720 ms')
+  assert.equal(page.by('data-total-time', '').textContent, 'Duration 720 ms')
   assert.doesNotMatch(page.textContent, /138 tokens|5 of 20 samples/)
   const result = () => page.by('data-row-result', '').textContent
   assert.match(result(), /First choice working, backup failing/)
@@ -568,6 +569,147 @@ test('the list names a provider that is off or in trouble beside one that works'
   // Said once: by the note of the gateway, or by the state of the model.
   assert.deepEqual(named(row('failing', { supplier_note: 'backup_failing' })), [])
   assert.deepEqual(named(row('disabled', { supplier_status: 'disabled' })), [])
+})
+
+test('the list names each disabled provider beside either backup note, once per provider', async () => {
+  const ModelRow = await modelRowWithTooltip()
+  const { catalog, validDirectory } = await load('pages/models/data.ts')
+  const backup = { ...twoFormats[2], id: 'backup', priority: 8 }
+  const second = { ...twoFormats[0], id: 'second', enabled: false }
+  const channels = [...twoFormats.map(r => r.id === 'b-chat' ? r : { ...r, enabled: false }), backup, second]
+  const providers = [fullAccount(owner, channels.slice(0, 2)), accounts[1], fullAccount({ id: 'reserve', name: 'Reserve' }, [backup]),
+    fullAccount({ id: 'twin', name: owner.name }, [second])]
+  providers[0].base_url = 'https://login:private@models.invalid/hidden?token=secret'
+  for (const [first, next, note, locale, expected, disabled] of [
+    ['working', 'failing', 'backup_failing', 'en', 'First choice working, backup failing', 'Disabled'],
+    ['failing', 'working', 'backup_working', 'zh-CN', '首选异常，备用正常', '已停用'],
+  ]) {
+    const directory = { ...rowDirectory, channels,
+      model_summaries: { alias: { ...rowModel.s, supplier_status: first, supplier_note: note } },
+      channel_status: Object.fromEntries(providers.flatMap(a => a.deployments.map(r =>
+        [r.id, { state: r.enabled ? 'ready' : 'disabled', connection_id: a.id }]))),
+      route_stats: Object.fromEntries(channels.map(r => [r.id, { requests: 0, price }])),
+      suppliers: [
+        status('alias', other.id, 'other/model', first, [format('b-chat', 'anthropic', first)]),
+        status('alias', 'reserve', 'other/model', next, [format('backup', 'anthropic', next)]),
+        status('alias', owner.id, 'lab/model', 'disabled', [format('a-chat', 'anthropic', 'disabled'), format('a-resp', 'openai-responses', 'disabled')]),
+        status('alias', 'twin', 'lab/model', 'disabled', [format('second', 'anthropic', 'disabled')]),
+      ] }
+    assert.ok(validDirectory(directory))
+    const [item] = catalog(directory, providers)
+    const html = markup(ModelRow, { d: directory, model: item, accounts: providers }, locale)
+    assert.ok(html.includes(expected))
+    assert.equal(html.match(/data-other-state=/g)?.length, 2)
+    assert.equal(html.split(disabled + ' · R&amp;D &lt;Lab&gt; (lab/model · models.invalid)').length - 1, 2)
+    assert.doesNotMatch(html, /login|private|\/hidden|token=|secret|team&lt;1&gt;|twin/)
+  }
+})
+
+test('the list tells the first choice and a namesake apart by model, then by host', async () => {
+  const ModelRow = await modelRowWithTooltip()
+  const providers = accounts.map((a, i) => ({ ...a, name: 'Lab', base_url: 'https://' + (i ? 'east' : 'west') + '.example.com/v1' }))
+  const render = (upstream_model, accounts = providers) => {
+    const routes = twoFormats.map(r => r.id === 'b-chat' ? r : { ...r, upstream_model, enabled: false })
+    const off = status('alias', owner.id, upstream_model, 'disabled', routes.slice(0, 2).map(r => format(r.id, r.protocol, 'disabled')))
+    return markup(ModelRow, { d: { ...rowDirectory, channels: routes, suppliers: [suppliers[0], off] }, accounts,
+      model: { ...rowModel, owners: 2, routes, s: { ...rowModel.s, supplier_note: undefined } } })
+  }
+  const distinct = render('lab/model')
+  assert.match(distinct, /Lab \(other\/model\) \+1/)
+  assert.match(distinct, /Disabled · Lab \(lab\/model\)/)
+  const same = render('other/model')
+  assert.match(same, /Lab \(other\/model · east\.example\.com\) \+1/)
+  assert.match(same, /Disabled · Lab \(other\/model · west\.example\.com\)/)
+  // Older browsers have the URL constructor but no static URL.parse.
+  const parse = Object.getOwnPropertyDescriptor(URL, 'parse')
+  try {
+    delete URL.parse
+    const twins = providers.map((p, i) => i ? p : { ...p, name: 'L\u200bab' })
+    const older = render('other/model', twins)
+    assert.match(older, /Lab \(other\/model · east\.example\.com\) \+1/)
+    assert.match(older, /Disabled · L\u200bab \(other\/model · west\.example\.com\)/)
+    const invalid = render('other/model', [{ ...twins[0], base_url: 'invalid-supplier-address' }, twins[1]])
+    assert.match(invalid, /Disabled · L\u200bab \(other\/model\)/)
+    assert.doesNotMatch(invalid.replace(/<[^>]+>/g, ''), /invalid|\/v1/)
+    assert.doesNotMatch(invalid, /invalid-supplier-address|\/v1/)
+  } finally {
+    if (parse) Object.defineProperty(URL, 'parse', parse)
+  }
+  const unnamed = render('lab/model', [])
+  assert.match(unnamed, /Disabled/)
+  assert.doesNotMatch(unnamed, /team&lt;1&gt;|peer/)
+})
+
+for (const { rows, note, locale, expectedNote, labels, scenario } of [
+  {
+    rows: [['Lab', 'live-v1', 'working'], ['Lab', 'standby-v2', 'disabled'], ['Lab (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab (standby-v2) Model standby-v3'],
+  },
+  {
+    rows: [['Primary', 'live-v1', 'working'], ['Reserve', 'fallback', 'failing'],
+      ['Café', 'standby-v2', 'disabled'], ['Cafe\u0301', 'standby-v3', 'disabled']],
+    note: 'backup_failing', locale: 'en', expectedNote: 'First choice working, backup failing',
+    labels: ['Primary +3', 'Disabled · Café (standby-v2)', 'Disabled · Cafe\u0301 (standby-v3)'],
+    scenario: 'visually identical disabled names',
+  },
+  {
+    rows: [['Lab', 'sharéd', 'failing'], ['Reserve', 'fallback', 'working'], ['L\u200bab', 'share\u0301d', 'disabled']],
+    note: 'backup_working', locale: 'en', expectedNote: 'First choice failing, backup working',
+    labels: ['Lab (sharéd · east.test) +2', 'Disabled · L\u200bab (share\u0301d · west.test)'],
+    scenario: 'visually identical names and upstreams',
+  },
+  {
+    rows: [['Café', 'live-v1', 'working'], ['Café', 'standby-v2', 'disabled'], ['Cafe\u0301 (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Café +2 Model live-v1', 'Disabled · Café Model standby-v2', 'Disabled · Cafe\u0301 (standby-v2) Model standby-v3'],
+    scenario: 'equivalent Unicode spellings',
+  },
+  {
+    rows: [['Lab', 'live-v1', 'working'], ['Lab', 'standby-v2', 'disabled'], ['Lab\u200b  (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab\u200b  (standby-v2) Model standby-v3'],
+    scenario: 'invisible and repeated spaces',
+  },
+  {
+    rows: [['Lab (standby-v2)', 'live-v1', 'working'], ['Reserve', 'fallback', 'failing'],
+      ['Lab', 'standby-v2', 'disabled'], ['Lab', 'standby-v3', 'disabled']],
+    note: 'backup_failing', locale: 'zh-CN', expectedNote: '首选正常，备用异常',
+    labels: ['Lab (standby-v2) +3 模型 live-v1', '已停用 · Lab 模型 standby-v2', '已停用 · Lab 模型 standby-v3'],
+  },
+  {
+    rows: [['Lab', 'shared', 'failing'], ['Reserve', 'fallback', 'working'],
+      ['Lab', 'shared', 'disabled'], ['Lab (shared · east.test)', 'standby-v3', 'disabled']],
+    note: 'backup_working', locale: 'en', expectedNote: 'First choice failing, backup working',
+    labels: ['Lab +3 Model shared · east.test', 'Disabled · Lab Model shared · west.test', 'Disabled · Lab (shared · east.test) Model standby-v3'],
+  },
+]) test('the list separates a literal name from another provider’s model details: ' + (scenario ?? note ?? 'no note'), async () => {
+  const ModelRow = await modelRowWithTooltip()
+  const { catalog, validAccounts, validDirectory } = await load('pages/models/data.ts')
+  const channels = rows.map(([, upstream_model, state], i) => ({
+    ...routes[0], id: 'route-' + i, priority: 10 - i, upstream_model, enabled: state !== 'disabled',
+    base_url: 'https://' + (i ? 'west' : 'east') + '.test/private',
+  }))
+  const providers = rows.map(([name], i) => ({
+    ...fullAccount({ id: 'account-' + i, name }, [channels[i]]), base_url: channels[i].base_url,
+  }))
+  const summary = { ...model.s, first_supplier: { connection_id: providers[0].id, upstream_model: rows[0][1] },
+    supplier_status: rows[0][2], supplier_note: note }
+  const directory = { ...d, channels, model_summaries: { alias: summary },
+    channel_status: Object.fromEntries(channels.map((r, i) =>
+      [r.id, { state: r.enabled ? 'ready' : 'disabled', connection_id: providers[i].id, supplier_name: providers[i].name }])),
+    route_stats: Object.fromEntries(channels.map(r => [r.id, { requests: 0, price }])),
+    suppliers: rows.map(([, upstream, state], i) => status('alias', providers[i].id, upstream, state,
+      [format(channels[i].id, channels[i].protocol, state)])) }
+  assert.ok(validDirectory(directory))
+  assert.ok(validAccounts({ connections: providers }))
+  const [item] = catalog(directory, providers)
+  const html = markup(ModelRow, { d: directory, accounts: providers, model: item }, locale)
+  const first = html.match(/data-row-main=.*?<p\b[^>]*>(.*?)<\/p>/)[1]
+  const disabled = [...html.matchAll(/data-other-state="disabled"[^>]*>(.*?)<\/div>/g)].map(m => m[1])
+  assert.deepEqual([first, ...disabled].map(value => value.replace(/<[^>]+>/g, '')), labels)
+  assert.equal(html.match(/data-row-result=""[^>]*>(.*?)<\/p>/)[1], expectedNote)
+  assert.doesNotMatch(html, /private|account-\d|route-\d/)
 })
 
 test('an old address opens the model at the provider that holds the route', async t => {
@@ -730,12 +872,12 @@ async function renameForm(t, handle, extra) {
 }
 
 test('renaming sends every provider in one write and offers to update fixed names', async t => {
-  const { page, requests, done, name, form } = await renameForm(t, () => ({ ok: true }), { slots: [{ name: 'portico/fast', primary_model: 'alias', revision: 1 }] })
-  assert.match(page.textContent, /Also update the fixed model names that use it: portico\/fast/)
+  const { page, requests, done, name, form } = await renameForm(t, () => ({ ok: true }), { slots: [{ name: 'tollarch/fast', primary_model: 'alias', revision: 1 }] })
+  assert.match(page.textContent, /Also update the fixed model names that use it: tollarch\/fast/)
   await name.input('next')
   await form.emit('submit')
   assert.deepEqual(requests.map(r => [r.method, r.path]), [['POST', '/admin/api/models/rename']])
-  assert.deepEqual(requests[0].body, { model: 'alias', name: 'next', merge: false, update_fixed_names: true, fixed_names: ['portico/fast'],
+  assert.deepEqual(requests[0].body, { model: 'alias', name: 'next', merge: false, update_fixed_names: true, fixed_names: ['tollarch/fast'],
     routes: twoFormats.map(({ id, revision }) => ({ id, revision })) })
   assert.deepEqual(done, ['close', 'refresh'])
 })
@@ -950,6 +1092,27 @@ const priceList = (shown, extra, effect) => ({
 })
 const cny = { currency: 'CNY', input: 12, output: 36, cache_read: 1.5, cache_write: 15, source: 'catalog' }
 const peerRef = [{ id: 'b-chat', revision: 1 }]
+
+test('a converted official price distinguishes the contract from the display currency', async t => {
+  const { setDisplayCurrency } = await load('lib/currency.ts')
+  t.after(() => setDisplayCurrency(undefined))
+  const price = { currency: 'CNY', input: 19.44, output: 97.2, source: 'official', cost_factor_bps: 9000,
+    list: { id: 'anthropic', name: 'Anthropic', official: true }, official_pricing: { currency: 'CNY', from: 'USD', rate_micros: 7200000, list_price: { input: 3, output: 15 } } }
+  for (const [name, display, rates] of [['converted', 'USD', { CNY: 0.14 }], ['native', 'CNY', { CNY: 0.14 }], ['no rate', 'USD', {}]]) {
+    await t.test(name, async t => {
+      setDisplayCurrency({ display, rates })
+      const { row } = await supplierList(t, () => ({}), priceList(price))
+      const line = row(other.id).by('data-price-source', 'official').textContent
+      assert.match(line, /3\.00 \/ 15\.00 USD\) × 0\.9 × 7\.2/)
+      if (name === 'converted') {
+        assert.match(row(other.id).textContent, /\$2\.72.*\$13\.61/)
+        assert.match(line, /= 19\.44 \/ 97\.20 CNY · Displayed in USD/)
+      } else {
+        assert.doesNotMatch(line, /=|Displayed in/)
+      }
+    })
+  }
+})
 
 test('a price names its source and its cache prices, and an unknown one is left out', async t => {
   for (const [source, extra, label] of [
@@ -1274,7 +1437,7 @@ test('the list marks models without a price and the address from the inbox filte
   await t.test('all', async t => {
     const page = await open(t, '')
     assert.deepEqual(rows(page).sort(), ['alias', 'free'])
-    assert.match(page.by('data-model-row', 'free').textContent, /Unpriced.*Hidden and blocked by spending limits/)
+    assert.match(page.by('data-model-row', 'free').textContent, /Unpriced.*Hidden and refused by spending limits/)
     assert.doesNotMatch(page.by('data-model-row', 'alias').textContent, /Unpriced|blocked/)
   })
   await t.test('filtered', async t => assert.deepEqual(rows(await open(t, '?show=unpriced')), ['free']))
@@ -1450,7 +1613,7 @@ test('#639 the last provider cannot be removed before the fixed names are known,
   let release
   const { slotReads, row } = await supplierList(t, () => ({ ok: true }), {
     d: { ...rowDirectory, channels: own, suppliers: suppliers.slice(1) }, model: { ...rowModel, routes: own },
-    slots: n => n === 2 ? named('portico/read-2') : new Promise(done => { release = done }),
+    slots: n => n === 2 ? named('tollarch/read-2') : new Promise(done => { release = done }),
   })
   const remove = () => row(owner.id).button('Remove from this provider')
   await row(owner.id).by('data-remove', '').click()
@@ -1463,16 +1626,16 @@ test('#639 the last provider cannot be removed before the fixed names are known,
   assert.equal(remove().disabled, true)
   await row(owner.id).button('Try again').click()
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/read-2/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/read-2/)
   assert.equal(remove().disabled, false)
   await row(owner.id).by('data-cancel', '').click()
   await row(owner.id).by('data-remove', '').click()
   await settle()
   assert.equal(slotReads.length, 3)
   assert.equal(remove().disabled, true) // the earlier answer does not count
-  await act(async () => release(named('portico/read-3')))
+  await act(async () => release(named('tollarch/read-3')))
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/read-3/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/read-3/)
 })
 
 const official = { list: { id: 'zhipuai', name: 'Zhipu AI' }, model: 'glm-9', price: { currency: 'USD', input: 2, output: 8, source: 'official' } }
@@ -1538,16 +1701,16 @@ test('#639 the question before a removal does not use the fixed names that anoth
   const { ConfirmRemoval } = await load('pages/models/removal-warning.tsx')
   const { SessionContext, usePortal, useSessionReads } = await load('lib/portal.ts')
   let reads = 0
-  network(t, () => ({ slots: [{ name: 'portico/read-' + ++reads, primary_model: 'alias', revision: 1 }] }))
+  network(t, () => ({ slots: [{ name: 'tollarch/read-' + ++reads, primary_model: 'alias', revision: 1 }] }))
   const me = { principal: { user: 'admin', admin: true } }
   const Other = () => usePortal('/admin/api/slots').data?.slots[0].name ?? null
   const Page = ({ ask }) => h(SessionContext.Provider, { value: useSessionReads(me) }, h('p', { id: 'other' }, h(Other)),
     ask && h(ConfirmRemoval, { model: 'alias', provider: 'Lab', others: false, busy: false, run() {}, cancel() {} }))
   const page = await mount(t, Page)
-  assert.equal(page.by('id', 'other').textContent, 'portico/read-1')
+  assert.equal(page.by('id', 'other').textContent, 'tollarch/read-1')
   await page.render(Page, { ask: true })
   await settle()
-  assert.match(page.by('data-fixed-names', '').textContent, /portico\/read-2/)
+  assert.match(page.by('data-fixed-names', '').textContent, /tollarch\/read-2/)
 })
 
 test('#639 a person who signed in with a key can remove the last provider and stays signed in', async t => {
@@ -2036,4 +2199,89 @@ test('#675 useModelSlots reports a shared refresh even with a cached list', asyn
   assert.equal(slots.loading, true)
   await act(async () => next.resolve({ slots: [] }))
   assert.equal(slots.loading, false)
+})
+
+// #125 item 3: the built-in default group is offered before anyone is in it.
+const zeroGroups = [
+  { name: 'selfhost', admin: false, member_count: 0 },
+  { name: 'design', admin: false, member_count: 0 },
+  { name: 'root', admin: true, member_count: 1 },
+]
+
+test('#125 the model page offers the default group with no members and saves it', async t => {
+  let policy = { revision: 4, groups: ['design'], inherited_groups: [] }
+  const { page, writes } = await openPage(t, (request, directory) => {
+    if (request.path.endsWith('/channels')) return { ...directory, groups: zeroGroups }
+    if (request.path === '/admin/api/model-access/alias') {
+      if (request.method === 'PUT') policy = { groups: request.body.groups, inherited_groups: [], revision: request.body.revision + 1 }
+      return policy
+    }
+  })
+  const boxes = page.tags('input').filter(n => n.type === 'checkbox')
+  assert.deepEqual(boxes.map(n => n.parentNode.textContent.trim()), ['Default group', 'Design', 'Root'])
+  await page.by('data-group-picker-trigger', '').click()
+  const listed = page.all(n => n.attrs.has('data-group-option')).map(n => [n.getAttribute('data-group-option'), n.textContent])
+  assert.deepEqual(listed.map(([id]) => id), ['selfhost', 'design', 'root'])
+  assert.match(listed[0][1], /Default group.*0 members/)
+  await page.by('data-group-option', 'selfhost').click()
+  assert.match(page.by('data-group-tag', 'selfhost').textContent, /Default group/)
+  await page.by('data-save-groups', '').click()
+  await settle()
+  assert.deepEqual(writes().map(({ path, body }) => [path, body]), [
+    ['/admin/api/model-access/alias', { groups: ['design', 'selfhost'], revision: 4 }],
+  ])
+  assert.match(page.textContent, /Saved/)
+})
+
+test('#125 the add model picker lists the default group and hides admin groups', async t => {
+  const reply = { results: [{ public_model: 'lab:new-model', groups_status: 'applied', deployments: [] }] }
+  const { page, requests } = await workspace(t, 'add', 'AddRoute', () => reply, {
+    d: { ...rowDirectory, groups: zeroGroups }, model: undefined, accounts, initial: owner.id,
+  })
+  await page.by('data-group-picker-trigger', '').click()
+  const listed = page.all(n => n.attrs.has('data-group-option')).map(n => [n.getAttribute('data-group-option'), n.textContent])
+  assert.deepEqual(listed.map(([id]) => id), ['selfhost', 'design'])
+  assert.match(listed[0][1], /Default group.*0 members/)
+  await page.by('data-group-option', 'selfhost').click()
+  assert.match(page.by('data-group-tag', 'selfhost').textContent, /Default group/)
+  const upstream = page.tags('input').find(i => i.name === 'upstream_model')
+  await upstream.input('lab/new-model')
+  await page.tags('form')[0].emit('submit')
+  await settle()
+  const publish = requests.find(r => r.path.endsWith('/publish'))
+  assert.ok(publish, 'publish request')
+  assert.deepEqual(publish.body, { revision: 7, groups: ['selfhost'], models: [{ upstream_model: 'lab/new-model', public_model: 'lab:new-model' }] })
+})
+
+test('#125 the models list offers the default group in its group filter', async t => {
+  const { default: Models } = await load('pages/models.tsx')
+  const directory = { ...rowDirectory, groups: zeroGroups, model_summaries: { alias: rowModel.s } }
+  network(t, ({ path }) => path.endsWith('/channels') || path.includes('/channels?') ? directory
+    : path.endsWith('/connections') ? { connections: accounts }
+    : path.endsWith('/budget-pools') ? { pools: [] }
+    : path.endsWith('/slots') ? { slots: [] }
+    : failure(503, 'other'))
+  const page = await mount(t, Models, { hash: '#models' })
+  await settle()
+  await page.by('data-filter', 'group').click()
+  const listed = page.tags('button').filter(n => n.attrs.has('data-value') && n.attrs.has('aria-selected'))
+    .map(n => [n.getAttribute('data-value'), n.textContent.trim()])
+  assert.deepEqual(listed, [['selfhost', 'Default group'], ['design', 'Design']])
+})
+
+test('#125 the default group is named in the reader language', async t => {
+  const { LOCALE_KEY } = await load('lib/prefs.ts')
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => key === LOCALE_KEY ? 'zh-CN' : null, setItem() {}, removeItem() {},
+  } })
+  t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage)
+  const { page } = await workspace(t, 'add', 'AddRoute', () => ({}), {
+    d: { ...rowDirectory, groups: zeroGroups }, model: undefined, accounts, initial: owner.id,
+  })
+  await settle()
+  await page.by('data-group-picker-trigger', '').click()
+  const listed = page.all(n => n.attrs.has('data-group-option')).map(n => [n.getAttribute('data-group-option'), n.textContent])
+  assert.deepEqual(listed.map(([id]) => id), ['selfhost', 'design'])
+  assert.match(listed[0][1], /默认分组.*0 位成员/)
 })

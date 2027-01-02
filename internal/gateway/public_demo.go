@@ -16,9 +16,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/egress"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // PublicDemo is installed only by the public demo command. Keep the traffic
@@ -140,6 +141,7 @@ var demoWrites = map[string]bool{
 	"POST /admin/api/channels/{id}/feature-probes":              true,
 	"POST /admin/api/channels/{id}/probe":                       true,
 	"POST /admin/api/connections":                               true,
+	"POST /admin/api/connections/{id}/official-pricing/preview": true,
 	"POST /admin/api/connections/{id}/publish":                  true,
 	"POST /admin/api/connections/{id}/sync":                     true,
 	"POST /admin/api/drift/{plugin}/{tool}":                     true,
@@ -215,7 +217,7 @@ func (g *Gateway) publicHandler(mux gatewayMux) http.Handler {
 	changes := map[string]int{} // of each visitor, no more entries than stored allows
 	var salt [32]byte
 	_, _ = rand.Read(salt[:])
-	return g.PublicDemo.limit(logRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return g.PublicDemo.limit(g.logRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ensureRequestID(w)
 		w.Header().Set("Cache-Control", "no-store")
 		_, pattern := mux.Handler(r)
@@ -258,6 +260,10 @@ func (g *Gateway) publicHandler(mux gatewayMux) http.Handler {
 				// Leave two seconds for the final stream event and accounting.
 				ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 				defer cancel()
+				if data {
+					// Record only the route's origin. The shared demo omits visitor IPs and client details.
+					ctx = meter.WithSource(ctx, meter.Source{Origin: meter.OriginClient})
+				}
 				r = r.WithContext(ctx)
 				r.RemoteAddr = net.JoinHostPort(demoAlias(salt[:], visitor).String(), "0")
 				mux.ServeHTTP(w, r)
@@ -340,14 +346,14 @@ func (d *PublicDemo) visitor(r *http.Request) string {
 
 const publicDemoBodyBytes = 256 << 10
 
-func demoTrialTooLarge(r *http.Request, err error) bool {
+func trialBodyTooLarge(r *http.Request, err error, limit int64) bool {
 	if isMaxBytesError(err) {
 		return true
 	}
 	// Invalid JSON can stop decoding before the size limit. Only read the
 	// bounded remainder if the client did not declare the length.
 	if r.ContentLength >= 0 {
-		return r.ContentLength > publicDemoBodyBytes
+		return r.ContentLength > limit
 	}
 	return isMaxBytesError(readToEnd(r.Body))
 }
@@ -454,10 +460,10 @@ func demoLimitResponse(w http.ResponseWriter, r *http.Request, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	en, zh := errorCatalog[code]["en"], errorCatalog[code]["zh-CN"]
-	io.WriteString(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portico demo · 演示</title>
+	io.WriteString(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tollarch demo · 演示</title>
 <style>body{font:1.1rem/1.6 system-ui;max-width:34rem;margin:10vh auto;padding:1rem;color-scheme:light dark}p{margin:2rem 0}</style>
-<h1>Portico</h1><p>`+html.EscapeString(en.message+" "+en.next)+` <a href="https://github.com/caoergou/portico/blob/main/docs/demo.md">Run it locally</a></p>
-<p lang="zh-CN">`+html.EscapeString(zh.message+" "+zh.next)+` <a href="https://github.com/caoergou/portico/blob/main/docs/demo.zh-CN.md">运行本地演示</a></p></html>`)
+<h1>Tollarch</h1><p>`+html.EscapeString(en.message+" "+en.next)+` <a href="https://github.com/caoergou/tollarch/blob/main/docs/demo.md">Run it locally</a></p>
+<p lang="zh-CN">`+html.EscapeString(zh.message+" "+zh.next)+` <a href="https://github.com/caoergou/tollarch/blob/main/docs/demo.zh-CN.md">运行本地演示</a></p></html>`)
 }
 
 func (d *PublicDemo) reserve(visitor string, n int64) int {
@@ -513,6 +519,8 @@ func (w *demoWriter) Flush() {
 		f.Flush()
 	}
 }
+
+func (w *demoWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // demoAlias stands for the address of a visitor in everything that is recorded.
 // Administrators see where a request came from, and here every visitor can be

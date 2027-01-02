@@ -2,27 +2,38 @@ package clientcfg
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
-// Codex answers the one-time code exchange. Released versions of portico check
+// Codex answers the one-time code exchange. Released versions of tollarch check
 // for env_key and build the settings themselves; what they write is CodexTOML.
 func Codex(base string, models []Model) Config {
 	out := Config{Path: "~/.codex/config.toml"}
-	model := modelFor(models, "openai-responses")
-	if model == "" {
+	var selected *Model
+	for i := range models {
+		if slices.Contains(models[i].Protocols, "openai-responses") {
+			selected = &models[i]
+			break
+		}
+	}
+	if selected == nil {
 		out.Omitted = map[string]string{"client": "No granted model has an available Responses route for Codex."}
 		return out
 	}
+	searchLine := CodexWebSearchOff
+	if selected.CodexWebSearch {
+		searchLine = ""
+	}
 	out.Snippet = fmt.Sprintf(`model = %s
-model_provider = "portico"
+model_provider = "tollarch"
 %s
-[model_providers.portico]
-name = "Portico"
+[model_providers.tollarch]
+name = "Tollarch"
 base_url = %s
-env_key = "PORTICO_API_KEY"
+env_key = "TOLLARCH_API_KEY"
 wire_api = "responses"
-`, quoted(model), CodexWebSearchOff, quoted(base+"/v1"))
+`, quoted(selected.ID), searchLine, quoted(base+"/v1"))
 	return out
 }
 
@@ -50,9 +61,9 @@ func Examples(base string, models []Model) APIExamples {
 	base += "/v1"
 	body := `{"model":` + quoted(model) + `,"` + field + `":` + value + `}`
 	return APIExamples{
-		Curl:   fmt.Sprintf("curl --fail-with-body %s -H \"Authorization: Bearer $PORTICO_API_KEY\" -H 'Content-Type: application/json' --data-binary %s", shellQuote(base+path), shellQuote(body)),
-		Python: fmt.Sprintf("import os\nfrom openai import OpenAI\n\nclient = OpenAI(base_url=%s, api_key=os.environ[\"PORTICO_API_KEY\"])\nprint(client.%s(model=%s, %s=%s))", quoted(base), method, quoted(model), field, value),
-		Node:   fmt.Sprintf("import OpenAI from 'openai';\n\nconst client = new OpenAI({baseURL: %s, apiKey: process.env.PORTICO_API_KEY});\nconsole.log(await client.%s(%s));", quoted(base), method, body),
+		Curl:   fmt.Sprintf("curl --fail-with-body %s -H \"Authorization: Bearer $TOLLARCH_API_KEY\" -H 'Content-Type: application/json' --data-binary %s", shellQuote(base+path), shellQuote(body)),
+		Python: fmt.Sprintf("import os\nfrom openai import OpenAI\n\nclient = OpenAI(base_url=%s, api_key=os.environ[\"TOLLARCH_API_KEY\"])\nprint(client.%s(model=%s, %s=%s))", quoted(base), method, quoted(model), field, value),
+		Node:   fmt.Sprintf("import OpenAI from 'openai';\n\nconst client = new OpenAI({baseURL: %s, apiKey: process.env.TOLLARCH_API_KEY});\nconsole.log(await client.%s(%s));", quoted(base), method, body),
 	}
 }
 

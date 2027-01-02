@@ -1,9 +1,8 @@
 import { useI18n } from "@/i18n"
 import { CheckIcon, MinusIcon } from "lucide-react"
 import { microInput } from "../models/validation"
-import { groupLabel } from "../overview/overview-data"
 import { Mark } from "./artwork"
-import { rateFields } from "./account"
+import { rateFields, sameTerms, vendorGroupLabel } from "./account"
 import type { Account, Directory } from "./contract"
 
 /** Only public settings. A change to a key never displays its value. */
@@ -20,10 +19,11 @@ export function LatestAccount({ before, current, directory, groupNames }: { befo
     before.credential_env !== current.credential_env && [t("vendors.env"), current.credential_env || "—"],
     (before.masked_hint !== current.masked_hint || before.has_secret !== current.has_secret) && [t("vendors.credential")],
     JSON.stringify(before.default_groups) !== JSON.stringify(current.default_groups) &&
-      [t("vendors.groups"), current.default_groups?.map(g => groupNames?.get(g) || groupLabel(g, t("overview.flow.admin_group"))).join(t("vendors.listSeparator")) || t("vendors.adminsOnlyShort")],
+      [t("vendors.groups"), current.default_groups?.map(g => groupNames?.get(g) || vendorGroupLabel(g, t("overview.flow.admin_group"), t("people.defaultGroup"))).join(t("vendors.listSeparator")) || t("vendors.adminsOnlyShort")],
     before.billing_mode !== current.billing_mode && [t("vendors.billingMode"), t(`vendors.billingShort.${current.billing_mode ?? "paygo"}`)],
     before.cost_factor_bps !== current.cost_factor_bps && [t("vendors.costFactor"), (current.cost_factor_bps ?? 10000) / 10000],
     before.preferred_currency !== current.preferred_currency && [t("vendors.preferredCurrency"), current.preferred_currency || t("vendors.preferredCurrencyAuto")],
+    !sameTerms(before.official_pricing, current.official_pricing) && [t("vendors.officialPricing"), current.official_pricing ? t("vendors.officialRate", current.official_pricing.currency) + " " + current.official_pricing.rate_micros / 1e6 : t("vendors.officialPricingOff")],
     JSON.stringify(before.deployments) !== JSON.stringify(current.deployments) && [t("vendors.routes"), current.deployments.length],
     ...rateFields.map(([key, label]) => (before.rate_card?.[key] !== price?.[key] ||
       (price?.[key] != null && before.rate_card?.currency !== price.currency)) &&

@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func TestProxyResponsesKeepsNativeToolsAndUsage(t *testing.T) {
@@ -25,7 +25,7 @@ func TestProxyResponsesKeepsNativeToolsAndUsage(t *testing.T) {
 	if err := json.Unmarshal([]byte(request), &original); err != nil {
 		t.Fatal(err)
 	}
-	const keyEnv = "PORTICO_RESPONSES_TEST_CREDENTIAL"
+	const keyEnv = "TOLLARCH_RESPONSES_TEST_CREDENTIAL"
 	t.Setenv(keyEnv, "upstream-test-token")
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/v1/responses" || r.Header.Get("Authorization") != "Bearer upstream-test-token" ||
@@ -187,8 +187,8 @@ func TestProxyResponsesUsesAPIKeyHeaderForAzureEndpoints(t *testing.T) {
 		})
 	}
 
-	// 即使显式设置 PORTICO_CHANNEL_KEY_AZURE，ProxyResponses 也必须在出站前返回 ErrCredentialOrigin 且零命中上游。
-	const sharedEnv = "PORTICO_CHANNEL_KEY_AZURE"
+	// 即使显式设置 TOLLARCH_CHANNEL_KEY_AZURE，ProxyResponses 也必须在出站前返回 ErrCredentialOrigin 且零命中上游。
+	const sharedEnv = "TOLLARCH_CHANNEL_KEY_AZURE"
 	t.Setenv(sharedEnv, "forbidden-shared-azure-key")
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

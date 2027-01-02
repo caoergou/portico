@@ -28,6 +28,7 @@ export type Usage = {
   time?: string
   request_id?: string
   key_id?: string
+  key?: string // its name
   client?: string
   capability: string
   requested_model?: string
@@ -49,12 +50,12 @@ const LIGHTWEIGHT_TOKENS = new Set(["haiku", "mini", "flash", "fast", "nano", "l
 const REASONING_TOKENS = new Set(["opus", "o1", "o3", "o4", "r1", "reasoner", "reasoning", "thinking", "pro", "ultra", "max"])
 
 const modelTokens = (id: string) => id.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
-const isRecommendedCodingModel = (id: string) => /^portico\/(?:coding|code|default)$/i.test(id)
-const isFixed = (m: Model) => m.fixed || /^portico\//i.test(m.id)
+const isRecommendedCodingModel = (id: string) => /^tollarch\/(?:coding|code|default)$/i.test(id)
+const isFixed = (m: Model) => m.fixed || /^tollarch\//i.test(m.id)
 const isLightweightModel = (id: string) => modelTokens(id).some((t) => LIGHTWEIGHT_TOKENS.has(t))
 const isReasoningModel = (id: string) => !isLightweightModel(id) && modelTokens(id).some((t) => REASONING_TOKENS.has(t))
 
-// `portico setup` has the same rule for the model and the tiers in internal/clientcfg/choose.go.
+// `tollarch setup` has the same rule for the model and the tiers in internal/clientcfg/choose.go.
 function pickDefaultModel(client: SetupClient, choices: Model[]): Model | undefined {
   if (!choices.length) return undefined
   const codingFixed = choices.find((m) => isRecommendedCodingModel(m.id))
@@ -102,8 +103,8 @@ export function resolveClaudeTiers(choices: Model[], fallbackModel: string, over
   return { opus, sonnet, haiku, subagent }
 }
 
-// Only these setup clients have distinct identities in access.IdentifyClient.
-// A generic SDK or an unknown source cannot prove which client sent a call.
+// Only these setup clients are verified automatically here; the other setup
+// clients are still verified by hand.
 export function canVerifyClient(client: SetupClient) {
   return client === "claude" || client === "codex" || client === "cursor"
 }
@@ -112,23 +113,30 @@ export function success(row: Usage, client: SetupClient) {
   return row.status === "ok" && row.capability.startsWith("model:") && aliases[client].includes(row.client ?? "")
 }
 
+export const VERIFY_TIMEOUT_MS = 10 * 60 * 1000
 export const RECENT_VERIFY_WINDOW_MS = 5 * 60 * 1000
 
+// The gateway names the key of a signed-in computer after it.
+export const computerKeyName = (computer: string) => computer + "-tollarch"
+
+// The terminal chooses the client. Check the new computer key ID and name instead.
 export function verificationEvidence(
-  recent: Usage[], client: SetupClient, model: string, models: Model[],
-  ignored: ReadonlySet<string>, now: number, keyId?: string,
+  recent: Usage[], client: SetupClient | undefined, model: string | undefined, models: Model[],
+  ignored: ReadonlySet<string>, now: number, keyId?: string, keyName?: string,
 ) {
+  // Only the newly approved computer key identifies a single sign-in.
+  const windowMs = !client && keyId && keyName ? VERIFY_TIMEOUT_MS : RECENT_VERIFY_WINDOW_MS
   let activity: Usage | undefined
   for (const row of recent) {
-    if (keyId && row.key_id !== keyId) continue
+    if ((keyId && row.key_id !== keyId) || (keyName && row.key !== keyName)) continue
     if (!row.request_id || ignored.has(row.request_id) || !row.time) continue
     const ts = Date.parse(row.time)
-    if (!Number.isFinite(ts) || ts < now - RECENT_VERIFY_WINDOW_MS || ts > now + 60_000) continue
+    if (!Number.isFinite(ts) || ts < now - windowMs || ts > now + 60_000) continue
     if (row.status !== "ok" || !row.capability.startsWith("model:")) continue
     // A backup's capability is not the requested fixed name. Only legacy
     // direct calls without a requested name can use the public capability.
     const requested = row.requested_model ?? (row.is_slot ? undefined : verifiedModel(row, models))
-    if (success(row, client) && requested === model) {
+    if (client ? success(row, client) && requested === model : keyId && keyName) {
       return { match: { time: row.time, request_id: row.request_id } }
     }
     activity ??= row
@@ -145,7 +153,7 @@ export function verifiedModel(row: Usage, models: Model[]) {
 export function validUsage(data: { recent: Usage[] }) {
   return Array.isArray(data?.recent) && data.recent.every((r) => typeof r?.status === "string" && validSlotMarker(r) &&
     typeof r.capability === "string" && (r.client == null || typeof r.client === "string") && (r.time === undefined || typeof r.time === "string") &&
-    (r.key_id === undefined || typeof r.key_id === "string") &&
+    (r.key_id === undefined || typeof r.key_id === "string") && (r.key === undefined || typeof r.key === "string") &&
     (r.requested_model === undefined || typeof r.requested_model === "string"))
 }
 
@@ -178,12 +186,12 @@ export function settings(client: SetupClient, models: Model[], prefs: Preference
   return { choices, selected, config }
 }
 
-// The settings below are the ones that `portico setup` writes. client-settings.test.ts
+// The settings below are the ones that `tollarch setup` writes. client-settings.test.ts
 // compares both with the settings the real clients were tried with.
 // Codex gets a file of its own, because lines added at the end of config.toml would land in its last table.
 const configFiles: Partial<Record<SetupClient, string>> = {
   claude: ".claude/settings.json",
-  codex: ".codex/portico.config.toml",
+  codex: ".codex/tollarch.config.toml",
   opencode: ".config/opencode/opencode.json",
   pi: ".pi/agent/models.json",
   "gemini-cli": ".gemini/settings.json",
@@ -192,7 +200,7 @@ const configFiles: Partial<Record<SetupClient, string>> = {
 
 // These clients read the key from a second file, so it is there in every terminal.
 const keyFiles: Partial<Record<SetupClient, string>> = {
-  codex: ".codex/portico.env",
+  codex: ".codex/tollarch.env",
   "gemini-cli": ".gemini/.env",
   dsh: ".dsh/.env",
 }
@@ -205,10 +213,10 @@ export const keyPath = ({ client, platform }: Config) => inHome(keyFiles[client]
 
 // Saves the key where the client reads it. Other lines of a .env file stay, and
 // nobody else can read the file by the time the key goes into it.
-export function keyCommand({ client, base, platform }: Config, apiKey = "YOUR_PORTICO_API_KEY") {
+export function keyCommand({ client, base, platform }: Config, apiKey = "YOUR_TOLLARCH_API_KEY") {
   const file = keyFiles[client]
   if (!file) return ""
-  const values = client === "gemini-cli" ? { GEMINI_API_KEY: apiKey, GOOGLE_GEMINI_BASE_URL: base } : { PORTICO_API_KEY: apiKey }
+  const values = client === "gemini-cli" ? { GEMINI_API_KEY: apiKey, GOOGLE_GEMINI_BASE_URL: base } : { TOLLARCH_API_KEY: apiKey }
   const folder = file.split("/")[0]
   if (platform === "windows") {
     const path = `"$HOME\\${file.replaceAll("/", "\\")}"`
@@ -231,7 +239,7 @@ export function manual({ client, model, base, platform, availableModels, claudeT
       return JSON.stringify({
         env: {
           ANTHROPIC_BASE_URL: base,
-          ANTHROPIC_AUTH_TOKEN: apiKey ?? "YOUR_PORTICO_API_KEY",
+          ANTHROPIC_AUTH_TOKEN: apiKey ?? "YOUR_TOLLARCH_API_KEY",
           ANTHROPIC_MODEL: model,
           ANTHROPIC_DEFAULT_OPUS_MODEL: tiers.opus,
           ANTHROPIC_DEFAULT_SONNET_MODEL: tiers.sonnet,
@@ -242,63 +250,63 @@ export function manual({ client, model, base, platform, availableModels, claudeT
     }
     case "codex": {
       const [command, args] = platform === "windows"
-        ? ["powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-Content -Raw (Join-Path $HOME .codex/portico.env)"]]
-        : ["sh", ["-c", `. "$HOME/.codex/portico.env" && printf %s "$PORTICO_API_KEY"`]]
+        ? ["powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-Content -Raw (Join-Path $HOME .codex/tollarch.env)"]]
+        : ["sh", ["-c", `. "$HOME/.codex/tollarch.env" && printf %s "$TOLLARCH_API_KEY"`]]
       const comment = extra.length
-        ? `\n# Authorized models: ${extra.join(", ")}\n# Switch model at launch: codex --profile portico -m <model-id>\n`
+        ? `\n# Authorized models: ${extra.join(", ")}\n# Switch model at launch: codex --profile tollarch -m <model-id>\n`
         : ""
       return `model = ${JSON.stringify(model)}
-model_provider = "portico"
+model_provider = "tollarch"
 web_search = "disabled"
 
-[model_providers.portico]
-name = "Portico"
+[model_providers.tollarch]
+name = "Tollarch"
 base_url = ${JSON.stringify(base + "/v1")}
 wire_api = "responses"
 
-[model_providers.portico.auth]
+[model_providers.tollarch.auth]
 command = ${JSON.stringify(command)}
 args = [${args.map((arg) => JSON.stringify(arg)).join(", ")}]
 ${platform === "windows" ? "timeout_ms = 15000\n" : ""}${comment}`
     }
     case "opencode": return JSON.stringify({
       $schema: "https://opencode.ai/config.json",
-      model: `portico/${model}`,
+      model: `tollarch/${model}`,
       provider: {
-        portico: {
+        tollarch: {
           npm: "@ai-sdk/openai-compatible",
-          name: "Portico",
-          options: { baseURL: base + "/v1", apiKey: apiKey ?? "YOUR_PORTICO_API_KEY" },
+          name: "Tollarch",
+          options: { baseURL: base + "/v1", apiKey: apiKey ?? "YOUR_TOLLARCH_API_KEY" },
           models: Object.fromEntries(list.map((id) => [id, { name: id }])),
         },
       },
     }, null, 2)
     case "pi": return JSON.stringify({
       providers: {
-        portico: {
+        tollarch: {
           baseUrl: base + "/v1",
           api: "openai-responses",
-          apiKey: apiKey ?? "YOUR_PORTICO_API_KEY",
+          apiKey: apiKey ?? "YOUR_TOLLARCH_API_KEY",
           models: list.map((id) => ({ id, name: id })),
         },
       },
     }, null, 2)
     case "dsh": return `- insert:
-    - id: llm-pi-ai-portico
+    - id: llm-pi-ai-tollarch
       name: "@deepseek-ai/dsh-llm-pi-ai/provider"
       config:
-        provider: portico
-        displayName: Portico
-        apiKeyEnv: PORTICO_API_KEY
+        provider: tollarch
+        displayName: Tollarch
+        apiKeyEnv: TOLLARCH_API_KEY
         api: openai-completions
         baseURL: ${JSON.stringify(base + "/v1")}
         models:
 ${list.map((id) => `          - id: ${JSON.stringify(id)}\n`).join("")}- id: agent-default-model
   config:
-    provider: portico
+    provider: tollarch
     model: ${JSON.stringify(model)}
 `
-    case "cursor": return `Override OpenAI Base URL: ${base}/v1\nOpenAI API Key: ${apiKey ?? "YOUR_PORTICO_API_KEY"}\nModel: ${model}` +
+    case "cursor": return `Override OpenAI Base URL: ${base}/v1\nOpenAI API Key: ${apiKey ?? "YOUR_TOLLARCH_API_KEY"}\nModel: ${model}` +
       (extra.length ? `\nOther authorized models: ${extra.join(", ")}` : "")
     // chat-base leaves out settings that only Gemini models accept.
     case "gemini-cli": return JSON.stringify({
@@ -312,7 +320,7 @@ ${list.map((id) => `          - id: ${JSON.stringify(id)}\n`).join("")}- id: age
   }
 }
 
-// portico configures these clients directly; Cursor is set up by hand.
+// tollarch configures these clients directly; Cursor is set up by hand.
 export const toolClients: readonly SetupClient[] = ["claude", "codex", "opencode", "pi", "gemini-cli", "dsh"]
 
 export { validBuilds, type Build } from "@/lib/cli-manifest"
@@ -325,7 +333,7 @@ export function buildsFor(builds: Build[], os: OS) {
   return builds.filter((b) => b.os === buildOS[os]).sort((a, b) => Number(b.arch === usual) - Number(a.arch === usual))
 }
 
-// An assistant runs portico, so it cannot help where portico does not set up the client or has no build.
+// An assistant runs tollarch, so it cannot help where tollarch does not set up the client or has no build.
 export const assistantCanHelp = (client: SetupClient, os: OS, targets?: Build[]) =>
   toolClients.includes(client) && (targets === undefined || buildsFor(targets, os).length > 0)
 
@@ -335,20 +343,20 @@ export function defaultSetupPath(client: SetupClient, os: OS, targets?: Build[])
 
 const claudeTierNames = ["opus", "sonnet", "haiku", "subagent"] as const
 
-// The choices on the page as options of `portico setup`. It names every tier, because another version of
-// portico can recommend another model. Names that a shell could expand are left out.
+// The choices on the page as options of `tollarch setup`. It names every tier, because another version of
+// tollarch can recommend another model. Names that a shell could expand are left out.
 export function setupOptions({ client, model, claudeTiers }: Config): [string, string][] {
   const tiers = client === "claude" ? claudeTierNames.map((tier) => [`--${tier}-model`, claudeTiers?.[tier] ?? ""]) : []
   return ([["--model", model], ...tiers] as [string, string][]).filter(([, name]) => modelPattern.test(name))
 }
 
-// The one command that sets up this client. It never contains a key: portico
+// The one command that sets up this client. It never contains a key: tollarch
 // signs in through the browser when this computer has none.
 export function setupCommand(config: Config): string | null {
   const { base, client, platform } = config
   if (gateway(base) !== base || !toolClients.includes(client)) return null
   const q = platform === "windows" ? psQuote : quote
-  const flags = [`portico setup ${client} --base ${q(base)}`]
+  const flags = [`tollarch setup ${client} --base ${q(base)}`]
   for (const [option, name] of setupOptions(config)) {
     if (option === "--model") flags[0] += ` ${option} ${q(name)}`
     else flags.push(`${option} ${q(name)}`)

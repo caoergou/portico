@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
+import { estimatedCharges } from "@/lib/charge"
 import { compareMicros, formatMoney, money, toDisplay, unitMoney } from "@/lib/currency"
 import { useTime } from "@/lib/time-zone"
 import { Outcome } from "../traces/detail"
@@ -147,6 +148,13 @@ export function CompareRuns({ previous, current, hidden, open }: {
   const { before, now, codes, rank } = result
   const code = codes.includes(currency) ? currency : codes[0]
   const total = now.amounts[code]
+  // The comparison has every step, but only shows one billing currency at a time.
+  function sideAmount(side: Facts) {
+    const estimated = side.steps.filter(s => s.currency === code && s.cost_estimated).length
+    return <span>{amount(side.amounts[code], code)}
+      {!!estimated && <span className="block text-xs font-normal text-muted-foreground">{estimatedCharges(estimated, t)}</span>}
+    </span>
+  }
   const pending = (count: number) => t(count === 1 ? "sessions.pending" : "compare.pending", count)
   const runs = [previous, current]
   function show(step: Step, button: HTMLButtonElement) {
@@ -161,7 +169,7 @@ export function CompareRuns({ previous, current, hidden, open }: {
       <div className="grid grid-cols-3 gap-2">
         {[before, now].map((side, i) => <div key={i}>
           <Heading level={4}>{t(i ? "compare.current" : "compare.previous")}</Heading>
-          <p className="my-1 text-base font-semibold">{amount(side.amounts[code], code)}</p>
+          <p className="my-1 text-base font-semibold">{sideAmount(side)}</p>
           <span className="text-muted-foreground">{time.day(previous.session.started_at) === time.day(current.session.started_at) ? time.row(runs[i].session.started_at) : time.date(runs[i].session.started_at)}</span>
           {side.pending > 0 && <p className="text-warning">{pending(side.pending)}</p>}
         </div>)}
@@ -197,7 +205,7 @@ export function CompareRuns({ previous, current, hidden, open }: {
                 <span className="block text-sm font-medium">{row.key.startsWith("label:") && t("compare.step") + " · "}{row.name || t("compare.unassigned")}</span>
                 <span className="flex flex-wrap items-center gap-x-4 overflow-hidden text-muted-foreground">
                   <span className="flex flex-wrap items-center gap-2">
-                    {amount(row.before.amounts[code], code)} <ArrowRight className="size-3" aria-hidden /> {amount(value, code)}
+                    {sideAmount(row.before)} <ArrowRight className="size-3" aria-hidden /> {sideAmount(row.now)}
                   </span>
                   {/* The divider sits in the gap, outside the line when the share wraps. */}
                   {total > 0 && value !== undefined && <span className="relative before:absolute before:inset-y-0 before:-start-2 before:w-px before:bg-border">

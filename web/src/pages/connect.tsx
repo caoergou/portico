@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { KeyRound } from "lucide-react"
 import { Heading } from "@/components/heading"
 import { PortalErrorView, PortalLoading, PortalPage } from "@/components/portal"
@@ -16,6 +16,7 @@ import { blocksRequests, welcome, keysPathFor, requestableModels, sortedLimits, 
 import { Limits, usedShown } from "./connect/limits"
 import { Models } from "./connect/models"
 import { Welcome } from "./connect/summary"
+import { LeaveQuestion, useLeaveQuestion } from "./settings/leave"
 import { knownTotal, spent, sumBills, validDaily, type Daily } from "./usage/data"
 
 type LiveSessionSummary = {
@@ -31,12 +32,17 @@ export default function ConnectPage({ hash }: { hash: string }) {
   const me = usePortal<Account>("/portal/api/me", 0, validAccount)
   const limits = usePortal<{ limits: Limit[] }>(keyOnly ? null : "/portal/api/me/limits", 0, validLimits)
   const models = usePortal<Directory>("/portal/api/models", 0, validDirectory)
+  const [trial, setTrial] = useState(false)
+  const trialLabel = t("connect.try")
+  const question = useLeaveQuestion(trial ? [trialLabel] : [], "connect")
+  const { ask: askToLeave } = question
+  const askTrial = useCallback((go: () => void) => askToLeave(go, [trialLabel]), [askToLeave, trialLabel])
   const scroller = useRef<HTMLDivElement>(null)
-  const panel = usePanelAddress("details", { scroller, ready: !!models.data })
+  const panel = usePanelAddress("details", { scroller, ready: !!models.data, ask: trial ? askTrial : undefined })
   const daily = usePortal<Daily & { has_external_request?: boolean }>("/portal/api/usage/daily", 0, validDaily)
   const verdict = welcome(daily.data?.has_external_request)
   const user = me.data?.principal.user
-  const preference = "portico-member-welcome:" + user
+  const preference = "tollarch-member-welcome:" + user
   const [dismissed, dismiss] = useState("")
   const first = user && verdict === "first" && dismissed !== user && !["verified", "usage"].includes(readPref(preference))
   const keys = usePortal<{ keys: Key[] }>(first && !keyOnly ? "/portal/api/keys" : null, 0, validKeys)
@@ -166,10 +172,12 @@ export default function ConnectPage({ hash }: { hash: string }) {
               onRequested={onInlineRequested}
               onRun={onRun}
               panel={panel}
+              onTrial={setTrial}
             />
           )}
         </section>
       </div>
+      <LeaveQuestion {...question} message={trial ? { title: t("keys.discardInput"), description: t("connect.losePrompt") } : undefined} />
     </PortalPage>
   )
 }

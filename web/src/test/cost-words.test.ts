@@ -14,13 +14,13 @@ import type { RequestEvent } from "@/pages/status/data"
 import type { Trace } from "@/pages/traces/data"
 import { RequestView } from "@/pages/traces/request"
 import { Results } from "@/pages/traces/results"
-import { knownTotal, publicNames, record, sumBills, type Recent } from "@/pages/usage/data"
+import { costNotes, knownTotal, publicNames, record, sumBills, type Recent } from "@/pages/usage/data"
 import { Requests } from "@/pages/usage/requests"
 
 // One request as every page gets it from the gateway. The gateway's
 // TestOneChargeOnEveryPage holds the charge equal in all of these answers.
 const id = "0123456789abcdef", time = "2026-12-26T08:00:00Z"
-type Case = { status: string; reason?: string; cause?: string; charge?: Recent["charge"]; cost_status?: string; dims?: Recent["dims"]; cost_pending?: boolean }
+type Case = { status: string; reason?: string; cause?: string; charge?: Recent["charge"]; cost_status?: string; dims?: Recent["dims"]; cost_pending?: boolean; cost_estimated?: boolean; cost?: Recent["cost"] }
 const cases: Record<string, Case> = {
   canceled: { status: "error", reason: "canceled", cause: "canceled", charge: "pending", cost_status: "ended" },
   refused: { status: "denied", reason: "budget_exceeded", cause: "limit", charge: "not_billed", cost_status: "not_billed" },
@@ -39,9 +39,10 @@ function pages(locale: Locale, c: Case) {
   const text = (node: ReactNode) => renderToStaticMarkup(h(I18nProvider, { children: node })).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|")
   const pending = c.cost_pending || c.charge === "pending" || c.charge === "unpriced"
   const step: Step = { request_id: id, at: time, model: "m", status: c.status, reason: c.reason, latency_ms: 10, retries: 0, failovers: 0,
-    microdollars: null, cost_pending: pending, charge: c.charge }
+    microdollars: c.cost?.USD == null ? null : c.cost.USD * 1e6, currency: c.cost ? "USD" : undefined,
+    cost_pending: pending, cost_estimated: c.cost_estimated, charge: c.charge }
   const usage = record({ request_id: id, time, capability: "model:m", latency_ms: 10, cost_pending: pending, ...c }, publicNames())
-  const trace: Trace = { request_id: id, time, user: "u", capability: "model:m", latency_ms: 10, cost_pending: true, ...c }
+  const trace: Trace = { request_id: id, time, user: "u", capability: "model:m", latency_ms: 10, cost_pending: true, microdollars: step.microdollars ?? undefined, currency: step.currency, ...c }
   const event: RequestEvent = { request_id: id, time, model: "m", kind: "failure", status: c.status === "pending" ? "unknown" : c.status as RequestEvent["status"],
     cost: {}, pending, unbilled: c.charge === "not_billed", charge: c.charge, attempts: [] }
   return {
@@ -70,6 +71,18 @@ for (const locale of ["en", "zh-CN"] as const) {
     }
   })
 
+  it(`distinguishes an estimated charge from the same reported amount on an interrupted request (${locale})`, () => {
+    const sample = { status: "error", cost: { USD: 1.25 }, cost_pending: false }
+    const estimated = pages(locale, { ...sample, cost_estimated: true, cost_status: "estimated" })
+    const reported = pages(locale, sample)
+    const word = locale === "en" ? "Estimated" : "估算"
+    for (const page of ["My usage", "request records", "request record", "task session", "step of a task session"] as const) {
+      expect(estimated[page], page).toContain(`$1.25 · ${word}`)
+      expect(reported[page], page).toContain("$1.25")
+      expect(reported[page], page).not.toContain(word)
+    }
+  })
+
   it(`reads a missing verdict as not known, never as free (${locale})`, () => {
     for (const [page, text] of Object.entries(pages(locale, { status: "denied" }))) {
       expect(text, page).not.toContain(words[locale].refused)
@@ -88,6 +101,30 @@ it("keeps the end of a request and the state of its cost apart in the record", (
 it("does not rank a step without a known cost as one that cost nothing", () => {
   const step: Step = { request_id: id, at: time, model: "m", status: "denied", latency_ms: 0, retries: 0, failovers: 0, microdollars: 0, cost_pending: false }
   expect(indexSteps([step, { ...step, charge: "not_billed" }]).map((s) => s.cost)).toEqual([undefined, 0])
+})
+
+it("keeps estimated charges in the total and names them separately from missing costs", () => {
+  const sample = { request_id: id, time, capability: "model:m", latency_ms: 0, status: "error", cost: { USD: 1.25 } }
+  const rows: Recent[] = [
+    { ...sample, request_id: "known", status: "ok" }, { ...sample, cost_estimated: true },
+    { ...sample, request_id: "limit", status: "denied", cost: undefined, charge: "not_billed" },
+    { ...sample, request_id: "lost", cost: undefined, charge: "pending" },
+  ]
+  const bill = sumBills(rows.map(row => record(row, publicNames())))
+  expect(bill).toMatchObject({ calls: 4, estimated_requests: 1, pending_cost_rows: 1, cost: { USD: 2.5 } })
+  expect(knownTotal(bill)).toBe("$2.50")
+  expect(costNotes(bill, (key, ...args) => translate("en", key, ...args), "en")).toEqual(["Includes 1 estimated charge", "1 not settled yet"])
+  expect(costNotes(bill, (key, ...args) => translate("zh-CN", key, ...args), "zh-CN")).toEqual(["含 1 笔估算费用", "1 笔金额待确认"])
+  vi.stubGlobal("localStorage", { getItem: () => "en" })
+  const steps = rows.map((r): Step => ({
+    request_id: r.request_id, at: time, model: "m", status: r.status, latency_ms: 0, retries: 0, failovers: 0,
+    charge: r.charge, cost_pending: r.charge === "pending", cost_estimated: r.cost_estimated,
+    microdollars: r.cost ? 1_250_000 : null, currency: r.cost ? "USD" : undefined,
+  }))
+  const html = renderToStaticMarkup(h(I18nProvider, null, h(Timeline, { data: { session: { ...session, requests: 4,
+    cost_microdollars: { USD: 2_500_000 }, pending_cost_rows: 1, estimated_requests: 1 }, steps, total: 4 }, start: 0, open() {} })))
+  expect(html).toContain("Includes 1 estimated charge")
+  expect(html.match(/data-step-id="[^"]+"/g)).toEqual(rows.map(r => `data-step-id="${r.request_id}"`))
 })
 
 it("counts the pending requests of a key apart from the unpriced ones", () => {

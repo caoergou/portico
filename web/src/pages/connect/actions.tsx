@@ -14,14 +14,21 @@ import { protocols, trialChoices, trialFailure, type Capability, type Model } fr
 type Reply = { ok?: boolean; reply?: string; latency_ms?: number; request_id?: string; error?: { type?: string; reason?: string } }
 type Result = { id: string; latency?: number } & ({ ok: true; text: string } | { ok: false; issue: ReturnType<typeof trialFailure> })
 
-export function Trial({ model, missing, capabilities, onRun }: { model: Model; /** The page says already why there is no trial. */ missing?: boolean; capabilities?: Capability[] | null; onRun: () => void }) {
+export function Trial({ model, missing, capabilities, onRun, onDraft }: { model: Model; /** The page says already why there is no trial. */ missing?: boolean; capabilities?: Capability[] | null; onRun: () => void; /** Whether the form holds edited text that closing the panel would lose. */ onDraft?: (draft: boolean) => void }) {
   const { t, locale } = useI18n()
   const choices = trialChoices(model)
+  const [sample] = React.useState(() => t("connect.sample"))
   const [pending, setPending] = React.useState(false)
   const [result, setResult] = React.useState<Result | PortalError>()
-  const [prompt, setPrompt] = React.useState(() => t("connect.sample"))
+  const [prompt, setPrompt] = React.useState(sample)
   const tooLong = new TextEncoder().encode(prompt.trim()).length > 4096
   const [protocol, setProtocol] = React.useState(choices[0])
+  // Blanks and the sample itself are not a draft, as for the tool trial.
+  const draft = choices.length > 0 && !!prompt.trim() && prompt.trim() !== sample.trim()
+  React.useLayoutEffect(() => {
+    onDraft?.(draft)
+    return () => onDraft?.(false)
+  }, [draft, onDraft])
   const outcome = result instanceof Error ? <PortalErrorView error={result} /> : result && <div aria-live="polite" className="space-y-2">
     {result.ok ? <p className="whitespace-pre-wrap">{result.text || t("connect.no_text")}</p> : <p role="alert" className="text-destructive">{t(result.issue)}</p>}
     {result.latency != null && <p>{exactDuration(result.latency, locale, t)}</p>}
@@ -41,7 +48,7 @@ export function Trial({ model, missing, capabilities, onRun }: { model: Model; /
       const refusal = originRefusal(response)
       if (refusal) return setResult(refusal)
       const body: Reply | null = await response.json().catch(() => null)
-      const id = response.headers.get("X-Portico-Request-Id") || (typeof body?.request_id === "string" ? body.request_id : "")
+      const id = response.headers.get("X-Tollarch-Request-Id") || (typeof body?.request_id === "string" ? body.request_id : "")
       const latency = Number.isFinite(body?.latency_ms) ? body?.latency_ms : undefined
       if (response.ok && body?.ok === true && typeof body.reply === "string") {
         setResult({ ok: true, text: body.reply, latency, id })

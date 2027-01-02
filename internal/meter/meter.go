@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/cost"
 )
 
 // UnpricedSearchFee marks a fee excluded from the settled token amount.
@@ -217,6 +217,7 @@ type Row struct {
 	Protocol       string           `json:"protocol,omitempty"`
 	Status         string           `json:"status"` // ok | error | denied | unknown | pending | succeeded | failed | aborted
 	CostPending    bool             `json:"cost_pending,omitempty"`
+	CostEstimated  bool             `json:"cost_estimated,omitempty"`
 	QuotaExempt    bool             `json:"quota_exempt,omitempty"`
 	Error          string           `json:"error,omitempty"`
 	Refusal        *cost.Refusal    `json:"-"` // shared limits require a role-specific projection
@@ -226,7 +227,7 @@ type Row struct {
 	Currency       string           `json:"currency,omitempty"`
 	PriceSource    string           `json:"price_source,omitempty"`
 	PrincipalKind  *string          `json:"principal_kind,omitempty"`
-	TeamID         *string          `json:"team_id,omitempty"`
+	BillingGroupID *string          `json:"billing_group_id,omitempty"`
 	RunID          *string          `json:"run_id,omitempty"`
 	Dims           []Dim            `json:"dims,omitempty"`
 	Attempts       []Attempt        `json:"attempts,omitempty"`
@@ -325,6 +326,24 @@ func (r *Row) prepareCost() {
 			r.CostPending = true
 		}
 	}
+	if r.CostEstimated {
+		micros, _, ok := r.SettledAmount()
+		r.CostEstimated = ok && canMarkEstimate(micros, r.Status, r.PriceSource, r.Dims, r.Attempts)
+	}
+}
+
+// A measured output can round to zero. A local refusal or a series of
+// unsuccessful responses without usage has no output to estimate.
+func canMarkEstimate(micros int64, status, source string, dims []Dim, attempts []Attempt) bool {
+	if status == "denied" || source == "no_egress" || (Row{Dims: dims}).HasUnpricedSearch() {
+		return false
+	}
+	if micros != 0 || len(dims) > 0 || len(attempts) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(attempts, func(a Attempt) bool {
+		return len(a.Dims) > 0 || a.HTTPStatus >= 200 && a.HTTPStatus < 300 && a.FirstByteMS != nil
+	})
 }
 
 // KnownPriceSource reports whether a stored price source names a real price.
@@ -528,8 +547,9 @@ func (l *Ledger) EachPersonalKey(ctx context.Context, user, key string, from, to
 
 // CostSummary preserves known subtotals when some requests still lack prices or usage.
 type CostSummary struct {
-	Cost            map[string]float64 `json:"cost"`
-	PendingCostRows int                `json:"pending_cost_rows"`
+	Cost              map[string]float64 `json:"cost"`
+	PendingCostRows   int                `json:"pending_cost_rows"`
+	EstimatedRequests int                `json:"estimated_requests,omitempty"`
 }
 
 func (s *CostSummary) Add(amount CostSummary) {
@@ -540,18 +560,19 @@ func (s *CostSummary) Add(amount CostSummary) {
 		s.Cost[currency] += cost
 	}
 	s.PendingCostRows += amount.PendingCostRows
+	s.EstimatedRequests += amount.EstimatedRequests
 }
 
 // A legacy row can have a final status and a cleared pending flag even
 // though its currency does not identify a usable amount. Leave the stored
 // evidence intact while reporting the same verdict on reduced reads.
-func recordedCost(currency string, amount *int64, source, status string, pending bool) (string, bool) {
+func recordedCost(currency string, amount *int64, source, status string, pending, estimated bool) (string, bool, bool) {
 	code := cost.SettlementCurrency(currency)
 	pending = pending || status == "pending" || code == ""
 	if pending || amount == nil || *amount < 0 || source == "unknown" {
-		return currency, pending
+		return currency, pending, false
 	}
-	return code, false
+	return code, false, estimated && status != "unknown" && strings.TrimSpace(source) != "unknown"
 }
 
 // CostSettled reports whether the whole cost of a request is known. It is the one
@@ -596,6 +617,8 @@ func (r Row) CostSummary() CostSummary {
 	s := CostSummary{Cost: map[string]float64{}}
 	if !r.CostSettled() || r.HasUnpricedSearch() {
 		s.PendingCostRows = 1
+	} else if r.CostEstimated {
+		s.EstimatedRequests = 1
 	}
 	if r.Status == "pending" {
 		return s

@@ -12,16 +12,18 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Exa Search uses one retrieval mode per request. Mapping depth to these two
 // modes excludes synthesized answers and paid page summaries.
 type exa struct{}
 
-var errSearchInput = errors.New("unsupported search options")
+// ErrSearchInput means the caller supplied search options that this vendor
+// cannot accept; no request was sent.
+var ErrSearchInput = errors.New("unsupported search options")
 
 // ErrSearchRefused is an answer that the provider documents: it ran no search.
 var ErrSearchRefused = errors.New("search temporarily refused")
@@ -69,19 +71,15 @@ func (exa) Search(ctx context.Context, m *manifest.Manifest, req SearchRequest) 
 		return SearchResponse{}, nil, errors.New("invalid Exa search configuration")
 	}
 	// Keep the web-search@1 result limit advertised to MCP clients.
-	if strings.TrimSpace(req.Query) == "" || req.MaxResults < 0 || req.MaxResults > 20 || len(req.IncludeDomains) > 1200 {
-		return SearchResponse{}, nil, errSearchInput
+	if err := validateSearchInput(m, req); err != nil {
+		return SearchResponse{}, nil, err
 	}
 	if req.MaxResults == 0 {
 		req.MaxResults = 10
 	}
 	mode := "lite"
-	switch req.Depth {
-	case "", "basic":
-	case "advanced":
+	if req.Depth == "advanced" {
 		mode = "auto"
-	default:
-		return SearchResponse{}, nil, errSearchInput
 	}
 	body := map[string]any{
 		"query": req.Query, "type": mode, "numResults": req.MaxResults,
@@ -92,18 +90,15 @@ func (exa) Search(ctx context.Context, m *manifest.Manifest, req SearchRequest) 
 	}
 	if req.TimeRange != "" {
 		days := map[string]int{"day": 1, "week": 7, "month": 30, "year": 365}[req.TimeRange]
-		if days == 0 {
-			return SearchResponse{}, nil, errSearchInput
-		}
 		body["startPublishedDate"] = time.Now().UTC().AddDate(0, 0, -days).Format(time.RFC3339)
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
-		return SearchResponse{}, nil, errSearchInput
+		return SearchResponse{}, nil, ErrSearchInput
 	}
 	post, err := http.NewRequestWithContext(ctx, http.MethodPost, m.Upstream.URL, bytes.NewReader(data))
 	if err != nil {
-		return SearchResponse{}, nil, errSearchInput
+		return SearchResponse{}, nil, ErrSearchInput
 	}
 	post.Header.Set("Content-Type", "application/json")
 	post.Header.Set("Authorization", "Bearer "+key)

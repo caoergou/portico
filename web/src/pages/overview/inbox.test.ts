@@ -1,4 +1,4 @@
-import { act, createContext, createElement, useContext, useState, type ReactElement } from "react"
+import { act, createContext, createElement, useContext, useRef, useState, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -49,6 +49,7 @@ vi.mock("@/components/ui/popover", () => ({
 
 let closeSheet: ((event: Event) => void) | undefined
 let openSheet: ((event: Event) => void) | undefined
+let closeDialog: ((event: Event) => void) | undefined
 let retainClosingSheet = false
 let opener: { keep?: () => void; restore?: (event: Event) => void } = {}
 const SheetCtx = createContext<{ onOpenChange?: (v: boolean) => void }>({})
@@ -80,10 +81,11 @@ vi.mock("@/components/ui/dialog", async importOriginal => ({
   Dialog: ({ open, children }: { open?: boolean; children?: React.ReactNode }) =>
     open ? createElement("div", { "data-testid": "mock-dialog-open" }, children) : null,
   DialogContent: ({ children, closeLabel: _c, showCloseButton: _s, onCloseAutoFocus: _f, ...rest }: Record<string, unknown> & { children?: React.ReactNode }) => {
+    closeDialog = _f as (event: Event) => void
     if (rest["data-testid"] === "sa-create-discard-dialog") {
       opener = { keep: rest.onOpenAutoFocus as () => void, restore: _f as (event: Event) => void }
     }
-    void _s; void _f
+    void _s
     return createElement("div", { ...Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith("on"))), "data-close": _c }, children)
   },
   DialogHeader: ({ children }: { children?: React.ReactNode }) => createElement("div", null, children),
@@ -93,6 +95,7 @@ vi.mock("@/components/ui/dialog", async importOriginal => ({
 
 afterEach(() => {
   retainClosingSheet = false
+  closeDialog = undefined
   opener = {}
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -304,6 +307,7 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
     documentElement: new HostNode("html"),
     activeElement: body,
     querySelector: () => null,
+    getElementById: (id: string) => body.all().find((node) => node.getAttribute("id") === id) ?? null,
     createElement: (tag: string) => new HostNode(tag),
     createElementNS: (_ns: string, tag: string) => new HostNode(tag),
     createTextNode: (text: string) => Object.assign(new HostNode("#text", 3), { nodeValue: String(text) }),
@@ -326,7 +330,7 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
         if (entries.length <= 1) return
         entries.pop()
         win.location = entries.at(-1)!.url
-        if (win.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))) win.dispatchEvent(new Event("popstate"))
+        if (win.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))) win.dispatchEvent(new Event("popstate"))
       },
     },
     navigator: { languages: [locale] },
@@ -430,6 +434,40 @@ describe("empty queues and lists", () => {
 })
 
 describe("inbox workbench", () => {
+  it.each([
+    ["history=1&providerChange=notice%201", "providerChange=notice+1", "Atlas Pro"],
+    ["providerChange=gone&history=1", "providerChange=gone", "This notice is no longer in the Inbox."],
+    ["providerChange=%20&history=1", "history=1", "Processed request history"],
+    ["history=1&providerChange=a&providerChange=b", "history=1", "Processed request history"],
+  ])("opens one panel and returns straight to the list for %s", async (query, panel, title) => {
+    const data = {
+      ...populated,
+      "/admin/api/provider-changes": {
+        items: [{ id: "notice 1", model: "Atlas Pro", account: "Atlas", kind: "addition", deferred: false,
+          source: "list", observed: "2026-12-01T00:00:00Z", effective: {} }],
+        unchecked: [],
+      },
+    } as Record<string, unknown>
+    const reads = vi.spyOn(portal, "usePortal").mockImplementation(path => ({
+      data: path ? data[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
+    }) as never)
+    const list = "https://portal.invalid/inbox?tag=Ops%2BQA&tag=two"
+    const { container, win, unmount } = await mountHost(createElement(InboxPage), "en", `${list}&${query}#queue`)
+    try {
+      const sheets = container.all().filter(n => n.getAttribute("data-testid") === "mock-sheet-open")
+      expect(sheets).toHaveLength(1)
+      expect(sheets[0].textContent).toContain(title)
+      expect(reads.mock.calls.map(([path]) => path)).not.toContain(panel === "history=1" ? "/admin/api/provider-changes" : "/admin/api/requests")
+      expect(win.location.href).toBe(`${list}&${panel}#queue`)
+      expect(win.history.length).toBe(2)
+      await act(async () => { win.history.back() })
+      expect(win.location.href).toBe(`${list}#queue`)
+      expect(container.byTestId("mock-sheet-open")).toBeUndefined()
+    } finally {
+      await unmount()
+    }
+  })
+
   it("renders count-free idle history label, decisions in words with explicit personal scope, searchable owner picker, and deep-linked budget member URL", () => {
     vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
       data: path ? populated[path] : undefined,
@@ -535,7 +573,7 @@ describe("inbox workbench", () => {
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => {
       sent.push([path, JSON.parse(String(init?.body))])
       waiting = { pending: "v3", description: "" } // an empty new description is not in the answer
-      return new Response("{}", { status: 409, headers: { "X-Portico-Request-Id": "req-409" } })
+      return new Response("{}", { status: 409, headers: { "X-Tollarch-Request-Id": "req-409" } })
     })
     const { container, unmount } = await mountHost(createElement(InboxPage))
     const allow = () => container.buttonsByText("Allow new version")[0]
@@ -614,6 +652,12 @@ describe("inbox workbench", () => {
     return renderToStaticMarkup(createElement(I18nProvider, { children: createElement(InboxPage) }))
   }
 
+  const pool = (group_id: string, name: string, state: string, used: number, extra: Record<string, unknown> = {}) => ({
+    group_id, name, shared_pool_enabled: true, shared_pool_currency: "USD",
+    shared_pool_daily_micros: 10_000_000, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 0,
+    spent_daily_micros: used, held_daily_micros: 0, daily_state: state, ...extra,
+  })
+
   it("shows an administrator the price of a requested model as the other pages do (#513)", () => {
     const show = (model_type: string, output: number) =>
       inbox({ "gpt-5": { public_model: "gpt-5", model_type, price: { currency: "USD", input: 0.02, output } } }, {}, populated)
@@ -664,6 +708,71 @@ describe("inbox workbench", () => {
     expect(bothHtml.match(/data-unpriced-model="lab\/both"/g)).toHaveLength(1)
     expect(bothHtml).not.toContain('data-testid="inbox-rates"')
     expect(bothHtml).toMatch(/There is no exchange rate for CNY\..*<a href="\/settings\?from=%2Finbox"/)
+  })
+
+  it("shows shared group limit alerts in their own uncounted section", () => {
+    const pools = [
+      pool("used-up", "Used Up Team", "reached", 10_000_000),
+      pool("used-up-2", "Second Used Up Team", "reached", 12_000_000),
+      pool("mixed", "Mixed Team", "near", 9_000_000, { shared_pool_monthly_micros: 50_000_000, spent_monthly_micros: 50_000_000, monthly_state: "reached" }),
+      pool("near", "Nearly Used Team", "near", 9_000_000),
+      pool("fine", "Fine Team", "ok", 2_000_000),
+    ]
+    const html = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools } })
+    expect(html).not.toContain('data-testid="inbox-actionable"')
+    expect(html).not.toContain('data-testid="inbox-watch"')
+    const sectionStart = html.indexOf('data-testid="inbox-pools"')
+    expect(sectionStart).toBeGreaterThan(-1)
+    const poolsHtml = html.slice(sectionStart).split("</section>")[0]
+    for (const name of ["Used Up Team", "Second Used Up Team", "Mixed Team", "Nearly Used Team"]) {
+      expect(poolsHtml).toContain(name)
+      expect(html.match(new RegExp(">" + name + "<", "g"))).toHaveLength(1)
+    }
+    expect(poolsHtml).not.toContain("Fine Team")
+    const countOf = (section: string) => /Shared group limit alerts<\/h2><span[^>]*>([^<]+)<\/span>/.exec(section)?.[1]
+    expect(countOf(poolsHtml)).toBe("4")
+    expect(poolsHtml.match(/data-testid="inbox-jump-budget"/g)).toHaveLength(4)
+    expect(poolsHtml).toContain("These items are not part of that number.")
+    expect(html).not.toContain('data-testid="inbox-zero"')
+  })
+
+  it("shows a near-only shared group limit alert in the same uncounted section", () => {
+    const html = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("near", "Nearly Used Team", "near", 9_000_000)] } })
+    expect(html).toContain('data-testid="inbox-pools"')
+    expect(html).toContain("Nearly Used Team")
+    expect(html.match(/Nearly Used Team/g)).toHaveLength(1)
+    expect(html).not.toContain('data-testid="inbox-actionable"')
+    expect(html).not.toContain('data-testid="inbox-watch"')
+    expect(html).not.toContain('data-testid="inbox-zero"')
+  })
+
+  it("places the pools section before For your information and keeps sub-warning pools out", () => {
+    const fine = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("fine", "Fine Team", "ok", 2_000_000)] } })
+    expect(fine).toContain('data-testid="inbox-zero"')
+    expect(fine).not.toContain('data-testid="inbox-pools"')
+    const usedUp = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("used-up", "Used Up Team", "reached", 10_000_000)] } })
+    expect(usedUp).not.toContain('data-testid="inbox-zero"')
+    expect(usedUp).toContain('data-testid="inbox-pools"')
+    expect(usedUp).toContain("Used Up Team")
+    expect(usedUp).not.toContain('data-testid="inbox-actionable"')
+    expect(usedUp).not.toContain('data-testid="inbox-watch"')
+    const watch = inbox({}, {}, {
+      ...clean,
+      "/admin/api/budget-pools": { pools: [pool("near", "Nearly Used Team", "near", 9_000_000)] },
+      "/admin/api/overview": {
+        service_accounts_needing_owner: [],
+        budget: { near_budget: [{ user: "alice", name: "Alice", currency: "USD", spent: 90, limit: 100 }] },
+      },
+    })
+    const poolsStart = watch.indexOf('data-testid="inbox-pools"')
+    const watchStart = watch.indexOf('data-testid="inbox-watch"')
+    expect(poolsStart).toBeGreaterThan(-1)
+    expect(watchStart).toBeGreaterThan(poolsStart)
+    const watchHtml = watch.slice(watchStart)
+    expect(watchHtml).toContain('data-testid="inbox-budget"')
+    expect(watchHtml).not.toContain("Nearly Used Team")
+    expect(watchHtml).toContain("These items are not part of that number.")
+    expect(watch).not.toContain('data-testid="inbox-actionable"')
   })
 
   it("never shows all clear when /admin/api/pending has unknown kinds or fails (#623)", () => {
@@ -768,18 +877,18 @@ describe("inbox workbench", () => {
       if (shouldFail) {
         return new Response(JSON.stringify({ error: "boom" }), {
           status: 500,
-          headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-fail" },
+          headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-fail" },
         })
       }
       return new Response(JSON.stringify(decided(path, init)), {
         status: 200,
-        headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-test" },
+        headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-test" },
       })
     })
 
     const { container, win, unmount } = await mountHost(createElement(InboxPage), "zh-CN")
     let pendingEvents = 0
-    win.addEventListener("portico:pending-changed", () => { pendingEvents += 1 })
+    win.addEventListener("tollarch:pending-changed", () => { pendingEvents += 1 })
 
     expect(container.textContent).toContain("批准后仅向该成员个人开通。")
     expect(container.buttonsByText("附言")).toHaveLength(0)
@@ -860,7 +969,7 @@ describe("inbox workbench", () => {
     const answers: ((path: string, init?: RequestInit) => Response)[] = []
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => answers.shift()!(path, init))
     const lost = () => { throw new TypeError("network") }
-    const proxy = () => new Response("", { status: 502, headers: { "X-Portico-Request-Id": "req-proxy" } })
+    const proxy = () => new Response("", { status: 502, headers: { "X-Tollarch-Request-Id": "req-proxy" } })
     const { container, unmount } = await mountHost(createElement(InboxPage), "en")
     const unclear = "No clear answer came back, so the change may have been made."
     const text = () => container.textContent
@@ -892,15 +1001,30 @@ describe("inbox workbench", () => {
 
     answers.push((path, init) => new Response(JSON.stringify(decided(path, init)), { status: 200 }))
     await container.byTestId("inbox-approve-req-1")!.click()
+    const takeBack = "No clear answer came back, so the take-back may have happened. Open Alice Chen's page in Members: under “Group and permissions”, “Individual permissions” shows whether gpt-5 is still there. “Change history” shows whether “Revoked access” was recorded."
     const revoke = vi.spyOn(portal, "portalJSON").mockRejectedValueOnce(new portal.PortalError(200, "")).mockRejectedValueOnce(new portal.PortalError(404, ""))
     await container.byTestId("inbox-take-back")!.click()
-    expect(text()).toContain(unclear)
+    expect(text()).toContain(takeBack)
+    expect(text()).not.toContain(unclear)
     // The approval gave nothing that is still there: no failure, and nothing more to take back.
     await container.byTestId("inbox-take-back")!.click()
     expect(revoke).toHaveBeenCalledTimes(2)
     expect(container.byTestId("inbox-notice")!.textContent).toContain("Nothing was taken back.")
     expect(container.byTestId("inbox-take-back")).toBeUndefined()
     expect(text()).not.toContain(unclear)
+    expect(text()).not.toContain(takeBack)
+    await unmount()
+  })
+
+  it("names where to check in Chinese after an unclear take-back", async () => {
+    vi.spyOn(portal, "usePortal").mockImplementation((path) => ({ data: path ? populated[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn() }))
+    vi.spyOn(portal, "portalFetch").mockResolvedValueOnce(new Response(JSON.stringify(decided("/admin/api/requests/req-1", { body: JSON.stringify({ approve: true }) })), { status: 200 }))
+    vi.spyOn(portal, "portalJSON").mockRejectedValueOnce(new portal.PortalError(504, ""))
+    const { container, unmount } = await mountHost(createElement(InboxPage), "zh-CN")
+    await container.byTestId("inbox-approve-req-1")!.click()
+    await container.byTestId("inbox-take-back")!.click()
+    expect(container.textContent).toContain("没有收到明确的答复，这次收回可能已经生效。请打开「成员与预算」中 Alice Chen 的页面：「分组和权限」下的「单独授权」会显示是否还有 gpt-5；「操作审计」会显示是否记录了「撤销使用权限」。")
+    expect(container.textContent).not.toContain("列表已重新读取")
     await unmount()
   })
 
@@ -970,7 +1094,7 @@ describe("inbox workbench", () => {
       })
       return new Response(JSON.stringify({ id: "sa-ci", revision: 4, owner: "alice" }), {
         status: 200,
-        headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-sa" },
+        headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-sa" },
       })
     })
 
@@ -1244,7 +1368,7 @@ describe("inbox workbench", () => {
     }
     const { container, win, unmount } = await mountHost(createElement(Guard), "en", "https://portal.invalid/people")
     win.history.replaceState(null, "", "/inbox")
-    win.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))
+    win.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))
     vi.spyOn(win.history, "back").mockImplementationOnce(() => {})
     ask.mock.calls[0][0]()
     await container.buttonsByText("Toggle")[0].click()
@@ -1256,12 +1380,13 @@ describe("inbox workbench", () => {
     await unmount()
   })
 
-  async function task(panel: string, directory: unknown = { service_accounts: [] }, reload = vi.fn()) {
+  async function task(panel: string, directory: unknown = { service_accounts: [] }, reload = vi.fn(), overrides: Record<string, unknown> = {}) {
     const answers: Record<string, unknown> = {
       ...populated, "/auth/info": { password: true }, "/admin/api/budget-pools": { pools: [] },
       "/portal/api/me": { principal: { user: "alice", admin: true } },
       "/admin/api/service-accounts": directory,
       "/admin/api/limits/groups/product_team": { revision: 1, paused: true, limits: [] },
+      ...overrides,
     }
     vi.spyOn(portal, "usePortal").mockImplementation(path => ({
       data: path ? answers[path] : undefined, error: null, loading: false, refreshing: false, reload,
@@ -1419,7 +1544,7 @@ describe("inbox workbench", () => {
     await container.byTestId("sa-issue-toggle-job")!.click()
     await container.byTestId("sa-issue-form-job")!.emit("submit")
     await act(async () => {
-      win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } }))
+      win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } }))
     })
     expect(!!container.byTestId("sa-issue-dialog")).toBe(false)
     reload.mockClear()
@@ -1455,6 +1580,137 @@ describe("inbox workbench", () => {
     await act(async () => pending.resolve({ revision: 2, paused: true, limits: [] }))
     expect(!!container.byTestId("limit-discard-dialog")).toBe(false)
     await unmount()
+  })
+
+  it("asks before Back with unsaved group limits and keeps or discards the edit", async () => {
+    const ui = await task("groups&budget=product_team&mode=limits")
+    const form = ui.container.byTestId("group-limits-editor")!
+    const input = form.all().find(n => n.tagName === "INPUT")!
+    Object.assign(form, { querySelector: () => input })
+    await input.changeValue("10")
+    const here = ui.win.location.href
+    ui.win.history.replaceState(null, "", "/inbox")
+    ui.win.history.pushState(null, "", here)
+    await act(async () => ui.win.history.back())
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    expect(ui.win.location.href).toBe(here)
+    expect(input.value).toBe("10")
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(input.value).toBe("10")
+    await act(async () => ui.win.history.back())
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    await ui.container.byTestId("limit-discard-confirm")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.win.location.pathname).toBe("/inbox")
+    await ui.unmount()
+  })
+
+  it("asks before Back to another address on the People page while group limits are unsaved", async () => {
+    const ui = await task("groups&budget=product_team&mode=limits")
+    const form = ui.container.byTestId("group-limits-editor")!
+    const input = form.all().find(n => n.tagName === "INPUT")!
+    Object.assign(form, { querySelector: () => input })
+    await input.changeValue("10")
+    const here = ui.win.location.href
+    ui.win.history.replaceState(null, "", "/people?groups")
+    ui.win.history.pushState(null, "", here)
+    await act(async () => ui.win.history.back())
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    expect(ui.win.location.href).toBe(here)
+    await ui.container.byTestId("limit-discard-confirm")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.win.location.pathname + ui.win.location.search).toBe("/people?groups")
+    await ui.unmount()
+  })
+
+  it("asks before page navigation with unsaved group limits and not when clean or after saving", async () => {
+    const ui = await task("groups&budget=product_team&mode=limits")
+    const close = () => ui.container.byTestId("mock-sheet-open")!.all().find(n => n.getAttribute("aria-label") === "Close details")!.click()
+    await close()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.container.byTestId("mock-sheet-open")).toBeUndefined()
+    await ui.container.byTestId("group-budget-product_team")!.click()
+    const form = ui.container.byTestId("group-limits-editor")!
+    const input = form.all().find(n => n.tagName === "INPUT")!
+    Object.assign(form, { querySelector: () => input })
+    await input.changeValue("10")
+    const go = vi.fn()
+    const leave = async () => {
+      const event = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } })
+      await act(async () => { ui.win.dispatchEvent(event) })
+      return event
+    }
+    expect((await leave()).defaultPrevented).toBe(true)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    expect(go).not.toHaveBeenCalled()
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    expect(go).not.toHaveBeenCalled()
+    expect(input.value).toBe("10")
+    await leave()
+    await ui.container.byTestId("limit-discard-confirm")!.click()
+    expect(go).toHaveBeenCalledOnce()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect((await leave()).defaultPrevented).toBe(false)
+    await ui.unmount()
+
+    const pending = delayedResponse()
+    vi.spyOn(portal, "portalJSON").mockReturnValue(pending.promise)
+    const saved = await task("groups&budget=product_team&mode=limits")
+    const savedForm = saved.container.byTestId("group-limits-editor")!
+    const savedInput = savedForm.all().find(n => n.tagName === "INPUT")!
+    Object.assign(savedForm, { querySelector: () => savedInput })
+    await savedInput.changeValue("10")
+    await savedForm.emit("submit")
+    await act(async () => pending.resolve({ revision: 2, paused: true, limits: [] }))
+    const clean = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } })
+    await act(async () => { saved.win.dispatchEvent(clean) })
+    expect(clean.defaultPrevented).toBe(false)
+    expect(saved.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    await saved.unmount()
+  })
+
+  it("tracks shared-pool and each-member drafts while switching modes and before Back", async () => {
+    const pool = {
+      group_id: "product_team", name: "Product team", shared_pool_enabled: true, shared_pool_currency: "USD",
+      shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 100_000_000, revision: 1,
+    }
+    const ui = await task("groups&budget=product_team&mode=pool", { service_accounts: [] }, vi.fn(), { "/admin/api/budget-pools": { pools: [pool] } })
+    await ui.container.byTestId("mock-sheet-open")!.all().find(n => n.getAttribute("aria-label") === "Close details")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.container.byTestId("mock-sheet-open")).toBeUndefined()
+    await ui.container.byTestId("group-budget-product_team")!.click()
+    await ui.container.byTestId("budget-mode-pool")!.click()
+    const poolInput = ui.container.byTestId("shared-pool-editor")!.all().find(n => n.tagName === "INPUT" && ((n as unknown as { name?: string }).name === "pool-monthly" || n.getAttribute("name") === "pool-monthly"))!
+    expect(poolInput.value).toBe("100")
+    await poolInput.changeValue("200")
+    const leave = async () => {
+      const event = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
+      await act(async () => { ui.win.dispatchEvent(event) })
+      return event
+    }
+    expect((await leave()).defaultPrevented).toBe(true)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    await ui.container.byTestId("budget-mode-limits")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    const limitsInput = ui.container.byTestId("group-limits-editor")!.all().find(n => n.tagName === "INPUT")!
+    await limitsInput.changeValue("10")
+    await ui.container.byTestId("budget-mode-pool")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(poolInput.value).toBe("200")
+    expect((await leave()).defaultPrevented).toBe(true)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    await poolInput.changeValue("100")
+    expect((await leave()).defaultPrevented).toBe(true)
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    await ui.container.byTestId("budget-mode-limits")!.click()
+    expect(limitsInput.value).toBe("10")
+    await limitsInput.changeValue("")
+    expect((await leave()).defaultPrevented).toBe(false)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    await ui.unmount()
   })
 
   it("keeps Disable available and forgets a handover back to the owner", async () => {
@@ -1542,7 +1798,7 @@ describe("inbox workbench", () => {
     expect(picked()).toBe(true)
     const go = vi.fn()
     const leave = (to: string) => act(async () => {
-      win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to, go } }))
+      win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to, go } }))
     })
     ask.mockClear()
     await leave("/people?services=&panel=new-service")
@@ -1592,7 +1848,7 @@ describe("inbox workbench", () => {
     await container.buttonsByText("Revoke")[0].click()
     await container.byTestId("action-confirm-submit")!.click()
     const go = vi.fn()
-    win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
+    win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
     expect(ask).toHaveBeenCalledWith("Leave while saving?")
     expect(go).not.toHaveBeenCalled()
     await act(async () => pending.resolve({}))
@@ -1654,24 +1910,60 @@ describe("inbox workbench", () => {
     await unmount()
   })
 
-  it("warns before losing a link and promotes Close after copying", async () => {
+  it("creating an invitation copies its link and lets Close leave without a warning", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("FormData", class { get(key: string) { return key === "name" ? "Alex" : "a@example.org" } })
-    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText: vi.fn() } })
+    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText } })
     vi.spyOn(portal, "portalJSON").mockResolvedValue({ url: "https://portal.invalid/invite/accept#example", expires_at: "2030-01-01T00:00:00Z" })
     const { container, unmount } = await task("panel=invite")
     await container.byTestId("mock-sheet-open")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+    expect(writeText).toHaveBeenCalledWith("https://portal.invalid/invite/accept#example")
     expect.soft(container.byTestId("mock-sheet-open")?.textContent).toContain("Alex · a@example.org")
     expect.soft(container.byTestId("mock-sheet-open")?.textContent).toMatch(/Product Team/i)
     expect.soft(container.byTestId("mock-sheet-open")?.textContent).toContain("You can't view this link again after closing.")
+    expect.soft(document.activeElement?.textContent).toBe("Copied")
+    expect(container.buttonsByText("Close")[0].getAttribute("data-variant")).toBe("default")
+    await container.buttonsByText("Close")[0].click()
+    expect(container.byTestId("sa-create-discard-dialog")).toBeUndefined()
+    await unmount()
+  })
+
+  it("shows the invitation link before a stalled clipboard write settles", async () => {
+    let finishCopy: (() => void) | undefined
+    const writeText = vi.fn(() => new Promise<void>(done => { finishCopy = done }))
+    vi.stubGlobal("FormData", class { get(key: string) { return key === "name" ? "Alex" : "a@example.org" } })
+    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText } })
+    vi.spyOn(portal, "portalJSON").mockResolvedValue({ url: "https://portal.invalid/invite/accept#stalled", expires_at: "2030-01-01T00:00:00Z" })
+    const { container, unmount } = await task("panel=invite")
+    await container.byTestId("mock-sheet-open")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(container.byTestId("mock-sheet-open")?.textContent).toContain("https://portal.invalid/invite/accept#stalled")
+    expect(container.buttonsByText("Copy link").length).toBeGreaterThan(0)
+    await act(async () => { finishCopy?.(); await Promise.resolve() })
+    expect(container.buttonsByText("Copied").length).toBeGreaterThan(0)
+    expect(container.buttonsByText("Close")[0].getAttribute("data-variant")).toBe("default")
+    await unmount()
+  })
+
+  it("keeps the uncopied-link warning when the automatic copy is refused and lets the manual copy work", async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValue(undefined)
+    vi.stubGlobal("FormData", class { get(key: string) { return key === "name" ? "Alex" : "a@example.org" } })
+    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText } })
+    vi.spyOn(portal, "portalJSON").mockResolvedValue({ url: "https://portal.invalid/invite/accept#example", expires_at: "2030-01-01T00:00:00Z" })
+    const { container, unmount } = await task("panel=invite")
+    await container.byTestId("mock-sheet-open")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+    expect(writeText).toHaveBeenCalledTimes(1)
     expect.soft(document.activeElement?.textContent).toBe("Copy link")
+    expect(container.byTestId("mock-sheet-open")?.textContent).toContain("https://portal.invalid/invite/accept#example")
     await container.buttonsByText("Close")[0].click()
     const question = container.byTestId("sa-create-discard-dialog")!
     expect.soft(question.textContent).toContain("You haven't copied the invitation link. It won't be shown again.")
     expect.soft(question.getAttribute("data-close")).toBe("Close")
     expect.soft(container.byTestId("sa-create-discard-confirm")!.textContent).toBe("Close anyway")
     await question.buttonsByText("Cancel")[0].click()
-    expect(container.byTestId("sa-create-discard-dialog")).toBeUndefined()
     await container.buttonsByText("Copy link")[0].click()
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(container.buttonsByText("Copied").length).toBeGreaterThan(0)
     expect(container.buttonsByText("Close")[0].getAttribute("data-variant")).toBe("default")
     await unmount()
   })
@@ -1831,7 +2123,7 @@ describe("inbox workbench", () => {
     expect(field.value).toBe("draft")
     const go = vi.fn()
     await act(async () => {
-      ui.win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
+      ui.win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
     })
     expect(ui.container.byTestId("sa-create-discard-dialog")).toBeDefined()
     await ui.container.buttonsByText("Keep editing")[0].click()
@@ -1896,7 +2188,7 @@ describe("inbox workbench", () => {
     const calls: { url: string; method: string; body: unknown }[] = []
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => {
       calls.push({ url: path, method: (init?.method ?? "GET").toUpperCase(), body: init?.body ? JSON.parse(String(init.body)) : undefined })
-      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-drift" } })
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-drift" } })
     })
     const { container, unmount } = await mountHost(createElement(InboxPage), "en")
     const allow = container.byTestId("inbox-drift-allow-mcp-docs/search")!
@@ -1914,6 +2206,169 @@ describe("inbox workbench", () => {
     expect(overviewReload).toHaveBeenCalledTimes(1)
     expect(container.byTestId("inbox-drift-dialog")).toBeUndefined()
     await unmount()
+  })
+
+  describe("focus fallbacks when the opened row is gone (#24 item 5)", () => {
+    it("keeps focus in the Inbox after approving a tool version while its row is still present", async () => {
+      const data: Record<string, unknown> = {
+        ...populated, "/admin/api/drift": { drifted: { "mcp-docs/search": { pending_description: "Updated search parameter schema" } } },
+      }
+      vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
+      }))
+      vi.spyOn(portal, "portalFetch").mockResolvedValue(new Response("{}", { status: 200 }))
+      const { container, unmount } = await mountHost(createElement(InboxPage), "en")
+      const allow = container.byTestId("inbox-drift-allow-mcp-docs/search")!
+      allow.focus()
+      await allow.click()
+      await container.buttonsByText("Cancel")[0].click()
+      const cancelPrevent = vi.fn()
+      closeDialog!({ preventDefault: cancelPrevent } as unknown as Event)
+      expect(cancelPrevent).toHaveBeenCalled()
+      expect(document.activeElement).toBe(allow)
+
+      await allow.click()
+      await container.byTestId("inbox-drift-confirm")!.click()
+      expect(container.byTestId("inbox-drift-dialog")).toBeUndefined()
+      // The drift list reloads asynchronously, so the row and its button can still be present here.
+      expect(container.byTestId("inbox-drift-allow-mcp-docs/search")).toBeDefined()
+      const preventDefault = vi.fn()
+      closeDialog!({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalled()
+      const active = document.activeElement as unknown as HostNode
+      expect(active).not.toBe(document.body)
+      expect(active.isConnected).toBe(true)
+      expect(active.getAttribute("data-testid")).toBe("inbox-content")
+      await unmount()
+    })
+
+    it("moves focus to the notice after a declined request row is gone", async () => {
+      const data: Record<string, unknown> = { ...populated, "/admin/api/requests?status=pending": { requests: (populated["/admin/api/requests?status=pending"] as { requests: unknown[] }).requests.slice() } }
+      vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false,
+        reload: path === "/admin/api/requests?status=pending" ? () => { data["/admin/api/requests?status=pending"] = { requests: [] } } : vi.fn(),
+      }))
+      vi.spyOn(portal, "portalFetch").mockResolvedValue(new Response(JSON.stringify({ id: "req-2", status: "rejected" }), { status: 200 }))
+      const { container, unmount } = await mountHost(createElement(InboxPage), "en")
+      await container.byTestId("inbox-reject-req-2")!.click()
+      await container.byTestId("inbox-decline-dialog")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+      expect(container.byTestId("inbox-decline-dialog")).toBeUndefined()
+      expect(container.byTestId("inbox-reject-req-2")).toBeUndefined()
+      const notice = container.byTestId("inbox-notice")!
+      expect(notice).toBeDefined()
+      closeDialog!({ preventDefault: vi.fn() } as unknown as Event)
+      expect(document.activeElement).toBe(notice)
+      await unmount()
+    })
+
+    it("keeps focus in the Inbox after closing Decline when its row is gone, and returns to the button when it remains", async () => {
+      const rows = (populated["/admin/api/requests?status=pending"] as { requests: { id?: string }[] }).requests
+      const data: Record<string, unknown> = { ...populated, "/admin/api/requests?status=pending": { requests: rows.slice() } }
+      vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
+      }))
+      const { container, unmount } = await mountHost(createElement(InboxPage), "en")
+      const decline = container.byTestId("inbox-reject-req-2")!
+      decline.focus()
+      await decline.click()
+      await container.byTestId("inbox-decline-dialog")!.buttonsByText("Cancel")[0].click()
+      closeDialog!({ preventDefault: vi.fn() } as unknown as Event)
+      expect(document.activeElement).toBe(decline)
+
+      await decline.click()
+      data["/admin/api/requests?status=pending"] = { requests: rows.filter((r) => r.id !== "req-2") }
+      await container.byTestId("inbox-decline-dialog")!.buttonsByText("Cancel")[0].click()
+      expect(container.byTestId("inbox-reject-req-2")).toBeUndefined()
+      closeDialog!({ preventDefault: vi.fn() } as unknown as Event)
+      const active = document.activeElement as unknown as HostNode
+      expect(active).not.toBe(document.body)
+      expect(active.isConnected).toBe(true)
+      expect(active.getAttribute("data-testid")).toBe("inbox-content")
+      await unmount()
+    })
+
+    it("returns focus to a still-present Action trigger and recovers when its row is removed by a later reload", async () => {
+      vi.spyOn(portal, "portalJSON").mockResolvedValue({ revoked: true, id: "k1" })
+      function RevokeRow() {
+        const [shown, setShown] = useState(true)
+        return createElement("div", null,
+          createElement("main", { id: "main", tabIndex: -1 }),
+          createElement("button", { type: "button", "data-testid": "drop-action-row", onClick: () => setShown(false) }, "drop"),
+          shown && createElement(Action, {
+            path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true, done: vi.fn(),
+          }),
+        )
+      }
+      const ui = await mountHost(createElement(RevokeRow), "en", "https://portal.invalid/people")
+      const trigger = ui.container.buttonsByText("Revoke")[0]
+      trigger.focus()
+      await trigger.click()
+      await ui.container.byTestId("action-confirm-submit")!.click()
+      expect(ui.container.byTestId("action-confirm-dialog")).toBeUndefined()
+      const preventDefault = vi.fn()
+      closeDialog!({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalled()
+      expect(document.activeElement).toBe(trigger)
+      await ui.container.byTestId("drop-action-row")!.click()
+      const active = document.activeElement as unknown as HostNode
+      expect(active).not.toBe(document.body)
+      expect(active.isConnected).toBe(true)
+      expect(active.getAttribute("id")).toBe("main")
+      await ui.unmount()
+
+      function RevokeNow() {
+        const [shown, setShown] = useState(true)
+        return createElement("div", null,
+          createElement("main", { id: "main", tabIndex: -1 }),
+          shown && createElement(Action, {
+            path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true, done: () => setShown(false),
+          }),
+        )
+      }
+      const now = await mountHost(createElement(RevokeNow), "en", "https://portal.invalid/people")
+      const rowTrigger = now.container.buttonsByText("Revoke")[0]
+      rowTrigger.focus()
+      await rowTrigger.click()
+      await now.container.byTestId("action-confirm-submit")!.click()
+      expect(now.container.byTestId("action-confirm-dialog")).toBeUndefined()
+      expect(now.container.buttonsByText("Revoke")).toHaveLength(0)
+      const rowPreventDefault = vi.fn()
+      closeDialog!({ preventDefault: rowPreventDefault } as unknown as Event)
+      expect(rowPreventDefault).toHaveBeenCalled()
+      const after = document.activeElement as unknown as HostNode
+      expect(after).not.toBe(document.body)
+      expect(after.isConnected).toBe(true)
+      expect(after.getAttribute("id")).toBe("main")
+      await now.unmount()
+    })
+    it("keeps focus on a status message focused by the action when its trigger unmounts", async () => {
+      vi.spyOn(portal, "portalJSON").mockResolvedValue({ count: 1 })
+      function KeyedAction() {
+        const [count, setCount] = useState(0)
+        const status = useRef<HTMLParagraphElement>(null)
+        return createElement("div", null,
+          createElement("main", { id: "main", tabIndex: -1 }),
+          createElement("p", { ref: status, role: "status", tabIndex: -1 }, "Signed out of other devices"),
+          createElement(Action, {
+            key: count, path: "/portal/api/session/sign-out-others", label: "Sign out others", prompt: "Sign out other devices?",
+            validate: () => true, done: () => { status.current?.focus(); setCount((n) => n + 1) },
+          }),
+        )
+      }
+      const ui = await mountHost(createElement(KeyedAction), "en", "https://portal.invalid/account")
+      const trigger = ui.container.buttonsByText("Sign out others")[0]
+      trigger.focus()
+      await trigger.click()
+      await ui.container.byTestId("action-confirm-submit")!.click()
+      expect(ui.container.byTestId("action-confirm-dialog")).toBeUndefined()
+      const notice = ui.container.all().find((n) => n.getAttribute("role") === "status")!
+      expect(notice).toBeDefined()
+      const preventDefault = vi.fn()
+      closeDialog!({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalled()
+      expect(document.activeElement).toBe(notice)
+      await ui.unmount()
+    })
   })
 })
 
@@ -1951,7 +2406,7 @@ it("keeps a manager's key label across conflict and asks before hiding the secre
     expect(code.textContent).toBe("example")
     expect(code.getAttribute("hidden") != null).toBe(hidden)
   }
-  const leave = new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
+  const leave = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
   win.dispatchEvent(leave)
   expect(leave.defaultPrevented).toBe(true)
   expect(confirm).toHaveBeenCalledOnce()

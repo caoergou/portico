@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 type formatGuidance struct {
@@ -137,7 +137,7 @@ func (g *Gateway) nativeAlternative(ctx context.Context, row *meter.Row, protoco
 	}
 	channels := g.channels.snapshot()
 	reach := newRouteReach(channelRoutes(channels), g.RouterHealth(), nil)
-	show, compliance := g.showProviders(), g.CompliancePolicy()
+	show := g.showProviders()
 	for i, c := range channels {
 		if c.Protocol != protocol || c.PublicModel == current || !reach.serves(reach.routes[i]) || reach.health[c.ID].HalfOpenInFlight {
 			continue
@@ -152,9 +152,7 @@ func (g *Gateway) nativeAlternative(ctx context.Context, row *meter.Row, protoco
 		if g.staticModelNameConflict(id) || !p.AllowsModel(route) || !grants.Of("model:"+route).Any() {
 			continue
 		}
-		native := candidate{id: route, deploymentID: c.ID, providerID: c.providerID, m: c.manifest()}
-		allowed, err := g.filterCompliantCandidates([]candidate{native}, compliance)
-		if err != nil || len(allowed) == 0 || !g.nativePriceAllowed(c, limits, p) {
+		if !g.nativePriceAllowed(c, limits, p) {
 			continue
 		}
 		// Only the selected name needs the final dispatch authorization check.

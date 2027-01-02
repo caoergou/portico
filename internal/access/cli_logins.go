@@ -150,9 +150,22 @@ func (s *Service) LookupCLILogin(ctx context.Context, code string) (CLILogin, er
 
 // DecideCLILogin 记录成员的允许或拒绝。只有仍在等待且未过期的登录能被处理一次。
 func (s *Service) DecideCLILogin(ctx context.Context, code, user string, allow bool, requestID string) error {
+	_, err := s.DecideCLILoginWithKeyID(ctx, code, user, allow, requestID)
+	return err
+}
+
+// cliLoginKeyID 让确认和领取这次登录的两个副本使用同一个公开 ID。
+// 输入是这次登录独有的 256 位随机值的摘要。另加用途前缀再散列，ID 本身不能领取密钥。
+// 个人密钥仍在领取时独立随机生成。
+func cliLoginKeyID(secretHash string) string {
+	return hashKey("cli-login-key-id:" + secretHash)[:32]
+}
+
+// DecideCLILoginWithKeyID 只在允许登录并提交审计后返回这次登录将签发的密钥 ID。
+func (s *Service) DecideCLILoginWithKeyID(ctx context.Context, code, user string, allow bool, requestID string) (string, error) {
 	st := s.activeStore()
 	if st == nil {
-		return ErrKeysDisabled
+		return "", ErrKeysDisabled
 	}
 	status, action := CLILoginDenied, "cli_login.deny"
 	if allow {
@@ -161,31 +174,33 @@ func (s *Service) DecideCLILogin(ctx context.Context, code, user string, allow b
 	hash := hashKey(code)
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.sql.WithTx(ctx, func(tx *sql.Tx) error {
+	var secretHash string
+	err := st.sql.WithTx(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UTC()
 		if err := humanEnabledTx(ctx, tx, user); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE cli_logins SET status = ?, user_id = ?, address = '' WHERE code_hash = ? AND status = ? AND expires_ms > ?`,
-			status, user, hash, CLILoginPending, now.UnixMilli())
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
+		err := tx.QueryRowContext(ctx, `UPDATE cli_logins SET status = ?, user_id = ?, address = ''
+			WHERE code_hash = ? AND status = ? AND expires_ms > ? RETURNING secret_hash`,
+			status, user, hash, CLILoginPending, now.UnixMilli()).Scan(&secretHash)
+		if errors.Is(err, sql.ErrNoRows) {
 			if _, _, err := readCLILogin(ctx, tx, "code_hash", code, now); err != nil {
 				return err
 			}
 			return ErrCLILoginClosed
+		}
+		if err != nil {
+			return err
 		}
 		_, err = st.sql.InsertAuditEventTx(ctx, tx, AuditEvent{RequestID: requestID, Actor: user,
 			AuthMethod: "oidc_session", Action: action, TargetKind: "cli_login", TargetID: hash,
 			ChangedFields: []string{"status"}, CreatedAt: now})
 		return err
 	})
+	if err != nil || !allow {
+		return "", err
+	}
+	return cliLoginKeyID(secretHash), nil
 }
 
 // CollectCLILogin 供终端凭 secret 查询结果。已允许时在同一事务里把登录标为已使用、
@@ -226,13 +241,14 @@ func (s *Service) issueCLILoginKey(ctx context.Context, secret, user string, log
 	if err != nil {
 		return "", err
 	}
-	id, name := newID(), login.Name+cliKeySuffix
+	secretHash := hashKey(secret)
+	id, name := cliLoginKeyID(secretHash), login.Name+cliKeySuffix
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	err = st.sql.WithTx(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UTC()
 		result, err := tx.ExecContext(ctx, `UPDATE cli_logins SET status = ? WHERE secret_hash = ? AND user_id = ? AND status = ? AND expires_ms > ?`,
-			CLILoginUsed, hashKey(secret), user, CLILoginApproved, now.UnixMilli())
+			CLILoginUsed, secretHash, user, CLILoginApproved, now.UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -278,7 +294,7 @@ func (s *Service) CancelCLILogin(ctx context.Context, secret string) (string, er
 	return status, err
 }
 
-// CLIComputer 是用 portico login 登录过、密钥仍然有效的一台电脑。同一台电脑登录几次就有几把密钥，各占一条。
+// CLIComputer 是用 tollarch login 登录过、密钥仍然有效的一台电脑。同一台电脑登录几次就有几把密钥，各占一条。
 type CLIComputer struct {
 	KeyID      string
 	Name       string
@@ -288,7 +304,7 @@ type CLIComputer struct {
 	LastUsedAt *time.Time
 }
 
-const cliKeySuffix = "-portico"
+const cliKeySuffix = "-tollarch"
 
 // cliComputersTx 列出成员的电脑，最近登录的在前。密钥的来源以操作审计为准，成员可以给自己的密钥起任何名字。
 func (s *SQLiteStore) cliComputersTx(ctx context.Context, tx rowsQuerier, user string, now time.Time) ([]CLIComputer, error) {
@@ -322,7 +338,11 @@ func (s *SQLiteStore) cliComputersTx(ctx context.Context, tx rowsQuerier, user s
 		if c.LastUsedAt, err = parseNullTime(used); err != nil {
 			return nil, err
 		}
-		c.Name = strings.TrimSuffix(c.Name, cliKeySuffix)
+		if name, ok := strings.CutSuffix(c.Name, cliKeySuffix); ok {
+			c.Name = name
+		} else {
+			c.Name = strings.TrimSuffix(c.Name, "-portico")
+		}
 		decodeAuditSummary(&ev)
 		for _, change := range ev.Changes {
 			if change.Field == "system" {
@@ -334,7 +354,7 @@ func (s *SQLiteStore) cliComputersTx(ctx context.Context, tx rowsQuerier, user s
 	return out, rows.Err()
 }
 
-// CLILoginComputers 统计成员仍在用 portico login 所发密钥的电脑数。同一台电脑多次登录的密钥同名，只算一次。
+// CLILoginComputers 统计成员仍在用 tollarch login 所发密钥的电脑数。同一台电脑多次登录的密钥同名，只算一次。
 func (s *Service) CLILoginComputers(ctx context.Context, user string, now time.Time) (int, error) {
 	st := s.activeStore()
 	if st == nil {

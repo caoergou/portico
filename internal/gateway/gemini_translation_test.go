@@ -16,7 +16,7 @@ import (
 // own protocol, the scripted upstream answers with a tool call and usage, and the
 // reply is translated back to the client's protocol and metered.
 func TestGeminiTranslationPairs(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	for _, pair := range []struct{ client, upstream string }{
 		{"openai-chat", "gemini"},
 		{"anthropic", "gemini"},
@@ -104,7 +104,7 @@ func geminiPairChannel(upstream, url, publicModel, upstreamModel string) Channel
 // thoughtSignature is refused with 400 before any upstream egress, for every
 // bridge target (P6: refuse, never drop the signature).
 func TestGeminiTranslationFailClosed(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	for _, upstream := range []string{"openai-chat", "anthropic", "openai-responses"} {
 		t.Run(upstream, func(t *testing.T) {
 			e := setup(t)
@@ -150,7 +150,7 @@ func TestGeminiTranslationFailClosed(t *testing.T) {
 // TestGeminiCountTokensStaysNative proves countTokens never bridges protocols:
 // a non-Gemini deployment is refused, a Gemini deployment proxies it natively.
 func TestGeminiCountTokensStaysNative(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	for _, upstream := range []string{"openai-chat", "gemini"} {
 		t.Run(upstream, func(t *testing.T) {
 			e := setup(t)
@@ -320,7 +320,7 @@ func geminiPairClientRequest(t *testing.T, e *env, client, model, key string, st
 	defer res.Body.Close()
 	out, _ := io.ReadAll(res.Body)
 	e.g.Bus.Wait()
-	return res.Header.Get("X-Portico-Request-Id"), string(out), res.StatusCode, res.Header.Get("Content-Type")
+	return res.Header.Get("X-Tollarch-Request-Id"), string(out), res.StatusCode, res.Header.Get("Content-Type")
 }
 
 func validateGeminiPairResponse(t *testing.T, client, mode, body string) {

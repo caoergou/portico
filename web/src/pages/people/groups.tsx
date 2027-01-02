@@ -9,19 +9,19 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTi
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useI18n } from "@/i18n"
-import { money } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { usePortal } from "@/lib/portal"
 import { selectOnArrow } from "@/lib/select-on-arrow"
+import { usePageLeave } from "@/lib/use-page-leave"
 import { FamilyCount } from "../models/model-list"
 import { Grants } from "./access"
 import { Limits, SharedPoolLimits } from "./actions"
 import {
   amountPair, formPeriods, formatPoolMicros, groupPoolMeters, permissionLabel,
-  type BudgetPool, type Entitlements, type Group, type People, type PoolMeter, type Quota,
+  type BudgetPool, type Entitlements, type Group, type People, type PoolMeter,
 } from "./data"
 import { GroupModels, groupModels, laterModels, type LeaveGuard, type ModelAccess } from "./group-models"
-import { DiscardDraftDialog } from "./limit-shared"
+import { DiscardDraftDialog, EachMember } from "./limit-shared"
 import { SharedLimitUse } from "./shared-use"
 import { formatPeopleGroupLabel, isVisibleBuiltInGroup } from "./service-writes"
 
@@ -57,29 +57,6 @@ function ModelsCell({ group: g, name, read, open }: { group: Group; name: string
     {models && <div className="min-w-0 @max-4xl:flex-1"><FamilyCount models={models.allowed} all={models.listed} /></div>}
     {!!n && later && <p className={line} title={later}>{t("people.includes", later)}</p>}
     {!!a?.other.length && <p className="text-xs text-muted-foreground @max-4xl:basis-full">{t("people.otherPermissions", a.other.map((v) => permissionLabel(v, t)).join(" · "))}</p>}
-  </>
-}
-
-const limitText = (t: ReturnType<typeof useI18n>["t"], l: Quota["limits"][number]) =>
-  l.amount === 0 ? t("people.pausedSpend") : money(l.amount / 1_000_000, l.currency)
-
-/** The amount each member gets, as the gateway decided it: the group's own, and the default for everyone in the other periods. */
-function EachMember({ limits }: { limits: Group["member_limits"] }) {
-  const { t } = useI18n()
-  if (!limits) return <p className="text-warning">{t("people.limitUnknown")}</p>
-  const of = (layer: string) => formPeriods.flatMap((period) => limits.filter((l) => l.layer === layer && l.period === period))
-  const own = of("group")
-  // One amount of zero refuses everything, whatever the other periods say.
-  if (own.some((l) => l.amount === 0)) return <p>{t("people.pausedSpend")}</p>
-  return <>
-    {own.map((l) => <div key={l.period + l.currency} className="flex flex-wrap items-baseline gap-x-1.5">
-      <span className="tabular-nums">{limitText(t, l)}</span>
-      <span className="text-xs text-muted-foreground">{t(`people.${l.period}`)}</span>
-    </div>)}
-    {!limits.length && <p className="text-muted-foreground">{t("people.none")}</p>}
-    {of("everyone").map((l) => <p key={l.period + l.currency} className="text-xs text-muted-foreground tabular-nums">
-      {t("people.everyoneApplies", t(`people.${l.period}`), limitText(t, l))}
-    </p>)}
   </>
 }
 
@@ -227,13 +204,17 @@ export function GroupPanel({ target, name, groupName, read, readError, reloadRea
   const guardRef: LeaveGuard = React.useRef(null)
   const [poolDirty, setPoolDirty] = React.useState(false)
   const [limitsDirty, setLimitsDirty] = React.useState(false)
-  const [askDiscard, setAskDiscard] = React.useState(false)
-  if (askDiscard && !poolDirty && !limitsDirty) setAskDiscard(false)
+  const [pending, setPending] = React.useState<(() => void) | null>(null)
+  const dirty = poolDirty || limitsDirty
+  const ask = React.useCallback((go: () => void) => { setPending(() => go) }, [])
+  // Any address change closes this panel, so the draft must ask before it.
+  usePageLeave("people", dirty ? ask : undefined, "dialog")
+  if (pending && !dirty) setPending(null)
   // The panel keeps its content while it slides out.
   const [last, keep] = React.useState(target)
   if (target && target !== last) {
     keep(target)
-    setAskDiscard(false)
+    setPending(null)
   }
   const shown = target ?? last
   const models = shown?.kind === "models"
@@ -248,8 +229,8 @@ export function GroupPanel({ target, name, groupName, read, readError, reloadRea
       if (!guardRef.current?.(close)) close()
       return
     }
-    if (poolDirty || limitsDirty) {
-      setAskDiscard(true)
+    if (dirty) {
+      setPending(() => close)
       return
     }
     close()
@@ -295,9 +276,15 @@ export function GroupPanel({ target, name, groupName, read, readError, reloadRea
         </SheetContent>}
       </Sheet>
       <DiscardDraftDialog
-        open={askDiscard}
-        onKeep={() => setAskDiscard(false)}
-        onDiscard={() => { setPoolDirty(false); setLimitsDirty(false); setAskDiscard(false); close() }}
+        open={pending !== null}
+        onKeep={() => setPending(null)}
+        onDiscard={() => {
+          const go = pending
+          setPoolDirty(false)
+          setLimitsDirty(false)
+          setPending(null)
+          go?.()
+        }}
       />
     </>
   )

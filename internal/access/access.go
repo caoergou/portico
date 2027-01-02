@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // Principal is the authenticated caller.
@@ -37,7 +37,20 @@ type Principal struct {
 	KeySubBudgetMicros   *int64   `json:"-"`
 	KeySubBudgetCurrency string   `json:"-"`
 
-	adminCredential bool
+	adminCredential           bool
+	primaryBillingGroup       string
+	primaryBillingGroupLoaded bool
+	oidcAdminChecked          bool
+	oidcAdmin                 bool
+}
+
+// CachedPrimaryBillingGroup reports the principal's primary billing group when
+// it was already loaded alongside authentication.
+func (p *Principal) CachedPrimaryBillingGroup() (string, bool) {
+	if p == nil || !p.primaryBillingGroupLoaded {
+		return "", false
+	}
+	return p.primaryBillingGroup, true
 }
 
 // CanAdminister requires both the admin role and a session or configured
@@ -55,7 +68,7 @@ const (
 
 // configuredKeyID 为配置中的静态 key 派生跨重启稳定、带域分隔且不可逆的标识编号。
 func configuredKeyID(user, rawKey string) string {
-	mac := hmac.New(sha256.New, []byte("portico/configured-key-id/v1"))
+	mac := hmac.New(sha256.New, []byte("tollarch/configured-key-id/v1"))
 	_, _ = mac.Write([]byte(user))
 	_, _ = mac.Write([]byte{0})
 	_, _ = mac.Write([]byte(rawKey))
@@ -77,7 +90,7 @@ func maskConfiguredKeyPrefix(raw string) string {
 		return "…"
 	case n <= 10:
 		return raw[:2] + "…"
-	case strings.HasPrefix(raw, "ptc_") && n > 12:
+	case HasPersonalKeyPrefix(raw) && n > 12:
 		return raw[:12] + "…"
 	default:
 		return raw[:min(8, n/2)] + "…"
@@ -156,7 +169,8 @@ func BearerKey(r *http.Request) string {
 
 // Authenticate resolves a gateway key to a principal.
 func (s *Service) Authenticate(key string) (*Principal, error) {
-	return s.authenticateKey(key, nil, true)
+	p, _, err := s.authenticateKey(key, nil, true, false, "")
+	return p, err
 }
 
 // AuthenticateRequest validates the request key and records its use.
@@ -164,7 +178,18 @@ func (s *Service) AuthenticateRequest(r *http.Request) (*Principal, error) {
 	if r == nil {
 		return nil, ErrUnauthenticated
 	}
-	return s.authenticateKey(BearerKey(r), r, true)
+	p, _, err := s.authenticateKey(BearerKey(r), r, true, false, "")
+	return p, err
+}
+
+// AuthenticateRequestWithBilling validates the request key, records its use,
+// and opportunistically loads the principal's primary billing group in the same query.
+func (s *Service) AuthenticateRequestWithBilling(r *http.Request) (*Principal, error) {
+	if r == nil {
+		return nil, ErrUnauthenticated
+	}
+	p, _, err := s.authenticateKey(BearerKey(r), r, true, true, "")
+	return p, err
 }
 
 // RevalidateRequest checks the request key against current access and IP
@@ -173,10 +198,20 @@ func (s *Service) RevalidateRequest(r *http.Request) (*Principal, error) {
 	if r == nil {
 		return nil, ErrUnauthenticated
 	}
-	return s.authenticateKey(BearerKey(r), r, false)
+	p, _, err := s.authenticateKey(BearerKey(r), r, false, false, "")
+	return p, err
 }
 
-// AuthenticatePersonalRead authenticates a stored personal member key (ptc_...)
+// RevalidateRequestForCapability revalidates the request key and evaluates
+// BaseEntitled for capability in the same database read without recording key use.
+func (s *Service) RevalidateRequestForCapability(r *http.Request, capability string) (*Principal, bool, error) {
+	if r == nil {
+		return nil, false, ErrUnauthenticated
+	}
+	return s.authenticateKey(BearerKey(r), r, false, false, capability)
+}
+
+// AuthenticatePersonalRead authenticates a stored personal member key (tla_...)
 // for read-only member status, usage, and model queries without elevating to
 // admin rights or overwriting the key's last_client telemetry.
 func (s *Service) AuthenticatePersonalRead(r *http.Request) (*Principal, error) {
@@ -193,7 +228,7 @@ func (s *Service) AuthenticatePersonalRead(r *http.Request) (*Principal, error) 
 	if !ValidateKeyFormat(key) {
 		return nil, ErrUnauthenticated
 	}
-	sk, err := s.lookupStored(key)
+	sk, row, err := s.loadStoredKeyAndPrincipal(key, false, "")
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +238,7 @@ func (s *Service) AuthenticatePersonalRead(r *http.Request) (*Principal, error) 
 	if sk.kind == PrincipalKindService {
 		return nil, ErrNotEntitled
 	}
-	p, err := s.keyPrincipal(sk.User, sk.Name)
+	p, err := s.principalFromJoinedRow(sk.User, sk.Name, false, false, row)
 	if err != nil {
 		return nil, err
 	}
@@ -233,50 +268,53 @@ func attachStoredKeyScope(p *Principal, sk StoredKey) {
 	}
 }
 
-func (s *Service) authenticateKey(key string, r *http.Request, recordUse bool) (*Principal, error) {
+func (s *Service) authenticateKey(key string, r *http.Request, recordUse, includeBillingGroup bool, capability string) (*Principal, bool, error) {
 	if key == "" {
-		return nil, ErrUnauthenticated
+		return nil, false, ErrUnauthenticated
 	}
 	if HasPersonalKeyPrefix(key) && !ValidateKeyFormat(key) {
-		return nil, ErrUnauthenticated
+		return nil, false, ErrUnauthenticated
 	}
 	if HasIntegrationTokenPrefix(key) {
-		return nil, ErrUnauthenticated
+		return nil, false, ErrUnauthenticated
 	}
 	s.mu.RLock()
 	for k, v := range s.keys {
 		if subtle.ConstantTimeCompare([]byte(k), []byte(key)) == 1 {
 			s.mu.RUnlock()
-			p, err := s.keyPrincipal(v.User, v.Name)
+			row, err := s.loadActivePrincipalRow(v.User, includeBillingGroup, capability)
 			if err != nil {
-				return nil, err
+				return nil, false, err
+			}
+			p, err := s.principalFromJoinedRow(v.User, v.Name, false, false, row)
+			if err != nil {
+				return nil, false, err
 			}
 			p.adminCredential = true
 			p.KeyID = configuredKeyID(v.User, k)
 			p.KeyPrefix = maskConfiguredKeyPrefix(k)
-			return p, nil
+			allowed := false
+			if capability != "" {
+				allowed = s.evalCapabilityFromRow(p, capability, row)
+			}
+			return p, allowed, nil
 		}
 	}
 	s.mu.RUnlock()
-	sk, err := s.lookupStored(key)
+	sk, row, err := s.loadStoredKeyAndPrincipal(key, includeBillingGroup, capability)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var clientIP string
 	if r != nil && (recordUse || strings.TrimSpace(sk.IPAllowlistCIDR) != "") {
 		clientIP = s.ClientIP(r)
 		if !sk.AllowsIP(clientIP) {
-			return nil, ErrUnauthenticated
+			return nil, false, ErrUnauthenticated
 		}
 	}
-	var p *Principal
-	if sk.kind == PrincipalKindService {
-		p, err = s.servicePrincipal(sk)
-	} else {
-		p, err = s.keyPrincipal(sk.User, sk.Name)
-	}
+	p, err := s.principalFromJoinedRow(sk.User, sk.Name, sk.kind == PrincipalKindService, false, row)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if recordUse {
 		var userAgent string
@@ -286,7 +324,11 @@ func (s *Service) authenticateKey(key string, r *http.Request, recordUse bool) (
 		s.recordStoredKeyUse(sk.ID, clientIP, userAgent, r != nil)
 	}
 	attachStoredKeyScope(p, sk)
-	return p, nil
+	allowed := false
+	if capability != "" {
+		allowed = s.evalCapabilityFromRow(p, capability, row)
+	}
+	return p, allowed, nil
 }
 
 // RecordedKeyPrincipal rechecks a recorded personal key's current data-plane
@@ -321,15 +363,41 @@ const PortalKeyName = "portal"
 
 // PrincipalFor builds a principal for a known user (used after OIDC sign-in).
 func (s *Service) PrincipalFor(user string) (*Principal, error) {
-	p, err := s.activePrincipal(user, PortalKeyName, true)
+	p, _, err := s.principalFor(user, false, "")
+	return p, err
+}
+
+// PrincipalForWithBilling builds a session principal and opportunistically
+// loads the primary billing group in the same query.
+func (s *Service) PrincipalForWithBilling(user string) (*Principal, error) {
+	p, _, err := s.principalFor(user, true, "")
+	return p, err
+}
+
+// PrincipalForCapability builds a session principal and evaluates BaseEntitled
+// for capability in the same database read.
+func (s *Service) PrincipalForCapability(user, capability string) (*Principal, bool, error) {
+	return s.principalFor(user, false, capability)
+}
+
+func (s *Service) principalFor(user string, includeBillingGroup bool, capability string) (*Principal, bool, error) {
+	row, err := s.loadActivePrincipalRow(user, includeBillingGroup, capability)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	p, err := s.principalFromJoinedRow(user, PortalKeyName, false, true, row)
+	if err != nil {
+		return nil, false, err
 	}
 	p.adminCredential = true
 	if oidc := s.cfg.OIDC; oidc != nil && oidc.UserClaim == "sub" && user != "" && user == oidc.AdminSubject {
 		p.Admin = true
 	}
-	return p, nil
+	allowed := false
+	if capability != "" {
+		allowed = s.evalCapabilityFromRow(p, capability, row)
+	}
+	return p, allowed, nil
 }
 
 // keyPrincipal is the person a personal or configured key belongs to.
@@ -340,22 +408,11 @@ func (s *Service) keyPrincipal(user, keyName string) (*Principal, error) {
 // activePrincipal reads a person and the rights they have now. It is the one place
 // that tells an unknown or disabled account from a store that cannot be read.
 func (s *Service) activePrincipal(user, keyName string, session bool) (*Principal, error) {
-	u, known, err := s.user(user)
+	row, err := s.loadActivePrincipalRow(user, false, "")
 	if err != nil {
 		return nil, err
 	}
-	_, off, err := s.disabledState(user)
-	if err != nil {
-		return nil, err
-	}
-	if !known || off {
-		return nil, ErrUnauthenticated
-	}
-	p := s.basePrincipal(user, keyName, u)
-	if err := s.applyOIDCAssignment(p, session); err != nil {
-		return nil, err
-	}
-	return p, nil
+	return s.principalFromJoinedRow(user, keyName, false, session, row)
 }
 
 func (s *Service) basePrincipal(user, keyName string, u config.User) *Principal {
@@ -394,10 +451,11 @@ func (s *Service) isAdminPrincipal(p *Principal) bool {
 			return true
 		}
 		if oidc.GroupsClaim != "" && len(oidc.AdminGroups) > 0 {
+			if p.oidcAdminChecked {
+				return p.oidcAdmin
+			}
 			if st := s.activeStore(); st != nil {
-				st.mu.Lock()
-				claims, err := readOIDCGroupClaims(context.Background(), st.sql.db, p.User)
-				st.mu.Unlock()
+				claims, err := readOIDCGroupClaims(context.Background(), st.sql.readDB(), p.User)
 				if err == nil {
 					_, admin, _ := s.mapOIDCGroups(claims)
 					if admin {
@@ -424,7 +482,7 @@ func (s *Service) BaseEntitled(p *Principal, capability string) bool {
 			return true
 		}
 	}
-	return s.groupGrantApplies(p.Groups, capability) || (p.Kind != PrincipalKindService && s.grantedTo(p.User, capability))
+	return s.storedGrantApplies(p, capability)
 }
 
 // Entitled reports whether any of the principal's groups, or a grant to the

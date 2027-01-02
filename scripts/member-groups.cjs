@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { act, h, load, markup, mount, openable } = require('./member-fixture.cjs');
 
-const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Portico-Request-Id': id } });
+const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Tollarch-Request-Id': id } });
 const summary = (id, change = {}) => ({ public_model: id, status: 'ready', providers: ['p'], member_groups: [], inherited_groups: [], all_members: false,
   supplier_status: 'working', model_type: 'chat', price: { currency: 'USD', source: 'x', input: 2, output: 8 }, context: 400000, ...change });
 const directory = models => ({ channels: [], channel_status: {}, route_stats: {}, model_clients: {}, protocols: [], groups: [],
@@ -34,7 +34,7 @@ async function list(t, { groups = [staff], models = [], pools = [], configured, 
     '/admin/api/budget-pools/staff/use': { limits: [] },
     '/admin/api/limits/everyone/preview': { ...nobody, without_limit: 0, service_accounts_without_limit: [] },
   };
-  const ui = await mount(t, h(People, { hash }), { prefs: { 'portico-lang': lang },
+  const ui = await mount(t, h(People, { hash }), { prefs: { 'tollarch-lang': lang },
     api: (path, options) => api(path, options) ?? (answers[path] ?? answers[path.replace(/(\/preview)\?.*/, '$1')] ? Response.json(answers[path] ?? answers[path.replace(/\?.*/, '')]) : failure(503, 'offline')) });
   ui.row = name => ui.el.by('data-group', name);
   ui.cells = name => ui.row(name).tags('td').map(text);
@@ -57,7 +57,7 @@ function policies(models, groups = [staff], configured) {
     const { add, remove, revision: read } = JSON.parse(body);
     if (read !== revision(now(), group)) return failure(409, 'req-changed');
     for (const id of [...add, ...remove]) if (state.get(id.replace('managed/', '')).inherited_groups.includes(group)) {
-      return Response.json({ error: { type: 'configured_model' } }, { status: 400, headers: { 'X-Portico-Request-Id': 'req-locked' } });
+      return Response.json({ error: { type: 'configured_model' } }, { status: 400, headers: { 'X-Tollarch-Request-Id': 'req-locked' } });
     }
     writes.push([group, add, remove]);
     for (const id of add) state.get(id.replace('managed/', '')).groups.push(group);
@@ -250,6 +250,101 @@ test('the shared limit says who used it up, people and service accounts, the hig
   assert.ok(ui.el.by('data-testid', 'shared-pool-editor'), 'the limit can be changed below');
 });
 
+test('the shared limit reconciles separately rounded shares without moving a cent between callers', async t => {
+  const { setDisplayCurrency } = await load('lib/currency.ts');
+  const pool = { group_id: 'staff', name: 'Staff', shared_pool_enabled: true, shared_pool_currency: 'USD', shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 10e6 };
+  const row = (spent, held = 0) => ({ spent, held, unpriced_requests: 0 });
+  async function show(t, rows, { currency, lang, source = 'USD', ...change } = {}) {
+    if (currency) {
+      setDisplayCurrency(currency);
+      t.after(() => setDisplayCurrency(undefined));
+    }
+    const callers = rows.map((r, i) => ({ ...r, user: 'user-' + i }));
+    const spent = rows.reduce((sum, r) => sum + r.spent, 0);
+    const held = rows.reduce((sum, r) => sum + r.held, 0);
+    const month = { layer: 'group_pool', label: 'Staff', group: 'staff', period: 'monthly', currency: source, limit: 10e6,
+      spent, held, used_percent: Math.floor((spent + held) / 1e5), state: 'ok', unpriced_requests: 0, callers, ...change };
+    const ui = await list(t, { pools: [pool], lang, hash: '#people?groups&budget=staff&mode=pool', api: path =>
+      path === '/admin/api/budget-pools/staff/use' ? Response.json({ limits: [month] }) : undefined });
+    return ui.el.by('data-testid', 'shared-use-monthly');
+  }
+  await t.test('the total includes holds and rounds only once', async t => {
+    const use = await show(t, [row(1004000), row(1000000, 4000)]);
+    assert.match(text(use), /\$2\.01 \/ \$10\.00/);
+    assert.deepEqual(use.tags('li').map(text), ['user-0$1.00', 'user-1$1.00']);
+    assert.match(text(use), /\$0\.01 less than the total.*rounded separately/);
+  });
+  await t.test('a half cent rounds up on each row, also without a conversion rate', async t => {
+    const use = await show(t, [row(1005000), row(1005000)], { currency: { display: 'CNY', rates: {} } });
+    assert.match(text(use), /\$2\.01 \/ \$10\.00/);
+    assert.deepEqual(use.tags('li').map(text), ['user-0$1.01', 'user-1$1.01']);
+    assert.match(text(use), /\$0\.01 more than the total.*rounded separately/);
+  });
+  await t.test('use the display rate once for each figure and label the difference in that currency', async t => {
+    const use = await show(t, [row(125500), row(125500)], { lang: 'zh-CN', currency: { display: 'CNY', rates: { CNY: 0.125 } } });
+    assert.match(text(use), /2\.01 \/ 80\.00 CNY/);
+    assert.match(text(use), /四舍五入.*少 0\.01 CNY/);
+  });
+  await t.test('the displayed sum can also differ after conversion at half a cent', async t => {
+    const use = await show(t, [row(4200), row(2100)], { currency: { display: 'CNY', rates: { CNY: 0.14 } } });
+    assert.match(text(use), /0\.05 \/ 71\.43 CNY/);
+    assert.deepEqual(use.tags('li').map(text), ['user-00.03 CNY', 'user-10.01 CNY']);
+    assert.match(text(use), /0\.01 CNY less than the total.*converted and rounded separately/);
+    assert.doesNotMatch(text(use), /because each amount is rounded/);
+  });
+  await t.test('a tiny amount and two rows rounded up can coexist', async t => {
+    const use = await show(t, [row(1005000), row(1000000, 5000), row(1)]);
+    assert.match(text(use), /\$2\.01 \/ \$10\.00/);
+    assert.deepEqual(use.tags('li').map(text), ['user-0$1.01', 'user-1$1.01', 'user-2< $0.01']);
+    assert.match(text(use), /total includes amounts below \$0\.01.*[Rr]ounding.*rows/);
+    assert.doesNotMatch(text(use), /more than the total|less than the total/);
+  });
+  await t.test('converted shares can include a row below one cent', async t => {
+    const use = await show(t, [row(2100), row(2100), row(2100), row(2100), row(1)],
+      { currency: { display: 'CNY', rates: { CNY: 0.14 } } });
+    assert.match(text(use), /0\.06 \/ 71\.43 CNY/);
+    assert.equal(use.tags('li').length, 5);
+    assert.match(text(use.tags('li')[4]), /< 0\.01 CNY/);
+    assert.match(text(use), /total includes amounts below 0\.01 CNY.*converted and rounded separately/);
+    assert.doesNotMatch(text(use), /more than the total|less than the total/);
+  });
+  for (const [name, rates] of [
+    ['the converted total overflows', { JPY: 1e308, CNY: 1e308 }],
+    ['a positive share converts to zero', { JPY: 1e-320, CNY: 1e-315 }],
+  ]) await t.test(name, async t => {
+    const use = await show(t, [row(2000000), row(1)], { source: 'JPY', currency: { display: 'CNY', rates } });
+    assert.equal(use.tags('li').length, 2);
+    assert.match(text(use), /< 0\.01 CNY/);
+    assert.doesNotMatch(text(use), /rounded separately|total includes amounts below/);
+  });
+  await t.test('wait for all seven rows', async t => {
+    const use = await show(t, Array.from({ length: 7 }, () => row(1004000)));
+    assert.equal(use.tags('li').length, 5);
+    assert.doesNotMatch(text(use), /rounded separately/);
+    await use.button('Show all 7').click();
+    assert.equal(use.tags('li').length, 7);
+    assert.match(text(use), /\$0\.03 less than the total.*rounded separately/);
+  });
+  await t.test('a less-than sign is not a rounded zero', async t => {
+    const use = await show(t, [row(1004000), row(5000)]);
+    assert.match(text(use), /< \$0\.01/);
+    assert.match(text(use), /total includes amounts below \$0\.01/);
+    assert.doesNotMatch(text(use), /rounded separately/);
+  });
+  for (const [name, rows, change] of [
+    ['exact', [row(1e6), row(2e6)], {}],
+    ['raw values disagree', [row(1004000), row(1004000)], { spent: 2009000 }],
+    ['unknown', [row(1004000), row(null, null)], { spent: null, held: null, state: 'unknown', used_percent: null }],
+    ['unpriced', [row(1004000), { ...row(1004000), unpriced_requests: 1 }], { unpriced_requests: 1 }],
+  ]) await t.test(name, async t => {
+    const use = await show(t, rows, change);
+    assert.equal(use.tags('li').length, 2);
+    assert.doesNotMatch(text(use), /rounded separately|total includes amounts below/);
+    if (name === 'unknown') assert.match(text(use), /Usage unknown/);
+    if (name === 'unpriced') assert.match(text(use), /incomplete/);
+  });
+});
+
 test('the limits panel says which amount each member has and which the group shares', async t => {
   const pool = { group_id: 'staff', name: 'Staff', shared_pool_enabled: true, shared_pool_currency: 'USD', shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 200e6 };
   const puts = [];
@@ -288,7 +383,7 @@ test('the limits panel says which amount each member has and which the group sha
   assert.equal(puts.length, 1, 'the draft waits for Save');
   // The short placeholder fits, and what an empty period means stands once below the fields.
   assert.equal(field('pool-weekly').getAttribute('placeholder'), 'Not set');
-  assert.equal(text(sheet()).match(/An empty period has no shared group limit/g).length, 1);
+  assert.equal(text(sheet()).match(/Leave a period blank to remove that period's shared limit when you save/g).length, 1);
 });
 
 test('a lower limit per member asks only when it blocks somebody, and a draft survives a save by someone else', async t => {
@@ -347,7 +442,7 @@ test('a lower limit per member asks only when it blocks somebody, and a draft su
   await previewed();
   await submit();
   assert.equal(puts.length, 2, 'the question comes first');
-  assert.match(text(dialog()), /will block 1 member or service account immediately.*Ann · \$60\.00 used this month/);
+  assert.match(text(dialog()), /will refuse 1 member or service account immediately.*Ann · \$60\.00 used this month/);
   await dialog().by('data-testid', 'limit-confirm-submit').click();
   assert.deepEqual(puts.at(-1), { revision: 6, limits: [{ period: 'daily', currency: 'USD', amount: 8e6 }, { period: 'monthly', currency: 'USD', amount: 40e6 }] });
 });
@@ -377,7 +472,7 @@ test('a shared limit shows what the gateway says about it and asks only when it 
   await field('pool-daily').input('20');
   assert.equal(save().disabled, true, 'nothing is saved before the answer');
   await previewed();
-  assert.match(shown(), /Monthly: \$100\.00 used, limit \$200\.00Daily: \$30\.00 used, limit \$20\.00 \(blocks new requests\)$/);
+  assert.match(shown(), /Monthly: \$100\.00 used, limit \$200\.00Daily: \$30\.00 used, limit \$20\.00 \(refuses new requests\)$/);
   assert.equal(save().type, 'submit', 'Enter in a field saves');
   await submit();
   assert.equal(puts.length, 0);
@@ -448,6 +543,8 @@ test('a group deep link waits for the shared limit and keeps personal limits usa
   const sheet = () => ui.el.by('data-sheet', '');
   const field = name => sheet().tags('input').find(n => n.name === name);
   const enabled = () => sheet().tags('input').find(n => n.type === 'checkbox');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
+  openable(t);
   const unread = () => {
     assert.ok(!enabled());
     assert.ok(!field('pool-monthly'));
@@ -472,21 +569,21 @@ test('a group deep link waits for the shared limit and keeps personal limits usa
   await field('pool-daily').input('7');
   await enabled().click();
   await field('pool-daily').closest('form').emit('submit');
+  assert.equal(writes.length, 0, 'turning off the limit asks first');
+  assert.match(text(dialog()), /Turn off shared group limit\?/);
+  assert.match(text(dialog()), /Saving turns off the shared group limit/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
   assert.equal(writes.length, 1);
   assert.equal(writes[0][0], path + '/staff');
   assert.equal(writes[0][1].shared_pool_monthly_micros, 200e6);
   assert.equal(writes[0][1].shared_pool_enabled, false);
-  await sheet().button('Try again').click();
-  unread();
-  await act(async () => { finish(failure(503, 'pool-offline')); });
-  unread();
-  await sheet().button('Try again').click();
-  await act(async () => { finish(Response.json({ pools: [saved] })); });
+  assert.match(text(dialog()), /limit-offline/, 'the error stays in the question');
+  await dialog().button('Cancel').click();
   assert.equal(enabled().checked, false);
   assert.equal(field('pool-daily').value, '7');
   await ui.el.by('data-testid', 'budget-mode-limits').click();
   assert.equal(field('weeklyUSD').value, '9');
-  assert.equal(writes.length, 1, 'a retry only reads');
+  assert.equal(writes.length, 1, 'a draft keeps its values after a failed save');
 });
 
 // A group with a shared limit, on a stand-in for the gateway. The reads of the pools can be held back or fail.
@@ -510,6 +607,53 @@ async function poolPanel(t, { read } = {}) {
   const field = name => ui.el.tags('input').find(n => n.name === name);
   return { ui, server, puts, field, submit: () => field('pool-daily').closest('form').emit('submit') };
 }
+
+test('clearing a shared limit says what saving will do and asks first', async t => {
+  const { ui, puts, field, submit } = await poolPanel(t);
+  const sheet = () => ui.el.by('data-sheet', '');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
+  const removal = () => text(sheet().by('data-testid', 'shared-pool-removal'));
+
+  await sheet().button('Clear').click();
+  assert.equal(field('pool-monthly').value, '');
+  assert.match(removal(), /Saving removes the shared group limit.*no longer share a cap/);
+  await previewed();
+  await submit();
+  assert.equal(puts.length, 0, 'the question comes first');
+  assert.match(text(dialog()), /Remove shared group limit\?/);
+  await dialog().button('Cancel').click();
+  assert.ok(!dialog());
+  assert.equal(puts.length, 0);
+
+  await field('pool-monthly').input('200');
+  assert.equal(sheet().button('Save shared group limit').disabled, true);
+  assert.equal(text(sheet().by('data-testid', 'shared-pool-save-reason')), 'No unsaved changes');
+  await field('pool-monthly').input('');
+  assert.match(removal(), /Saving removes the shared group limit/);
+  await previewed();
+  await submit();
+  assert.match(text(dialog()), /Remove shared group limit\?/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
+  assert.equal(puts.length, 1);
+  assert.deepEqual([puts[0].shared_pool_enabled, puts[0].shared_pool_monthly_micros], [true, 0]);
+});
+
+test('turning off a shared limit names the effect and asks before saving', async t => {
+  const { ui, puts, submit } = await poolPanel(t);
+  const sheet = () => ui.el.by('data-sheet', '');
+  const enabled = () => sheet().tags('input').find(n => n.type === 'checkbox');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
+
+  await enabled().click();
+  assert.equal(enabled().checked, false);
+  assert.match(text(sheet().by('data-testid', 'shared-pool-removal')), /Saving turns off the shared group limit/);
+  await submit();
+  assert.equal(puts.length, 0, 'the question comes first');
+  assert.match(text(dialog()), /Turn off shared group limit\?/);
+  assert.match(text(dialog()), /Saving turns off the shared group limit/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
+  assert.deepEqual(puts.map(p => [p.shared_pool_enabled, p.shared_pool_monthly_micros, p.revision]), [[false, 200e6, 5]]);
+});
 
 test('a shared limit is not saved over the change of someone else, and the draft stays', async t => {
   const { ui, server, puts, field, submit } = await poolPanel(t);
@@ -583,10 +727,14 @@ test('a repeated read of the shared limits keeps the drafts on the page', async 
   // The draft of a refused save cannot be seen while the current limits cannot be read, and closing still asks.
   hold = false;
   const enabled = () => field('pool-daily').closest('form').tags('input').find(n => n.type === 'checkbox');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
   await enabled().click();
   assert.equal(enabled().checked, false);
   server.pool = { ...server.pool, revision: 9 };
   await submit();
+  assert.equal(puts.length, 1, 'the question comes first');
+  assert.match(text(dialog()), /Turn off shared group limit\?/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
   assert.deepEqual(puts.map(p => p.revision), [5, 6]);
   down = true;
   await ui.el.by('data-testid', 'shared-pool-conflict').button('Load current limits').click();

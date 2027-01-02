@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const retryHeader = "X-Should-Retry"
@@ -48,7 +48,7 @@ const (
 	generates callEffect = iota
 	// computes: embeddings, rerank, audio and token counts leave nothing behind,
 	// so the client may choose while no provider has accepted the request.
-	// Portico also answers 502 for whatever a provider says about embeddings and
+	// Tollarch also answers 502 for whatever a provider says about embeddings and
 	// rerank, which hides the reason from the client.
 	computes
 )
@@ -213,10 +213,10 @@ type countRetry struct {
 	private attemptRetry
 }
 
-func (d *countRetry) failed(g *Gateway, c candidate, status int, err error, usage pricing.Usage, h http.Header) {
+func (d *countRetry) failed(c candidate, status int, err error, usage pricing.Usage, h http.Header) {
 	next, after := adviseAfterAttempt(computes, status, err, usage), model.RetryAfter(h)
 	d.consider(next, after)
-	if next == retryLater && g.isPrivateDeployment(c) {
+	if next == retryLater && isPrivateDeployment(c) {
 		d.private.consider(next, after)
 	}
 }
@@ -310,7 +310,7 @@ func writeOutcomeUnknown(w http.ResponseWriter, status int, anthropic bool) {
 		"next_step": localized(outcomeUnknownNextSteps, lang),
 	}
 	response := map[string]any{"error": detail}
-	if id := w.Header().Get("X-Portico-Request-Id"); id != "" {
+	if id := w.Header().Get("X-Tollarch-Request-Id"); id != "" {
 		response["request_id"], detail["request_id"] = id, id
 	}
 	if anthropic {
@@ -367,6 +367,7 @@ var modelErrorCodes = map[string]modelErrorCode{
 	"experimental_capability_hub_disabled": {404, retryUseless},
 	"conflict":                             {409, retryUseless},
 	"request_too_large":                    {413, retryUseless},
+	"unsupported_content_encoding":         {415, retryUseless},
 	"unpriced_model":                       {503, retryUseless},
 	"missing_exchange_rate":                {503, retryUseless},
 	"setup_required":                       {503, retryUseless},

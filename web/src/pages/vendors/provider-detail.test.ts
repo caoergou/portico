@@ -35,6 +35,8 @@ it("names the provider in the page header and offers one clear path to add model
   expect(header).toMatch(/<h1[^>]*>Lab A<\/h1>/)
   expect(header).toContain("Working")
   expect(header).toContain("1 of 40 requests failed in the last 24 hours (2.5%)")
+  // The status stays on one line on a phone, where the failure link wraps its text instead of its row.
+  expect(header).toContain('<span class="flex min-w-0 items-center gap-x-3">')
   expect(header).toContain('href="/traces?status=provider_failure&amp;type=model&amp;account=a&amp;from=2026-12-23T08%3A00%3A00Z&amp;to=2026-12-24T08%3A00%3A00Z"')
   expect(header).toContain("Edit provider")
 })
@@ -69,13 +71,15 @@ it.each(SORTS)("keeps retired rows out of active groups when sorting by %s", sor
   expect([...featured, ...regular].map(m => m.id)).toEqual(sort === "newest" ? ["gpt-regular", "qwen4-max"] : ["qwen4-max", "gpt-regular"])
 })
 
-it("shows recommendations first and keeps every retired row at the end in a closed, counted group", () => {
+it("shows an added non-catalog model above recommendations and keeps every retired row at the end in a closed, counted group", () => {
   const html = render(h(CatalogPicker, {
     snapshot: [...models, { id: "other", status: "retired" }, { id: "last", status: "deprecated" }],
     configured: new Set(["other"]), selected: ["typed"], base: "", change: vi.fn(), prices: new Map(), setPrices: vi.fn(),
   }))
   const ids = [...html.matchAll(/data-model-id="([^"]+)"/g)].map(match => match[1])
-  expect(ids.slice(0, 3)).toEqual(["qwen4-max", "gpt-regular", "typed"])
+  expect(ids.slice(0, 3)).toEqual(["typed", "qwen4-max", "gpt-regular"])
+  const titles = [...html.matchAll(/<section aria-label="([^"]*)"/g)].map(match => match[1])
+  expect(titles.slice(0, 2)).toEqual(["Not in the catalog", "Recommended"])
   expect(ids.slice(3).sort()).toEqual(["gpt-old", "last", "other"])
   const group = html.slice(html.lastIndexOf("<details"), html.lastIndexOf("</details>"))
   expect(group).not.toMatch(/^<details[^>]* open/)

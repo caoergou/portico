@@ -4,23 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestPortalsUseRoutableModelProtocols(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "example")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "example")
 	r := testChannel("https://deployment.example")
 	r.ID, r.Protocol, r.CredentialEnv = "responses", "openai-responses", ""
 	if _, err := e.g.saveChannel(r, true); err != nil {
@@ -48,7 +51,7 @@ func TestPortalsUseRoutableModelProtocols(t *testing.T) {
 		}
 	}
 	check([]any{"anthropic", "openai-chat", "openai-responses", "gemini"}, true)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "")
 	check([]any{"openai-responses", "openai-chat", "anthropic", "gemini"}, false)
 	_, admin, _ := e.do("GET", "/admin/api/channels", "ka", nil)
 	state := admin["channel_status"].(map[string]any)["messages"].(map[string]any)
@@ -64,13 +67,13 @@ func TestPortalsUseRoutableModelProtocols(t *testing.T) {
 
 func TestAdminModelFormatsUseOnlyRoutableProviders(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "example")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "example")
 	for _, protocol := range []string{"openai-chat", "anthropic", "openai-responses", "gemini"} {
 		c := testChannel("https://" + protocol + ".example")
 		c.ID, c.Protocol, c.CredentialEnv = protocol, protocol, ""
 		switch protocol {
 		case "anthropic":
-			c.BaseURL, c.CredentialEnv = "https://messages.example", "PORTICO_CHANNEL_KEY_EAST"
+			c.BaseURL, c.CredentialEnv = "https://messages.example", "TOLLARCH_CHANNEL_KEY_EAST"
 		case "openai-responses":
 			c.Enabled = false
 		case "gemini":
@@ -100,7 +103,7 @@ func TestAdminModelFormatsUseOnlyRoutableProviders(t *testing.T) {
 		}
 	}
 	check([]string{"openai-chat", "anthropic"}, []string{"openai-responses", "gemini"}, true)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "")
 	check([]string{"openai-chat"}, []string{"anthropic", "openai-responses", "gemini"}, false)
 }
 
@@ -164,15 +167,15 @@ func TestPortalWithoutConfiguredCapabilities(t *testing.T) {
 
 func TestAdminSeesOnlyPresetCredentialReadiness(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "example-credential")
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "")
-	t.Setenv("PORTICO_CHANNEL_KEY_PRIVATE", "private-value")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "example-credential")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_PRIVATE", "private-value")
 	code, data, raw := e.do("GET", "/admin/api/channels", "ka", nil)
 	flags, ok := data["preset_credentials"].(map[string]any)
-	if code != 200 || !ok || flags["PORTICO_CHANNEL_KEY_DEEPSEEK"] != true || flags["PORTICO_CHANNEL_KEY_OPENAI"] != false {
+	if code != 200 || !ok || flags["TOLLARCH_CHANNEL_KEY_DEEPSEEK"] != true || flags["TOLLARCH_CHANNEL_KEY_OPENAI"] != false {
 		t.Fatal("expected boolean readiness for configured and missing preset credentials")
 	}
-	if _, found := flags["PORTICO_CHANNEL_KEY_PRIVATE"]; found || strings.Contains(raw, "example-credential") || strings.Contains(raw, "private-value") {
+	if _, found := flags["TOLLARCH_CHANNEL_KEY_PRIVATE"]; found || strings.Contains(raw, "example-credential") || strings.Contains(raw, "private-value") {
 		t.Fatal("credential summary included a secret value or an unrelated environment name")
 	}
 	if code, _, _ := e.do("GET", "/admin/api/channels", "kb", nil); code != 403 {
@@ -353,7 +356,7 @@ func TestPortalModelsDirectoryAndRedaction(t *testing.T) {
 	authReq := httptest.NewRequest(http.MethodGet, "/portal/api/models", nil)
 	authReq.Header.Set("Authorization", "Bearer kb")
 	authRec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(authRec, authReq)
+	e.requestHandler().ServeHTTP(authRec, authReq)
 	if authRec.Code != http.StatusOK || authRec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("expected 200 with Cache-Control: no-store, got %d cc=%q", authRec.Code, authRec.Header().Get("Cache-Control"))
 	}
@@ -431,7 +434,7 @@ func TestPortalModelsDirectoryAndRedaction(t *testing.T) {
 
 func TestPortalModelPricesFollowManagedPriority(t *testing.T) {
 	e := setup(t)
-	const primaryKey, standbyKey = "PORTICO_CHANNEL_KEY_TEST_PRIMARY", "PORTICO_CHANNEL_KEY_TEST_STANDBY"
+	const primaryKey, standbyKey = "TOLLARCH_CHANNEL_KEY_TEST_PRIMARY", "TOLLARCH_CHANNEL_KEY_TEST_STANDBY"
 	t.Setenv(primaryKey, "example")
 	t.Setenv(standbyKey, "example")
 	int64Ptr := func(n int64) *int64 { return &n }
@@ -641,20 +644,20 @@ func TestPortalTryEndpoint(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer kb")
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("expected 400 + X-Portico-Request-Id, got %d", rec.Code)
+	e.requestHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("expected 400 + X-Tollarch-Request-Id, got %d", rec.Code)
 	}
 
-	// Oversized prompt (>4096 bytes) returns 400 with X-Portico-Request-Id.
+	// Oversized prompt (>4096 bytes) returns 400 with X-Tollarch-Request-Id.
 	bigPayload := fmt.Sprintf(`{"model":"mock/echo","prompt":%q}`, strings.Repeat("a", 4097))
 	bigReq := httptest.NewRequest(http.MethodPost, "/portal/api/try", strings.NewReader(bigPayload))
 	bigReq.Header.Set("Authorization", "Bearer kb")
 	bigReq.Header.Set("Content-Type", "application/json")
 	bigRec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(bigRec, bigReq)
-	if bigRec.Code != http.StatusBadRequest || bigRec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("expected 400 + X-Portico-Request-Id for oversized prompt, got %d: %s", bigRec.Code, bigRec.Body.String())
+	e.requestHandler().ServeHTTP(bigRec, bigReq)
+	if bigRec.Code != http.StatusBadRequest || bigRec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("expected 400 + X-Tollarch-Request-Id for oversized prompt, got %d: %s", bigRec.Code, bigRec.Body.String())
 	}
 
 	// Unentitled model returns 403 redacted error.
@@ -671,9 +674,167 @@ func TestPortalTryEndpoint(t *testing.T) {
 	}
 }
 
+type failAfterRead struct {
+	data []byte
+	err  error
+	sent bool
+}
+
+func (r *failAfterRead) Read(p []byte) (int, error) {
+	if !r.sent {
+		n := copy(p, r.data)
+		r.data = r.data[n:]
+		if len(r.data) == 0 {
+			r.sent = true
+		}
+		return n, nil
+	}
+	return 0, r.err
+}
+
+func TestPortalTryBodyTooLarge(t *testing.T) {
+	t.Run("normal mode", func(t *testing.T) {
+		e := setup(t)
+		_, hits := addPoolDeployment(t, e, "sample", chatAPI, 10, poolReply(chatAPI))
+		h := e.requestHandler()
+		const limit = 64 << 10
+		const valid = `{"model":"pool","prompt":"hello"}`
+		large := valid + strings.Repeat(" ", limit+1-len(valid))
+
+		for _, tc := range []struct {
+			name, body, lang, want string
+			stream                 bool
+			status                 int
+		}{
+			{"valid oversized en", `{"model":"pool","prompt":"` + strings.Repeat("x", limit) + `"}`, "en", "Shorten", false, http.StatusRequestEntityTooLarge},
+			{"valid oversized chunked zh-CN", large, "zh-CN", "缩短输入", true, http.StatusRequestEntityTooLarge},
+			{"invalid oversized", strings.Repeat("z", limit+1), "en", "Shorten", false, http.StatusRequestEntityTooLarge},
+			{"invalid oversized chunked", strings.Repeat("z", limit+1), "en", "Shorten", true, http.StatusRequestEntityTooLarge},
+			{"invalid at limit", strings.Repeat("z", limit), "en", "invalid request body", false, http.StatusBadRequest},
+			{"invalid at limit chunked", strings.Repeat("z", limit), "en", "invalid request body", true, http.StatusBadRequest},
+			{"valid at limit", "{}" + strings.Repeat(" ", limit-2), "en", "model is required", false, http.StatusBadRequest},
+			{"invalid short JSON", "{", "en", "invalid request body", false, http.StatusBadRequest},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, "/portal/api/try", strings.NewReader(tc.body))
+				r.Header.Set("Authorization", "Bearer kb")
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Accept-Language", tc.lang)
+				if tc.stream {
+					r.ContentLength = -1
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+
+				if tc.status == http.StatusRequestEntityTooLarge {
+					errObj := readActionable(t, w, tc.status, "request_too_large")
+					if errObj["type"] != "request_too_large" {
+						t.Fatalf("error.type = %v, want request_too_large", errObj["type"])
+					}
+					if !slices.Contains(w.Header().Values("Vary"), "Accept-Language") {
+						t.Fatalf("expected Vary: Accept-Language, got %v", w.Header().Values("Vary"))
+					}
+					if w.Header().Get(retryHeader) != "false" {
+						t.Fatalf("expected %s: false, got %v", retryHeader, w.Header())
+					}
+				}
+				var result struct {
+					OK *bool `json:"ok"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.OK == nil || *result.OK ||
+					w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" ||
+					w.Header().Get("X-Tollarch-Request-Id") == "" || !strings.Contains(w.Body.String(), tc.want) {
+					t.Fatalf("status=%d header=%v body=%s", w.Code, w.Header(), w.Body)
+				}
+			})
+		}
+
+		for _, tc := range []struct {
+			name string
+			data string
+			err  error
+		}{
+			{"unexpected EOF mid-JSON", `{"model":"pool","prompt":"hi`, io.ErrUnexpectedEOF},
+			{"deadline exceeded after invalid JSON", "{", os.ErrDeadlineExceeded},
+		} {
+			t.Run("upload failure/"+tc.name, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, "/portal/api/try", &failAfterRead{data: []byte(tc.data), err: tc.err})
+				r.Header.Set("Authorization", "Bearer kb")
+				r.Header.Set("Content-Type", "application/json")
+				r.ContentLength = -1
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+
+				reqID := w.Header().Get("X-Tollarch-Request-Id")
+				var resp struct {
+					OK    *bool             `json:"ok"`
+					ID    string            `json:"request_id"`
+					Error map[string]string `json:"error"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.OK == nil || *resp.OK ||
+					w.Code != http.StatusRequestTimeout || reqID == "" || resp.ID != reqID || resp.Error["type"] != "upload_incomplete" {
+					t.Fatalf("expected 408 upload_incomplete with request ID, got %d %v %s", w.Code, w.Header(), w.Body)
+				}
+				e.g.Bus.Wait()
+				rows, err := e.g.Ledger.QueryHistory(context.Background(), meter.UsageFilter{RequestID: reqID})
+				if err != nil || len(rows) != 1 || rows[0].Status != "error" {
+					t.Fatalf("expected 1 recorded upload error row for %s, got %+v err=%v", reqID, rows, err)
+				}
+			})
+		}
+		if hits.Load() != 0 {
+			t.Fatalf("upstream received %d trials", hits.Load())
+		}
+	})
+
+	t.Run("public demo mode keeps 256 KiB limit", func(t *testing.T) {
+		e := setup(t)
+		_, hits := addPoolDeployment(t, e, "sample", chatAPI, 10, poolReply(chatAPI))
+		statsSession(t, e)
+		e.g.PublicDemo = &PublicDemo{}
+		h := e.g.Handler()
+		login := httptest.NewRecorder()
+		setSession(e.g, login, "bob", time.Hour)
+		cookie := login.Result().Cookies()[0]
+
+		const demoLimit = 256 << 10
+		for _, tc := range []struct {
+			name, body string
+			stream     bool
+			status     int
+		}{
+			{"100 KiB invalid declared", strings.Repeat("z", 100<<10), false, http.StatusBadRequest},
+			{"100 KiB invalid chunked", strings.Repeat("z", 100<<10), true, http.StatusBadRequest},
+			{"over 256 KiB invalid declared", strings.Repeat("z", demoLimit+1), false, http.StatusRequestEntityTooLarge},
+			{"over 256 KiB invalid chunked", strings.Repeat("z", demoLimit+1), true, http.StatusRequestEntityTooLarge},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, "/portal/api/try", strings.NewReader(tc.body))
+				r.Header.Set("Origin", e.g.Cfg.PublicURL)
+				r.Header.Set("Content-Type", "application/json")
+				r.AddCookie(cookie)
+				if tc.stream {
+					r.ContentLength = -1
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				if w.Code != tc.status {
+					t.Fatalf("got %d, want %d: %s", w.Code, tc.status, w.Body)
+				}
+				if tc.status == http.StatusRequestEntityTooLarge {
+					readActionable(t, w, tc.status, "request_too_large")
+				}
+			})
+		}
+		if hits.Load() != 0 {
+			t.Fatalf("upstream received %d trials", hits.Load())
+		}
+	})
+}
+
 func TestOpenStandardRoutesMountedInHandler(t *testing.T) {
 	e := setup(t)
-	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://portico.test"})
+	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://tollarch.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -714,7 +875,7 @@ func TestOpenStandardRoutesMountedInHandler(t *testing.T) {
 		t.Fatalf("expected 200 empty body for HEAD /.well-known/agent-skills/index.json, got %d len=%d", headRec.Code, headRec.Body.Len())
 	}
 
-	// 2. /v1/me/limits rejects OIDC cookie with 401 + X-Portico-Request-Id, allows Bearer key.
+	// 2. /v1/me/limits rejects OIDC cookie with 401 + X-Tollarch-Request-Id, allows Bearer key.
 	cookieRec := httptest.NewRecorder()
 	setSession(e.g, cookieRec, "alice", time.Hour)
 	cookieReq := httptest.NewRequest(http.MethodGet, "/v1/me/limits", nil)
@@ -723,8 +884,8 @@ func TestOpenStandardRoutesMountedInHandler(t *testing.T) {
 	}
 	limCookieRec := httptest.NewRecorder()
 	h.ServeHTTP(limCookieRec, cookieReq)
-	if limCookieRec.Code != http.StatusUnauthorized || limCookieRec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("expected 401 + X-Portico-Request-Id for cookie on /v1/me/limits, got %d", limCookieRec.Code)
+	if limCookieRec.Code != http.StatusUnauthorized || limCookieRec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("expected 401 + X-Tollarch-Request-Id for cookie on /v1/me/limits, got %d", limCookieRec.Code)
 	}
 
 	limKeyReq := httptest.NewRequest(http.MethodGet, "/v1/me/limits", nil)
@@ -855,5 +1016,210 @@ func TestPortalModelsSendTheModelType(t *testing.T) {
 	}
 	if got, listed := types["in-no-catalog"]; !listed || got != nil {
 		t.Errorf("a model that no catalog lists has the type %v (listed %v), want none", got, listed)
+	}
+}
+
+func TestPortalModelsCodexWebSearchCapability(t *testing.T) {
+	g, h, alice, bob := newSelfhostSecurityEnv(t, connectTestURL)
+	t.Cleanup(func() { _ = g.Access.Close() })
+	eng := g.Cfg.Groups["eng"]
+	eng.Allow = []string{"model:managed/*", "model:mock/*"}
+	g.Cfg.Groups["eng"] = eng
+
+	rate := int64(2_000_000)
+	searchFee := int64(10_000)
+	usdCard := &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: &rate, OutputMicrodollarsPer1M: &rate}
+	relayPricedCard := &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: &rate, OutputMicrodollarsPer1M: &rate, SearchPerCallMicrodollars: &searchFee}
+	cnySearchCard := &pricing.RateCard{Currency: "CNY", SearchPerCallMicrodollars: &searchFee}
+
+	channels := []Channel{
+		{ID: "ws-openai", Name: "OpenAI Direct", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "openai-direct", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+		{ID: "ws-deepseek", Name: "DeepSeek Direct", Protocol: "openai-responses", BaseURL: "https://api.deepseek.com/v1", PublicModel: "deepseek-direct", UpstreamModel: "deepseek-reasoner", Enabled: true, RateCard: usdCard},
+		{ID: "ws-anthropic", Name: "Anthropic Direct", Protocol: "anthropic", BaseURL: "https://api.anthropic.com", PublicModel: "anthropic-direct", UpstreamModel: "claude-sonnet-4-5", Enabled: true, RateCard: usdCard},
+		{ID: "ws-relay-unpriced", Name: "Unpriced Relay", Protocol: "openai-responses", BaseURL: "https://relay.example/v1", PublicModel: "relay-unpriced", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+		{ID: "ws-relay-priced", Name: "Priced Relay", Protocol: "openai-responses", BaseURL: "https://relay.example/v1", PublicModel: "relay-priced", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: relayPricedCard},
+		{ID: "ws-auto-search", Name: "Auto Search", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "auto-search", UpstreamModel: "gpt-5-search-api", Enabled: true, RateCard: usdCard},
+		{ID: "ws-public-auto", Name: "Public Auto Alias", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "gpt-5-search-api", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+		{ID: "ws-mixed-good", Name: "Mixed Good", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "mixed-route", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+		{ID: "ws-mixed-chat", Name: "Mixed Chat", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1", PublicModel: "mixed-route", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+	}
+	for _, ch := range channels {
+		if _, err := g.saveChannel(ch, true); err != nil {
+			t.Fatalf("saveChannel %s: %v", ch.ID, err)
+		}
+	}
+	// Static openrouter/fusion model must be rejected even though upstream name alone ("fusion") does not match.
+	tokPrice := 1.0
+	g.plugins = append(g.plugins, &manifest.Manifest{
+		ID: "openrouter-fusion", Kind: manifest.KindModel,
+		Catalog:  &manifest.Catalog{Provider: "openrouter"},
+		Models:   []string{"fusion"},
+		Upstream: manifest.Upstream{Protocol: "openai-responses", URL: "https://openrouter.ai/api/v1"},
+		Meter:    []manifest.MeterDim{{Dim: "input_tokens", Price: manifest.Price{Currency: "USD", InputPerMTok: &tokPrice}}, {Dim: "output_tokens", Price: manifest.Price{Currency: "USD", OutputPerMTok: &tokPrice}}},
+	})
+	eng.Allow = append(eng.Allow, "model:openrouter/fusion")
+	g.Cfg.Groups["eng"] = eng
+	// Save b5-mismatch via a connection with USD token rates and a CNY search-only override.
+	if _, err := g.saveConnection(Connection{
+		ID: "ws-b5-conn", Name: "B5 Mismatch Conn", BaseURL: "https://api.openai.com/v1", Proxy: "direct",
+		RateCard: usdCard,
+		Deployments: []Deployment{{
+			ID: "ws-b5-mismatch", Name: "CNY Search Relay", Protocol: "openai-responses",
+			PublicModel: "b5-mismatch", UpstreamModel: "gpt-5.4",
+			RateCard: cnySearchCard, Enabled: false,
+		}},
+	}, true); err != nil {
+		t.Fatalf("saveConnection ws-b5-conn: %v", err)
+	}
+	b5 := g.channels.snapshot()
+	var b5Ch Channel
+	for _, ch := range b5 {
+		if ch.ID == "ws-b5-mismatch" {
+			b5Ch = ch
+			break
+		}
+	}
+	b5Ch.Enabled = true
+	if _, err := g.saveChannel(b5Ch, false); err != nil {
+		t.Fatalf("enable ws-b5-mismatch: %v", err)
+	}
+
+	putAdmin := func(path, body string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPut, path, strings.NewReader(body))
+		r.Header.Set("Origin", connectTestURL)
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(alice)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("PUT %s status=%d body=%s", path, w.Code, w.Body.String())
+		}
+	}
+	if _, err := g.saveChannel(Channel{ID: "ws-disabled-fallback", Name: "Disabled Fallback", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "disabled-fallback", UpstreamModel: "gpt-5.4", Enabled: false, RateCard: usdCard}, true); err != nil {
+		t.Fatalf("saveChannel ws-disabled-fallback: %v", err)
+	}
+	putAdmin(adminSlotsPath, `{"name":"tollarch/openai-only","primary_model":"openai-direct","revision":0}`)
+	putAdmin(adminSlotsPath, `{"name":"tollarch/mixed-slot","primary_model":"openai-direct","fallback_models":["anthropic-direct"],"revision":0}`)
+	putAdmin(adminSlotsPath, `{"name":"tollarch/sonar","primary_model":"openai-direct","revision":0}`)
+	putAdmin(adminSlotsPath, `{"name":"tollarch/missing-fallback","primary_model":"openai-direct","fallback_models":["disabled-fallback"],"revision":0}`)
+
+	checkPortal := func(label string, hide bool) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/portal/api/models", nil)
+		r.AddCookie(bob)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s GET /portal/api/models status=%d body=%s", label, w.Code, w.Body.String())
+		}
+		raw := w.Body.String()
+		if hide && (strings.Contains(raw, "api.openai.com") || strings.Contains(raw, "api.deepseek.com") || strings.Contains(raw, "relay.example")) {
+			t.Fatalf("%s leaked upstream URLs: %s", label, raw)
+		}
+		var dir struct {
+			Models []map[string]any `json:"models"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &dir); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, m := range dir.Models {
+			id, _ := m["id"].(string)
+			got[id] = m["codex_web_search"] == true
+		}
+		wants := map[string]bool{
+			"openai-direct":             true,
+			"deepseek-direct":           true,
+			"anthropic-direct":          false,
+			"relay-unpriced":            false,
+			"relay-priced":              true,
+			"b5-mismatch":               false,
+			"auto-search":               false,
+			"gpt-5-search-api":          false,
+			"mixed-route":               false,
+			"tollarch/openai-only":      true,
+			"tollarch/mixed-slot":       false,
+			"tollarch/sonar":            false,
+			"tollarch/missing-fallback": false,
+		}
+		if !hide {
+			wants["openrouter/fusion"] = false
+		}
+		for id, want := range wants {
+			if _, ok := got[id]; !ok {
+				t.Errorf("%s: model %q missing from directory (got %v)", label, id, got)
+				continue
+			}
+			if got[id] != want {
+				t.Errorf("%s: %s codex_web_search=%t, want %t", label, id, got[id], want)
+			}
+		}
+	}
+
+	checkPortal("show_providers=true", false)
+	putAdmin("/admin/api/settings/member-visibility", `{"show_providers":false,"revision":0}`)
+	checkPortal("show_providers=false", true)
+
+	// Verify POST /connect/exchange propagates codex_web_search accurately for bounded, non-bounded, and slot selections.
+	exchangeModel := func(peer, modelName string) connectExchangeResponse {
+		t.Helper()
+		issue := issueConnectForTest(h, bob, connectTestURL, "application/json", "")
+		var issued struct{ Code string }
+		if issue.Code != http.StatusCreated || json.Unmarshal(issue.Body.Bytes(), &issued) != nil {
+			t.Fatalf("issue connect code: %d %s", issue.Code, issue.Body.String())
+		}
+		payload, _ := json.Marshal(connectExchangeInput{Code: issued.Code, Hostname: "laptop", Client: "codex", Model: modelName})
+		req := httptest.NewRequest(http.MethodPost, "/connect/exchange", strings.NewReader(string(payload)))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = peer + ":1234"
+		t.Cleanup(func() {
+			connectAttempts.Lock()
+			delete(connectAttempts.peers, peer)
+			connectAttempts.Unlock()
+		})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("POST /connect/exchange (%s): %d %s", modelName, rec.Code, rec.Body.String())
+		}
+		var ex connectExchangeResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &ex); err != nil {
+			t.Fatal(err)
+		}
+		return ex
+	}
+
+	exBounded := exchangeModel("192.0.2.55", "openai-direct")
+	if strings.Contains(exBounded.Codex.Snippet, "web_search") {
+		t.Fatalf("bounded connect exchange codex.snippet should omit web_search:\n%s", exBounded.Codex.Snippet)
+	}
+	foundOpenAI := false
+	for _, m := range exBounded.Models {
+		if m.ID == "openai-direct" {
+			foundOpenAI = true
+			if !m.CodexWebSearch {
+				t.Errorf("connect exchange openai-direct CodexWebSearch=false, want true")
+			}
+		}
+		if (m.ID == "relay-unpriced" || m.ID == "gpt-5-search-api" || m.ID == "tollarch/sonar") && m.CodexWebSearch {
+			t.Errorf("connect exchange %s CodexWebSearch=true, want false", m.ID)
+		}
+	}
+	if !foundOpenAI {
+		t.Fatalf("openai-direct missing from connect exchange models: %+v", exBounded.Models)
+	}
+
+	exUnbounded := exchangeModel("192.0.2.56", "relay-unpriced")
+	if !strings.Contains(exUnbounded.Codex.Snippet, `web_search = "disabled"`) {
+		t.Fatalf("unbounded connect exchange codex.snippet must disable web_search:\n%s", exUnbounded.Codex.Snippet)
+	}
+	exSlot := exchangeModel("192.0.2.57", "tollarch/openai-only")
+	if strings.Contains(exSlot.Codex.Snippet, "web_search") {
+		t.Fatalf("bounded slot connect exchange codex.snippet should omit web_search:\n%s", exSlot.Codex.Snippet)
+	}
+	exSonarSlot := exchangeModel("192.0.2.58", "tollarch/sonar")
+	if !strings.Contains(exSonarSlot.Codex.Snippet, `web_search = "disabled"`) {
+		t.Fatalf("sonar slot connect exchange codex.snippet must disable web_search:\n%s", exSonarSlot.Codex.Snippet)
 	}
 }

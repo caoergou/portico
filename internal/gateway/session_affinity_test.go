@@ -6,14 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/affinity"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/affinity"
 )
 
 func TestSessionAffinityKeyDerivationPriorityOrder(t *testing.T) {
@@ -103,6 +104,21 @@ func TestSessionAffinityIsolatesMembersWithIdenticalPrompts(t *testing.T) {
 	check(affinity.SignalAgentSessionHeader)
 }
 
+// A single request may try more than one tier. Read its last decision
+// even when another request has since completed on this replica.
+func fixtureAffinityDecision(g *Gateway, requestID string) (SessionAffinityEvent, bool) {
+	if requestID != "" {
+		g.affinity.mu.Lock()
+		defer g.affinity.mu.Unlock()
+		for _, event := range slices.Backward(g.affinity.traceEvents) {
+			if event.RequestID == requestID {
+				return event, true
+			}
+		}
+	}
+	return SessionAffinityEvent{}, false
+}
+
 func TestSessionAffinityFailoverAndHigherTierRecovery(t *testing.T) {
 	e := limitsFixture(t)
 	curTime := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
@@ -164,7 +180,7 @@ func TestSessionAffinityFailoverAndHigherTierRecovery(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Session-Id", sessID)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		return w.Code
 	}
@@ -202,7 +218,9 @@ func TestSessionAffinityFailoverAndHigherTierRecovery(t *testing.T) {
 	if code := call(sess); code != http.StatusOK || hitsHigh.Load() != beforeHigh+1 {
 		t.Fatalf("turn 3 recovery: code=%d hitsHigh=%d (before=%d) depHigh=%s", code, hitsHigh.Load(), beforeHigh, depHigh.ID)
 	}
-	events := e.g.SessionAffinityEvents()
+	e.g.affinity.mu.Lock()
+	events := slices.Clone(e.g.affinity.traceEvents)
+	e.g.affinity.mu.Unlock()
 	sawRecovered := false
 	for _, ev := range events {
 		if ev.Model == "tier-model" && ev.Reason == AffinityReasonReleasedHigherTier {
@@ -267,7 +285,7 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("call failed: %d %s", w.Code, w.Body)
@@ -277,7 +295,9 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 
 	lastReason := func() AffinityTraceReason {
 		t.Helper()
-		evs := e.g.SessionAffinityEvents()
+		e.g.affinity.mu.Lock()
+		defer e.g.affinity.mu.Unlock()
+		evs := e.g.affinity.traceEvents
 		if len(evs) == 0 {
 			t.Fatal("expected at least one session affinity trace event")
 		}
@@ -291,29 +311,33 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 	}
 
 	// 2. Explicit session pin skips affinity.
-	pinToken := wNoKey.Header().Get("X-Portico-Session-Pin")
+	pinToken := wNoKey.Header().Get("X-Tollarch-Session-Pin")
 	if pinToken == "" {
 		_ = chA
-		t.Fatal("expected X-Portico-Session-Pin header on response")
+		t.Fatal("expected X-Tollarch-Session-Pin header on response")
 	}
-	call(map[string]string{"X-Session-Id": "pin-sess", "X-Portico-Session-Pin": pinToken})
+	call(map[string]string{"X-Session-Id": "pin-sess", "X-Tollarch-Session-Pin": pinToken})
 	if got := lastReason(); got != AffinityReasonSkippedPin {
 		t.Fatalf("pin: got %q, want %q", got, AffinityReasonSkippedPin)
 	}
 
 	// 3. Per-model opt-out skips affinity.
-	e.g.SetModelAffinityEnabled("reason-model", false)
-	if e.g.IsModelAffinityEnabled("reason-model") {
-		t.Fatal("expected IsModelAffinityEnabled to be false")
+	store := e.g.AffinityStore()
+	store.SetModelEnabled("reason-model", false)
+	if store.IsModelEnabled("reason-model") {
+		t.Fatal("expected model affinity to be disabled")
 	}
 	call(map[string]string{"X-Session-Id": "optout-sess"})
 	if got := lastReason(); got != AffinityReasonSkippedDisabledModel {
 		t.Fatalf("disabled model: got %q, want %q", got, AffinityReasonSkippedDisabledModel)
 	}
-	e.g.SetModelAffinityEnabled("reason-model", true)
+	store.SetModelEnabled("reason-model", true)
+	if !store.IsModelEnabled("reason-model") {
+		t.Fatal("expected model affinity to be restored")
+	}
 
 	// 4. New session -> miss_new, second turn -> reused.
-	call(map[string]string{"X-Session-Id": "sticky-sess"})
+	wNew := call(map[string]string{"X-Session-Id": "sticky-sess"})
 	if got := lastReason(); got != AffinityReasonMissNew {
 		t.Fatalf("new session: got %q, want %q", got, AffinityReasonMissNew)
 	}
@@ -321,9 +345,14 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 	if got := lastReason(); got != AffinityReasonReused {
 		t.Fatalf("reused session: got %q, want %q", got, AffinityReasonReused)
 	}
-	reqID := wReused.Header().Get("X-Portico-Request-Id")
-	if ev, ok := e.g.SessionAffinityEventForRequest(reqID); !ok || ev.Reason != AffinityReasonReused || ev.RequestID != reqID {
-		t.Fatalf("expected SessionAffinityEventForRequest(%q) reused event, got (%+v, %v)", reqID, ev, ok)
+	reqID := wReused.Header().Get("X-Tollarch-Request-Id")
+	if ev, ok := fixtureAffinityDecision(e.g, reqID); !ok || ev.Reason != AffinityReasonReused || ev.RequestID != reqID {
+		t.Fatalf("expected request %q to have a reused event, got (%+v, %v)", reqID, ev, ok)
+	}
+
+	firstID := wNew.Header().Get("X-Tollarch-Request-Id")
+	if ev, ok := fixtureAffinityDecision(e.g, firstID); !ok || ev.RequestID != firstID || ev.Reason != AffinityReasonMissNew {
+		t.Fatalf("expected the earlier request %q to remain a new session, got (%+v, %v)", firstID, ev, ok)
 	}
 
 	// 5. Idle expiry (default 60 minutes) -> miss_expired.

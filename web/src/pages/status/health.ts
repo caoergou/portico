@@ -15,6 +15,8 @@ export type ProviderHealth = CallFigures & {
   name: string
   state: ProviderState
   cooldown_until?: string
+  /** When every model of the provider became off; absent when unknown. */
+  disabled_at?: string
   /** The models that are on, and how many of them fail. */
   models: number
   failing: number
@@ -37,10 +39,11 @@ export type HealthVerdict = Period & {
 }
 
 export const validFigures = (f?: CallFigures) => Number.isSafeInteger(f?.requests) && Number.isSafeInteger(f?.failures) && Number.isFinite(f?.failure_rate)
+const validDisabledAt = (value?: string) => value === undefined || typeof value === "string" && Number.isFinite(Date.parse(value))
 export const validVerdict = (v?: HealthVerdict) => typeof v?.state === "string" && Number.isFinite(Date.parse(v.from)) && Number.isFinite(Date.parse(v.to))
   && Number.isSafeInteger(v.provider_requests) && Number.isSafeInteger(v.provider_failures) && Number.isFinite(v.failure_rate)
   && Array.isArray(v.providers) && v.providers.every((p) => typeof p?.connection === "string" && typeof p.name === "string"
-    && providerStates.includes(p.state) && validFigures(p) && (!p.worst_model || validFigures(p.worst_model)))
+    && providerStates.includes(p.state) && validFigures(p) && validDisabledAt(p.disabled_at) && (!p.worst_model || validFigures(p.worst_model)))
 
 /** The requests that a number of failures counts, neither more nor fewer. */
 export const failuresPath = ({ from, to }: Period, filter: { account?: string; provider_model?: string } = {}) =>

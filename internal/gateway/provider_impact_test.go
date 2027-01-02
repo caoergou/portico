@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestProviderReviewCacheDimensions(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func publishTestUpstream(t *testing.T, failModels map[string]bool) (*httptest.Server, *atomic.Int32, *atomic.Int32) {
@@ -199,9 +199,10 @@ func TestPublishExplicitGroupsAndExistingNamesKeepGrants(t *testing.T) {
 			}
 			deps, _ := result["deployments"].([]any)
 			dep, _ := deps[0].(map[string]any)
-			// The fixture's deployment exists but is disabled, so publishing re-enables it.
-			if len(deps) != 1 || dep["status"] != "reenabled" {
-				t.Fatalf("existing deployment must be re-enabled, not recreated: %s", raw)
+			// The fixture's deployment exists but was never enabled, so publishing
+			// enables it for the first time instead of recreating it.
+			if len(deps) != 1 || dep["status"] != "enabled" {
+				t.Fatalf("existing deployment must be enabled, not recreated: %s", raw)
 			}
 		case "model-c":
 			if result["groups_status"] != "applied" {
@@ -276,7 +277,7 @@ func TestPublishRequiresCurrentRevision(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp := limitsResponse(e, http.MethodPost, "/admin/api/connections/pub-revision/publish", "alice", "", string(body))
-			if resp.Header().Get("X-Portico-Request-Id") == "" {
+			if resp.Header().Get("X-Tollarch-Request-Id") == "" {
 				t.Error("publish rejection has no request ID")
 			}
 			var data map[string]any

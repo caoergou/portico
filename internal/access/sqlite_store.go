@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // ErrStoreLocked is returned when another process/instance already holds the data directory lock.
@@ -78,7 +78,7 @@ type AttemptIntent struct {
 	Protocol       string
 	QuotaExempt    bool
 	PrincipalKind  *string
-	TeamID         *string
+	BillingGroupID *string
 	RunID          *string
 	CreatedAt      time.Time
 }
@@ -96,6 +96,7 @@ type AttemptSettlement struct {
 	Currency         string
 	PriceSource      string
 	CostPending      bool
+	CostEstimated    bool
 	LatencyMS        int64
 	ErrorCode        string
 	DimsJSON         string
@@ -121,16 +122,16 @@ type UsageFilter struct {
 	FundingEvidence bool
 	// ActiveSince applies only to VisitSessionRows. Select active identities
 	// before fetching their history so early settled charges are retained.
-	ActiveSince time.Time
-	UserID      string
-	RequestID   string
-	Capability  string
-	Status      string
-	TeamID      string
-	RunID       string
-	From        time.Time
-	To          time.Time
-	Limit       int
+	ActiveSince    time.Time
+	UserID         string
+	RequestID      string
+	Capability     string
+	Status         string
+	BillingGroupID string
+	RunID          string
+	From           time.Time
+	To             time.Time
+	Limit          int
 }
 
 // LedgerEvent represents a persisted row in ledger_events.
@@ -161,6 +162,7 @@ type LedgerEvent struct {
 	Currency         string     `json:"currency,omitempty"`
 	PriceSource      string     `json:"price_source"`
 	CostPending      bool       `json:"cost_pending"`
+	CostEstimated    bool       `json:"cost_estimated,omitempty"`
 	QuotaExempt      bool       `json:"quota_exempt,omitempty"`
 	LatencyMS        int64      `json:"latency_ms"`
 	ErrorCode        string     `json:"error_code,omitempty"`
@@ -168,7 +170,7 @@ type LedgerEvent struct {
 	AttemptsJSON     string     `json:"attempts_json"`
 	SkippedJSON      string     `json:"skipped_json"`
 	PrincipalKind    *string    `json:"principal_kind,omitempty"`
-	TeamID           *string    `json:"team_id,omitempty"`
+	BillingGroupID   *string    `json:"billing_group_id,omitempty"`
 	RunID            *string    `json:"run_id,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	SettledAt        *time.Time `json:"settled_at,omitempty"`
@@ -198,15 +200,15 @@ type AuditEvent struct {
 	Summary       string   `json:"summary,omitempty"`
 	// TargetName is the display name at the time of the change. Failure is a
 	// stable code for a write that did not succeed.
-	TargetName    string        `json:"target_name,omitempty"`
-	Failure       string        `json:"failure,omitempty"`
-	Changes       []AuditChange `json:"changes,omitempty"`
-	MoreChanges   int           `json:"more_changes,omitempty"`
-	PrincipalKind *string       `json:"principal_kind,omitempty"`
-	TeamID        *string       `json:"team_id,omitempty"`
-	RunID         *string       `json:"run_id,omitempty"`
-	CreatedAt     time.Time     `json:"created_at"`
-	retiredSlots  map[string]retiredSlotGrants
+	TargetName     string        `json:"target_name,omitempty"`
+	Failure        string        `json:"failure,omitempty"`
+	Changes        []AuditChange `json:"changes,omitempty"`
+	MoreChanges    int           `json:"more_changes,omitempty"`
+	PrincipalKind  *string       `json:"principal_kind,omitempty"`
+	BillingGroupID *string       `json:"billing_group_id,omitempty"`
+	RunID          *string       `json:"run_id,omitempty"`
+	CreatedAt      time.Time     `json:"created_at"`
+	retiredSlots   map[string]retiredSlotGrants
 }
 
 // AuditQuery filters audit_events records.
@@ -224,6 +226,7 @@ type AuditQuery struct {
 
 // ChannelRecord models a persisted upstream connection and its deployments.
 type ChannelRecord struct {
+	DisabledSince          map[string]time.Time // public model, or "" for the whole account
 	PresetDraft            *SubscriptionConsent `json:"-"` // transient, written once with a new subscription account
 	PrepareSubscription    bool                 `json:"-"` // transient precondition for the onboarding write
 	ID                     string
@@ -251,6 +254,9 @@ type ChannelRecord struct {
 	BillingMode            string
 	CostFactorBPS          *int64
 	PreferredCurrency      string
+	// The account charges the makers' official prices when OfficialCurrency is set.
+	OfficialCurrency   string
+	OfficialRateMicros int64
 }
 
 // DeploymentRecord models a deployment bound to a channel.
@@ -269,7 +275,9 @@ type DeploymentRecord struct {
 	RateCardID             *string
 	SoftBudgetMicrodollars *int64
 	Enabled                bool
-	OffWithSupplier        bool // turned off together with its supplier, not on its own
+	EverEnabled            bool       // enabled at least once; see Deployment.EverEnabled
+	OffWithSupplier        bool       // turned off together with its supplier, not on its own
+	DisabledAt             *time.Time // when the route became off; nil when on or unknown
 	// OfficialList and OfficialModel name the entry of a price list that an
 	// administrator chose. PriceOpen marks a route that a version without this
 	// choice saved; see SettleOfficialPrices.
@@ -315,7 +323,7 @@ type SQLiteStore struct {
 func OpenSQLiteStore(dataDir string) (*SQLiteStore, error) {
 	dbPath := ""
 	if dataDir != "" {
-		dbPath = filepath.Join(dataDir, "portico.db")
+		dbPath = filepath.Join(dataDir, "tollarch.db")
 	}
 	return openSQLiteDB(dataDir, dbPath, UpgradeOptions{})
 }
@@ -339,7 +347,12 @@ func openSQLiteDB(dataDir, dbPath string, upgrade UpgradeOptions) (*SQLiteStore,
 		if err := os.MkdirAll(dataDir, 0o700); err != nil {
 			return nil, err
 		}
-		lockPath = filepath.Join(dataDir, ".portico.lock")
+		lockPath = filepath.Join(dataDir, ".tollarch.lock")
+		// Pre-rename servers use a directory-wide lock, even for a custom database.
+		oldLock := filepath.Join(dataDir, ".portico.lock")
+		if _, err := os.Lstat(oldLock); err == nil || !errors.Is(err, os.ErrNotExist) {
+			lockPath = oldLock
+		}
 		lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {
 			return nil, err
@@ -351,7 +364,7 @@ func openSQLiteDB(dataDir, dbPath string, upgrade UpgradeOptions) (*SQLiteStore,
 		lockFile = lf
 
 		if dbPath == "" {
-			dbPath = filepath.Join(dataDir, "portico.db")
+			dbPath = filepath.Join(dataDir, "tollarch.db")
 		}
 		dbPath, err = filepath.Abs(dbPath)
 		if err == nil {
@@ -619,6 +632,35 @@ func (s *SQLiteStore) runTx(ctx context.Context, lockSQL string, fn func(*sql.Tx
 	return tx.Commit()
 }
 
+func (s *SQLiteStore) runTxWithLocks(ctx context.Context, ids []int64, exclusive []bool, fn func(*sql.Tx) error) error {
+	if s.closed.Load() {
+		return errors.New("sqlite store is closed")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var opts *sql.TxOptions
+	if s.Dialect() == db.DialectPostgres {
+		opts = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+	}
+	tx, err := s.db.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if s.Dialect() == db.DialectPostgres && len(ids) > 0 {
+		// Preserve caller-supplied order: store lock first, member lock second.
+		if _, err := tx.ExecContext(ctx, `SELECT CASE WHEN k.exclusive THEN pg_advisory_xact_lock(k.id) ELSE pg_advisory_xact_lock_shared(k.id) END
+			FROM unnest($1::bigint[], $2::boolean[]) AS k(id, exclusive)`, ids, exclusive); err != nil {
+			return err
+		}
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func randomHexID(numBytes int) string {
 	b := make([]byte, numBytes)
 	_, _ = rand.Read(b)
@@ -706,12 +748,12 @@ func (s *SQLiteStore) InsertAttemptIntent(ctx context.Context, intent AttemptInt
 				id, request_id, user_id, key_id, key_name, client, capability, plugin,
 				channel_id, deployment_id, requested_model, slot_revision, session_key_hash, session_source, upstream_model, protocol,
 				status, microdollars, price_source, cost_pending,
-				principal_kind, team_id, run_id, created_at, quota_exempt
+				principal_kind, billing_group_id, run_id, created_at, quota_exempt
 			) VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, 'pending', NULL, 'unknown', 1, ?, ?, ?, ?, ?)
 		`),
 			intent.ID, intent.RequestID, intent.UserID, intent.KeyID, intent.KeyName, intent.Client, intent.Capability, intent.Plugin,
 			intent.ChannelID, intent.DeploymentID, intent.RequestedModel, intent.SlotRevision, intent.SessionKeyHash, intent.SessionSource, intent.UpstreamModel, intent.Protocol,
-			intent.PrincipalKind, intent.TeamID, intent.RunID, formatTimeRFC3339Nano(intent.CreatedAt), boolToInt(intent.QuotaExempt),
+			intent.PrincipalKind, intent.BillingGroupID, intent.RunID, formatTimeRFC3339Nano(intent.CreatedAt), boolToInt(intent.QuotaExempt),
 		)
 		return err
 	})
@@ -816,6 +858,7 @@ func (s *SQLiteStore) SettleAttempt(ctx context.Context, settlement AttemptSettl
 			    currency = ?,
 			    price_source = ?,
 			    cost_pending = ?,
+			    cost_estimated = ?,
 			    latency_ms = ?,
 			    error_code = ?,
 			    dims_json = ?,
@@ -834,7 +877,7 @@ func (s *SQLiteStore) SettleAttempt(ctx context.Context, settlement AttemptSettl
 		`),
 			settlement.Status, settlement.HTTPStatus,
 			inTok, outTok, crTok, cwTok,
-			amount, currency, priceSource, boolToInt(costPending),
+			amount, currency, priceSource, boolToInt(costPending), boolToInt(settlement.CostEstimated && !costPending),
 			settlement.LatencyMS, settlement.ErrorCode,
 			settlement.DimsJSON, settlement.AttemptsJSON, settlement.SkippedJSON,
 			formatTimeRFC3339Nano(settlement.SettledAt),
@@ -878,6 +921,12 @@ func (s *SQLiteStore) DeductReservation(ctx context.Context, tx *sql.Tx, attempt
 		return err
 	}
 	return hold.End(ctx, tx, s.rebind, attemptID)
+}
+
+// DeductSettledReservation prunes expired holds and applies an already-returned
+// settlement outcome without re-reading ledger_events.
+func (s *SQLiteStore) DeductSettledReservation(ctx context.Context, tx *sql.Tx, o hold.SettledOutcome) error {
+	return hold.EndSettled(ctx, tx, s.rebind, s.Dialect() == db.DialectPostgres, time.Now(), o)
 }
 
 func monotonicTokenCount(cur sql.NullInt64, next *int64) *int64 {
@@ -1005,7 +1054,14 @@ func (s *SQLiteStore) VisitStatsRows(
 	return rows.Err()
 }
 
-// VisitSessionRows streams model traffic in chronological order from one
+// Only a model or a search can make a task pausable. Show other supported
+// calls with an exact task marker, without adding them to inferred windows.
+const sessionStepSQL = "(" + sessionCapabilitySQL + ` OR (session_key_hash IS NOT NULL AND (
+ capability='tool:image-generation' OR
+ substr(capability,1,4)='mcp:' AND length(capability)>4 OR
+ substr(capability,1,6)='skill:' AND length(capability)>6)))`
+
+// VisitSessionRows streams task steps in chronological order from one
 // snapshot. A user filter always means the human member, never their services.
 // Limit applies to groups in the caller, never to the underlying requests.
 func (s *SQLiteStore) VisitSessionRows(ctx context.Context, filter UsageFilter, hash string, unmarked bool, visit func(LedgerEvent) error) error {
@@ -1046,9 +1102,9 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 		conds = append(conds, "status = ?")
 		args = append(args, filter.Status)
 	}
-	if filter.TeamID != "" {
-		conds = append(conds, "team_id = ?")
-		args = append(args, filter.TeamID)
+	if filter.BillingGroupID != "" {
+		conds = append(conds, "billing_group_id = ?")
+		args = append(args, filter.BillingGroupID)
 	}
 	if filter.RunID != "" {
 		conds = append(conds, "run_id = ?")
@@ -1066,14 +1122,14 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 	// hold the only proof that nothing was sent, and so that nothing is billed.
 	historyJSON := "attempts_json, skipped_json"
 	if mode.sessions {
-		conds = append(conds, sessionCapabilitySQL)
+		conds = append(conds, sessionStepSQL)
 		if filter.UserID != "" {
 			conds = append(conds, "COALESCE(principal_kind, '') IN ('', 'human')")
 		}
 		if !filter.ActiveSince.IsZero() && filter.UserID != "" {
 			// Separate the recent time range from long-lived pending attempts.
 			// Otherwise SQLite walks this member's entire history twice.
-			const marked = "session_key_hash IS NOT NULL AND " + sessionCapabilitySQL + " AND COALESCE(principal_kind, '') IN ('', 'human') AND user_id = ?"
+			const marked = "session_key_hash IS NOT NULL AND " + sessionStepSQL + " AND COALESCE(principal_kind, '') IN ('', 'human') AND user_id = ?"
 			recent := "SELECT session_key_hash FROM ledger_events WHERE " + marked + " AND created_at >= ?"
 			pendingIdx := " INDEXED BY idx_ledger_events_status"
 			if d == db.DialectPostgres {
@@ -1094,7 +1150,7 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 		} else if !filter.ActiveSince.IsZero() {
 			// The activity check and the historical rows belong to one snapshot.
 			// A completed call with an unresolved bill is not an open intent.
-			active := "session_key_hash IS NOT NULL AND " + sessionCapabilitySQL + " AND (created_at >= ? OR status = 'pending')"
+			active := "session_key_hash IS NOT NULL AND " + sessionStepSQL + " AND (created_at >= ? OR status = 'pending')"
 			args = append(args, formatTimeRFC3339Nano(filter.ActiveSince))
 			if !filter.To.IsZero() {
 				active += " AND created_at < ?"
@@ -1121,9 +1177,9 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 		SELECT id, request_id, user_id, key_id, key_name, COALESCE(client, ''), capability, plugin,
 		       channel_id, deployment_id, requested_model, slot_revision, COALESCE(session_key_hash, ''), COALESCE(session_source, ''), upstream_model, protocol,
 		       status, http_status, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-		       microdollars, currency, price_source, cost_pending, latency_ms, error_code,
+		       microdollars, currency, price_source, cost_pending, cost_estimated, latency_ms, error_code,
 		       dims_json, ` + historyJSON + `,
-		       principal_kind, team_id, run_id, created_at, settled_at, quota_exempt,
+		       principal_kind, billing_group_id, run_id, created_at, settled_at, quota_exempt,
 		       COALESCE(pricing_version, ''), COALESCE(billed_service_tier, 'standard'), COALESCE(context_tier_applied, 0),
 		       COALESCE(native_currency, 'USD'), COALESCE(native_cost_micros, 0), COALESCE(fx_rate_bps, 10000),
 		       COALESCE(settled_cost_micros, 0), COALESCE(org_share_bps, 10000)
@@ -1160,19 +1216,19 @@ func walkUsageHistory(ctx context.Context, d db.Dialect, pool *sql.DB, filter Us
 
 	for rows.Next() {
 		var (
-			ev                                     LedgerEvent
-			httpStatus                             sql.NullInt64
-			inTok, outTok, crTok, cwTok, micro     sql.NullInt64
-			costPending                            int
-			pKind, teamID, runID, created, settled sql.NullString
+			ev                                             LedgerEvent
+			httpStatus                                     sql.NullInt64
+			inTok, outTok, crTok, cwTok, micro             sql.NullInt64
+			costPending                                    int
+			pKind, billingGroupID, runID, created, settled sql.NullString
 		)
 		if err := rows.Scan(
 			&ev.ID, &ev.RequestID, &ev.UserID, &ev.KeyID, &ev.KeyName, &ev.Client, &ev.Capability, &ev.Plugin,
 			&ev.ChannelID, &ev.DeploymentID, &ev.RequestedModel, &ev.SlotRevision, &ev.SessionKeyHash, &ev.SessionSource, &ev.UpstreamModel, &ev.Protocol,
 			&ev.Status, &httpStatus, &inTok, &outTok, &crTok, &cwTok,
-			&micro, &ev.Currency, &ev.PriceSource, &costPending, &ev.LatencyMS, &ev.ErrorCode,
+			&micro, &ev.Currency, &ev.PriceSource, &costPending, &ev.CostEstimated, &ev.LatencyMS, &ev.ErrorCode,
 			&ev.DimsJSON, &ev.AttemptsJSON, &ev.SkippedJSON,
-			&pKind, &teamID, &runID, &created, &settled, &ev.QuotaExempt,
+			&pKind, &billingGroupID, &runID, &created, &settled, &ev.QuotaExempt,
 			&ev.PricingVersion, &ev.BilledServiceTier, &ev.ContextTierApplied,
 			&ev.NativeCurrency, &ev.NativeCostMicros, &ev.FXRateBps,
 			&ev.SettledCostMicros, &ev.OrgShareBps,
@@ -1186,8 +1242,12 @@ func walkUsageHistory(ctx context.Context, d db.Dialect, pool *sql.DB, filter Us
 		ev.CacheWriteTokens = nullInt64Ptr(cwTok)
 		ev.Microdollars = nullInt64Ptr(micro)
 		ev.CostPending = costPending != 0
+		if ev.CostEstimated {
+			_, _, _, pending := cost.Resolve(ev.Status, ev.Microdollars, ev.Currency, ev.PriceSource, ev.CostPending)
+			ev.CostEstimated = ev.Status != "pending" && !pending
+		}
 		ev.PrincipalKind = nullStringPtr(pKind)
-		ev.TeamID = nullStringPtr(teamID)
+		ev.BillingGroupID = nullStringPtr(billingGroupID)
 		ev.RunID = nullStringPtr(runID)
 		if created.Valid && created.String != "" {
 			if t, err := parseTimeFlexible(created.String); err == nil {
@@ -1243,12 +1303,12 @@ func (s *SQLiteStore) InsertAuditEventTx(ctx context.Context, tx *sql.Tx, ev Aud
 		INSERT INTO audit_events (
 			id, request_id, actor, auth_method, action,
 			target_kind, target_id, changed_fields, summary,
-			principal_kind, team_id, run_id, created_at
+			principal_kind, billing_group_id, run_id, created_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`),
 		ev.ID, ev.RequestID, ev.Actor, ev.AuthMethod, ev.Action,
 		ev.TargetKind, ev.TargetID, string(fieldsJSON), summary,
-		ev.PrincipalKind, ev.TeamID, ev.RunID, formatTimeRFC3339Nano(ev.CreatedAt),
+		ev.PrincipalKind, ev.BillingGroupID, ev.RunID, formatTimeRFC3339Nano(ev.CreatedAt),
 	)
 	if err != nil {
 		return "", err
@@ -1337,7 +1397,7 @@ func (s *SQLiteStore) EachAuditEvent(ctx context.Context, query AuditQuery, visi
 	q := `
 		SELECT id, request_id, actor, auth_method, action,
 		       target_kind, target_id, changed_fields, summary,
-		       principal_kind, team_id, run_id, created_at
+		       principal_kind, billing_group_id, run_id, created_at
 		FROM audit_events`
 	if len(conds) > 0 {
 		q += " WHERE " + strings.Join(conds, " AND ")
@@ -1356,14 +1416,14 @@ func (s *SQLiteStore) EachAuditEvent(ctx context.Context, query AuditQuery, visi
 
 	for rows.Next() {
 		var (
-			ev                            AuditEvent
-			fieldsRaw                     string
-			pKind, teamID, runID, created sql.NullString
+			ev                                    AuditEvent
+			fieldsRaw                             string
+			pKind, billingGroupID, runID, created sql.NullString
 		)
 		if err := rows.Scan(
 			&ev.ID, &ev.RequestID, &ev.Actor, &ev.AuthMethod, &ev.Action,
 			&ev.TargetKind, &ev.TargetID, &fieldsRaw, &ev.Summary,
-			&pKind, &teamID, &runID, &created,
+			&pKind, &billingGroupID, &runID, &created,
 		); err != nil {
 			return err
 		}
@@ -1372,7 +1432,7 @@ func (s *SQLiteStore) EachAuditEvent(ctx context.Context, query AuditQuery, visi
 		}
 		decodeAuditSummary(&ev)
 		ev.PrincipalKind = nullStringPtr(pKind)
-		ev.TeamID = nullStringPtr(teamID)
+		ev.BillingGroupID = nullStringPtr(billingGroupID)
 		ev.RunID = nullStringPtr(runID)
 		if created.Valid && created.String != "" {
 			if t, err := parseTimeFlexible(created.String); err == nil {
@@ -1493,6 +1553,24 @@ func upsertChannelDialectTx(ctx context.Context, dialect db.Dialect, tx *sql.Tx,
 			return err
 		}
 	}
+	if ch.OfficialCurrency != "" {
+		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `
+			INSERT INTO channel_official_pricing (channel_id, currency, rate_micros) VALUES (?, ?, ?)
+			ON CONFLICT(channel_id) DO UPDATE SET currency = excluded.currency, rate_micros = excluded.rate_micros
+		`), ch.ID, ch.OfficialCurrency, ch.OfficialRateMicros); err != nil {
+			return err
+		}
+	} else if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `DELETE FROM channel_official_pricing WHERE channel_id = ?`), ch.ID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `DELETE FROM channel_disabled_at WHERE channel_id = ?`), ch.ID); err != nil {
+		return err
+	}
+	for model, at := range ch.DisabledSince {
+		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `INSERT INTO channel_disabled_at (channel_id, public_model, disabled_at) VALUES (?, ?, ?)`), ch.ID, model, formatTimeRFC3339Nano(at)); err != nil {
+			return err
+		}
+	}
 	for _, d := range ch.Deployments {
 		if d.ChannelID == "" {
 			d.ChannelID = ch.ID
@@ -1577,6 +1655,26 @@ func upsertChannelDialectTx(ctx context.Context, dialect db.Dialect, tx *sql.Tx,
 		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, offWrite), d.ID); err != nil {
 			return err
 		}
+		everWrite := `DELETE FROM deployments_ever_enabled WHERE deployment_id = ?`
+		if d.EverEnabled || d.Enabled {
+			everWrite = `INSERT INTO deployments_ever_enabled (deployment_id) VALUES (?) ON CONFLICT(deployment_id) DO NOTHING`
+		}
+		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, everWrite), d.ID); err != nil {
+			return err
+		}
+		switch {
+		case d.Enabled:
+			if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `DELETE FROM deployments_disabled_at WHERE deployment_id = ?`), d.ID); err != nil {
+				return err
+			}
+		case d.DisabledAt != nil && !d.DisabledAt.IsZero():
+			if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `
+				INSERT INTO deployments_disabled_at (deployment_id, disabled_at) VALUES (?, ?)
+				ON CONFLICT(deployment_id) DO UPDATE SET disabled_at = excluded.disabled_at
+			`), d.ID, formatTimeRFC3339Nano(*d.DisabledAt)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -1635,10 +1733,12 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		       proxy, rate_card_id, weight, soft_budget_microdollars,
 		       revision, archived_at, created_at, updated_at,
 		       default_groups_json, auto_sync, sync_state_json,
-		       COALESCE(bp.billing_mode, ''), bp.cost_factor_bps, COALESCE(bp.preferred_currency, '')
+		       COALESCE(bp.billing_mode, ''), bp.cost_factor_bps, COALESCE(bp.preferred_currency, ''),
+		       COALESCE(op.currency, ''), COALESCE(op.rate_micros, 0)
 		FROM channels c
 		LEFT JOIN channel_providers p ON p.channel_id = c.id
 		LEFT JOIN channel_billing_policies bp ON bp.channel_id = c.id
+		LEFT JOIN channel_official_pricing op ON op.channel_id = c.id
 		ORDER BY c.id ASC
 	`)
 	if err != nil {
@@ -1662,7 +1762,7 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 			&c.Proxy, &rateID, &c.Weight, &softBudget,
 			&rev, &archived, &created, &updated,
 			&groupsRaw, &autoSync, &syncState,
-			&c.BillingMode, &costFactor, &c.PreferredCurrency,
+			&c.BillingMode, &costFactor, &c.PreferredCurrency, &c.OfficialCurrency, &c.OfficialRateMicros,
 		); err != nil {
 			cRows.Close()
 			return nil, err
@@ -1703,17 +1803,43 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 	}
 	cRows.Close()
 
+	times, err := tx.QueryContext(ctx, `SELECT channel_id, public_model, disabled_at FROM channel_disabled_at`)
+	if err != nil {
+		return nil, err
+	}
+	for times.Next() {
+		var channel, model, raw string
+		if err := times.Scan(&channel, &model, &raw); err != nil {
+			times.Close()
+			return nil, err
+		}
+		i, found := byID[channel]
+		if at, err := parseTimeFlexible(raw); found && err == nil && !at.IsZero() {
+			if channels[i].DisabledSince == nil {
+				channels[i].DisabledSince = make(map[string]time.Time)
+			}
+			channels[i].DisabledSince[model] = at
+		}
+	}
+	times.Close()
+	if err := times.Err(); err != nil {
+		return nil, err
+	}
+
 	dRows, err := tx.QueryContext(ctx, `
 		SELECT d.id, d.channel_id, d.name, d.protocol, d.public_model, d.upstream_model, COALESCE(bm.base_model, ''), d.base_path,
 		       d.priority, d.weight, d.input_modalities_json, d.rate_card_id, d.soft_budget_microdollars,
 		       d.enabled, CASE WHEN so.deployment_id IS NULL THEN 0 ELSE 1 END,
+		       CASE WHEN ee.deployment_id IS NULL THEN 0 ELSE 1 END,
 		       CASE WHEN op.deployment_id IS NULL THEN 1 ELSE 0 END, COALESCE(op.list, ''), COALESCE(op.model, ''),
-		       d.revision, d.archived_at, d.created_at, d.updated_at
+		       d.revision, d.archived_at, d.created_at, d.updated_at, da.disabled_at
 		FROM deployments d
 		LEFT JOIN deployment_base_models bm ON bm.deployment_id = d.id
 		LEFT JOIN deployment_official_prices op ON op.deployment_id = d.id
 			AND op.upstream_model = d.upstream_model AND op.base_model = COALESCE(bm.base_model, '')
 		LEFT JOIN deployments_off_with_supplier so ON so.deployment_id = d.id
+		LEFT JOIN deployments_ever_enabled ee ON ee.deployment_id = d.id
+		LEFT JOIN deployments_disabled_at da ON da.deployment_id = d.id
 		ORDER BY d.channel_id ASC, d.priority DESC, d.id ASC
 	`)
 	if err != nil {
@@ -1728,18 +1854,23 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 			rateID                     sql.NullString
 			softBudget                 sql.NullInt64
 			enabled, offWithSupplier   int
+			everEnabled                int
 			priceOpen                  int
 			rev                        int64
 			archived, created, updated sql.NullString
+			disabledAt                 sql.NullString
 		)
 		if err := dRows.Scan(
 			&d.ID, &d.ChannelID, &d.Name, &d.Protocol, &d.PublicModel, &d.UpstreamModel, &d.BaseModel, &d.BasePath,
 			&d.Priority, &d.Weight, &modsRaw, &rateID, &softBudget,
-			&enabled, &offWithSupplier, &priceOpen, &d.OfficialList, &d.OfficialModel, &rev, &archived, &created, &updated,
+			&enabled, &offWithSupplier, &everEnabled, &priceOpen, &d.OfficialList, &d.OfficialModel, &rev, &archived, &created, &updated, &disabledAt,
 		); err != nil {
 			return nil, err
 		}
 		d.OffWithSupplier, d.PriceOpen = offWithSupplier != 0, priceOpen != 0
+		// A route that is on now has been enabled at least once, even when it
+		// was saved before deployments_ever_enabled existed.
+		d.EverEnabled = everEnabled != 0 || enabled != 0
 		if modsRaw != "" {
 			if err := json.Unmarshal([]byte(modsRaw), &d.InputModalities); err != nil {
 				return nil, fmt.Errorf("invalid deployment %q input_modalities_json: %w", d.ID, err)
@@ -1748,6 +1879,9 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		d.RateCardID = nullStringPtr(rateID)
 		d.SoftBudgetMicrodollars = nullInt64Ptr(softBudget)
 		d.Enabled = enabled != 0
+		if !d.Enabled {
+			d.DisabledAt, _ = parseNullTime(disabledAt)
+		}
 		if rev > 0 {
 			d.Revision = uint64(rev)
 		}

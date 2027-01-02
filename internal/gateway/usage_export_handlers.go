@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 var focusCSVColumns = []string{
@@ -37,25 +37,26 @@ var focusCSVColumns = []string{
 	"BilledCost",
 	"EffectiveCost",
 	"BillingCurrency",
-	"x_portico_request_id",
-	"x_portico_user_id",
-	"x_portico_key_id",
-	"x_portico_deployment_id",
-	"x_portico_status",
-	"x_portico_price_source",
-	"x_portico_cost_pending",
-	"x_portico_principal_kind",
-	"x_portico_team_id",
-	"x_portico_run_id",
-	"x_portico_native_cost",
-	"x_portico_native_currency",
-	"x_portico_fx_rate",
-	"x_portico_funding_mode", "x_portico_subscription_id", "x_portico_subscription_label",
-	"x_portico_subscription_estimate", "x_portico_subscription_estimate_currency",
-	"x_portico_subscription_ids", "x_portico_selected_subscription_id", "x_portico_selected_deployment_ids",
-	"x_portico_charge",
-	"x_portico_admin_test",
-	"x_portico_quota_exempt",
+	"x_tollarch_request_id",
+	"x_tollarch_user_id",
+	"x_tollarch_key_id",
+	"x_tollarch_deployment_id",
+	"x_tollarch_status",
+	"x_tollarch_price_source",
+	"x_tollarch_cost_pending",
+	"x_tollarch_principal_kind",
+	"x_tollarch_billing_group_id",
+	"x_tollarch_run_id",
+	"x_tollarch_native_cost",
+	"x_tollarch_native_currency",
+	"x_tollarch_fx_rate",
+	"x_tollarch_funding_mode", "x_tollarch_subscription_id", "x_tollarch_subscription_label",
+	"x_tollarch_subscription_estimate", "x_tollarch_subscription_estimate_currency",
+	"x_tollarch_subscription_ids", "x_tollarch_selected_subscription_id", "x_tollarch_selected_deployment_ids",
+	"x_tollarch_charge",
+	"x_tollarch_admin_test",
+	"x_tollarch_quota_exempt",
+	"x_tollarch_cost_estimated",
 }
 
 type focusQuery struct {
@@ -63,8 +64,10 @@ type focusQuery struct {
 	user                         string
 	capability                   string
 	status                       string
+	billingState                 string
+	excludeSubscriptionZeros     bool
 	requestID                    string
-	teamID                       string
+	billingGroupID               string
 	runID                        string
 	unallocated                  bool
 	excludeTests                 bool
@@ -72,17 +75,46 @@ type focusQuery struct {
 	to                           time.Time
 }
 
+// Only the bill and its CSV export classify rows by billing state. The
+// general usage summary also calls parseFOCUSQuery and ignores these fields.
+func parseBillingQuery(r *http.Request) (focusQuery, error) {
+	out, err := parseFOCUSQuery(r)
+	if err != nil {
+		return focusQuery{}, err
+	}
+	q := r.URL.Query()
+	out.billingState = q.Get("billing_state")
+	if len(q["billing_state"]) > 1 {
+		return focusQuery{}, badRequestHint("Choose one billing_state.")
+	}
+	switch out.billingState {
+	case "", "settled", costEstimated, "zero", chargeNotBilled, chargeUnpriced, chargeSearchFee, chargePending, "running":
+	default:
+		return focusQuery{}, badRequestHint("Choose a valid billing_state.")
+	}
+	if q.Has("subscription_zeros") {
+		if out.billingState != "zero" || len(q["subscription_zeros"]) != 1 || q.Get("subscription_zeros") != "exclude" {
+			return focusQuery{}, badRequestHint("Use subscription_zeros=exclude only with billing_state=zero.")
+		}
+		out.excludeSubscriptionZeros = true
+	}
+	return out, nil
+}
+
 func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
 	const maxLegacyLimit = 1_000_000
 	q := r.URL.Query()
+	if q.Has("team_id") {
+		return focusQuery{}, badRequestHint("Use billing_group_id instead of team_id.")
+	}
 	out := focusQuery{
 		funding: q.Get("funding"), subscription: q.Get("subscription"), model: q.Get("model"),
-		user:       q.Get("user"),
-		capability: q.Get("capability"),
-		status:     q.Get("status"),
-		requestID:  q.Get("request_id"),
-		teamID:     q.Get("team_id"),
-		runID:      q.Get("run_id"),
+		user:           q.Get("user"),
+		capability:     q.Get("capability"),
+		status:         q.Get("status"),
+		requestID:      q.Get("request_id"),
+		billingGroupID: q.Get("billing_group_id"),
+		runID:          q.Get("run_id"),
 	}
 	switch q.Get("unallocated") {
 	case "", "false":
@@ -91,7 +123,7 @@ func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
 	default:
 		return focusQuery{}, badRequestHint("Set unallocated to true or false.")
 	}
-	if out.unallocated && out.teamID != "" {
+	if out.unallocated && out.billingGroupID != "" {
 		return focusQuery{}, badRequestHint("Choose a billing group or Unallocated.")
 	}
 	switch q.Get("tests") {
@@ -163,8 +195,8 @@ func parseQueryEnd(raw string) (time.Time, error) {
 // Route mounting in gateway.go occurs during integration/Wave 3; this handler enforces admin-only auth (INV-10),
 // unknown-cost truthiness (INV-03/INV-14), and CSV formula injection neutralization.
 func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Vary", "Authorization, X-API-Key, Cookie")
@@ -206,17 +238,18 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	filter, err := parseFOCUSQuery(r)
+	filter, err := parseBillingQuery(r)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
 
+	now := g.router().nowTime().UTC()
 	var cw *csv.Writer
 	var writeErr error
 	startCSV := func() error {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="portico-focus-usage-%s.csv"`, time.Now().UTC().Format("20060102")))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-focus-usage-%s.csv"`, now.Format("20060102")))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		cw = csv.NewWriter(w)
 		if err := cw.Write(focusCSVColumns); err != nil {
@@ -225,7 +258,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 		}
 		return nil
 	}
-	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent) error {
+	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent, bill billingResult) error {
 		if err := r.Context().Err(); err != nil {
 			return err
 		}
@@ -234,7 +267,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 				return err
 			}
 		}
-		if err := cw.Write(formatFOCUSSelection(ev, filter.subscription)); err != nil {
+		if err := cw.Write(formatFOCUSSelection(ev, bill, filter.subscription, now)); err != nil {
 			writeErr = err
 			return err
 		}
@@ -315,7 +348,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 		writeErr(w, errLedgerUnavailable)
 		return
 	}
-	filter, err := parseFOCUSQuery(r)
+	filter, err := parseBillingQuery(r)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -341,7 +374,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 		Funding              *meter.FundingSource `json:"funding,omitempty"`
 		SubscriptionEstimate meter.Amounts        `json:"subscription_estimate_micros,omitempty"`
 		RequestID            string               `json:"request_id"`
-		TeamID               string               `json:"team_id"`
+		BillingGroupID       string               `json:"billing_group_id"`
 		RunID                string               `json:"run_id,omitempty"`
 		UserID               string               `json:"user_id"`
 		Kind                 string               `json:"principal_kind"`
@@ -360,23 +393,13 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 	}
 	totals, byGroup := newTotals(), map[string]*billingTotals{}
 	entries, count := []entry{}, 0
-	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent) error {
-		team, run := derefString(ev.TeamID), derefString(ev.RunID)
-		amount, currency, known, charge := billingExportAmount(ev)
-		state := charge
-		switch {
-		case ev.Status == "pending":
-			state = "running"
-		case charge != "":
-		case amount == 0:
-			state = "zero"
-		default:
-			state = "settled"
-		}
-		groupTotals := byGroup[team]
+	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent, bill billingResult) error {
+		group, run := derefString(ev.BillingGroupID), derefString(ev.RunID)
+		amount, currency, state := bill.amount, bill.currency, bill.state
+		groupTotals := byGroup[group]
 		if groupTotals == nil {
 			groupTotals = newTotals()
-			byGroup[team] = groupTotals
+			byGroup[group] = groupTotals
 		}
 		var source *meter.FundingSource
 		var estimate meter.Amounts
@@ -403,7 +426,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 			total.Requests[state]++
 			// A refusal is a known zero of its request, not a settled charge. The
 			// token amount beside a missing search fee is one.
-			if known && charge != chargeNotBilled {
+			if bill.known && bill.charge != chargeNotBilled {
 				if amount > math.MaxInt64-total.SettledMicros[currency] {
 					return fmt.Errorf("billing total overflow")
 				}
@@ -411,9 +434,9 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 			}
 		}
 		if count >= offset && len(entries) < 100 {
-			e := entry{Funding: source, SubscriptionEstimate: estimate, RequestID: ev.RequestID, TeamID: team, RunID: run, UserID: ev.UserID, Kind: usagePrincipalKind(ev.PrincipalKind, ev.UserID),
+			e := entry{Funding: source, SubscriptionEstimate: estimate, RequestID: ev.RequestID, BillingGroupID: group, RunID: run, UserID: ev.UserID, Kind: usagePrincipalKind(ev.PrincipalKind, ev.UserID),
 				Started: ev.CreatedAt, State: state, AdminTest: meter.IsProbe(ev.Capability), QuotaExempt: ev.QuotaExempt}
-			if known {
+			if bill.known {
 				e.Cost, e.Currency = &amount, currency
 				if filter.subscription == "" || source != nil && source.SubscriptionID == filter.subscription {
 					native, code, bps := nativeBillingCost(ev, amount, currency)
@@ -456,12 +479,12 @@ func isUsageClientDisconnect(ctx context.Context, err error, responseWrite bool)
 
 func logUsageClientDisconnect(w http.ResponseWriter, message string, err error) {
 	reason, _ := usageErrorReason(err)
-	slog.Info(message, "request_id", w.Header().Get("X-Portico-Request-Id"), "error", reason)
+	slog.Info(message, "request_id", w.Header().Get("X-Tollarch-Request-Id"), "error", reason)
 }
 
 func logUsageReadError(w http.ResponseWriter, message string, err error) {
 	reason, _ := usageErrorReason(err)
-	slog.Error(message, "request_id", w.Header().Get("X-Portico-Request-Id"), "error", reason)
+	slog.Error(message, "request_id", w.Header().Get("X-Tollarch-Request-Id"), "error", reason)
 }
 
 // usageErrorReason is the text of err for the log. database/sql can include the
@@ -475,15 +498,28 @@ func usageErrorReason(err error) (reason string, scan bool) {
 	return reason, false
 }
 
-func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit func(meter.LedgerEvent) error) error {
+func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit func(meter.LedgerEvent, billingResult) error) error {
 	selected := func(ev meter.LedgerEvent) error {
-		if f.unallocated && derefString(ev.TeamID) != "" || f.excludeTests && meter.IsProbe(ev.Capability) {
+		if f.unallocated && derefString(ev.BillingGroupID) != "" || f.excludeTests && meter.IsProbe(ev.Capability) {
 			return nil
 		}
-		if projected, ok := f.selectedEvent(ev); ok {
-			return visit(projected)
+		projected, ok := f.selectedEvent(ev)
+		if !ok {
+			return nil
 		}
-		return nil
+		// A subscription selection can change the amount and its state.
+		bill := billingRowState(projected)
+		if f.billingState != "" && bill.state != f.billingState {
+			return nil
+		}
+		// The Known zero count on the No charge line excludes subscription coverage.
+		if f.excludeSubscriptionZeros {
+			row := meter.EventRow(projected)
+			if fundingModel(row) && requestFunding(row).Mode == "subscription_quota" {
+				return nil
+			}
+		}
+		return visit(projected, bill)
 	}
 
 	if g.Access != nil {
@@ -491,19 +527,19 @@ func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit
 			return store.VisitExportRows(r.Context(), access.UsageFilter{
 				FundingEvidence: true,
 				UserID:          f.user, RequestID: f.requestID, Capability: f.capability, Status: f.status,
-				TeamID: f.teamID, RunID: f.runID, From: f.from, To: f.to,
+				BillingGroupID: f.billingGroupID, RunID: f.runID, From: f.from, To: f.to,
 			}, func(ev access.LedgerEvent) error { return selected(meter.LedgerEvent(ev)) })
 		}
 	}
 	rows, err := g.Ledger.QueryHistory(r.Context(), meter.UsageFilter{
-		UserID:     f.user,
-		RequestID:  f.requestID,
-		Capability: f.capability,
-		Status:     f.status,
-		TeamID:     f.teamID,
-		RunID:      f.runID,
-		From:       f.from,
-		To:         f.to,
+		UserID:         f.user,
+		RequestID:      f.requestID,
+		Capability:     f.capability,
+		Status:         f.status,
+		BillingGroupID: f.billingGroupID,
+		RunID:          f.runID,
+		From:           f.from,
+		To:             f.to,
 	})
 	if err != nil {
 		return err
@@ -516,12 +552,18 @@ func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit
 	return nil
 }
 
-func formatFOCUSRow(ev meter.LedgerEvent) []string { return formatFOCUSSelection(ev, "") }
+func formatFOCUSRow(ev meter.LedgerEvent) []string {
+	return formatFOCUSSelection(ev, billingRowState(ev), "", time.Time{})
+}
 
-func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
+func formatFOCUSSelection(ev meter.LedgerEvent, bill billingResult, subscription string, now time.Time) []string {
 	created := ev.CreatedAt.UTC()
 	if created.IsZero() {
-		created = time.Now().UTC()
+		if !now.IsZero() {
+			created = now.UTC()
+		} else {
+			created = time.Now().UTC()
+		}
 	}
 	billStart := time.Date(created.Year(), created.Month(), 1, 0, 0, 0, 0, time.UTC)
 	billEnd := billStart.AddDate(0, 1, 0)
@@ -533,7 +575,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 		chargeEnd = created.Add(time.Duration(ev.LatencyMS) * time.Millisecond).UTC().Format(time.RFC3339Nano)
 	}
 
-	serviceName := "Portico AI Gateway"
+	serviceName := "Tollarch AI Gateway"
 	if strings.HasPrefix(ev.Capability, "model:") {
 		serviceName = "AI Model Inference"
 	} else if strings.HasPrefix(ev.Capability, "tool:") {
@@ -558,7 +600,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 	qtyStr, unitStr := deriveFOCUSQuantity(ev)
 
 	priceSource := strings.TrimSpace(ev.PriceSource)
-	amount, currency, settled, charge := billingExportAmount(ev)
+	amount, currency, settled := bill.amount, bill.currency, bill.known
 	record := meter.EventRow(ev)
 	source := requestFunding(record)
 	estimate, estimateCurrency := subscriptionEstimateCSV(record, source)
@@ -588,7 +630,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 		"AI and Machine Learning",
 		sanitizeCSVCell(serviceName),
 		sanitizeCSVCell(providerName),
-		"Portico",
+		"Tollarch",
 		sanitizeCSVCell(resourceID),
 		sanitizeCSVCell(resourceName),
 		qtyStr,
@@ -607,17 +649,45 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 		sanitizeCSVCell(priceSource),
 		strconv.FormatBool(!settled),
 		sanitizeCSVCell(usagePrincipalKind(ev.PrincipalKind, ev.UserID)),
-		sanitizeCSVCell(derefString(ev.TeamID)),
+		sanitizeCSVCell(derefString(ev.BillingGroupID)),
 		sanitizeCSVCell(derefString(ev.RunID)),
 		nativeCost,
 		sanitizeCSVCell(nativeCurrency),
 		fxRate,
 		sanitizeCSVCell(source.Mode), sanitizeCSVCell(source.SubscriptionID), sanitizeCSVCell(source.Label),
 		estimate, estimateCurrency, subscriptionIDs(record), sanitizeCSVCell(subscription), selectedDeployments(record, subscription),
-		charge,
+		bill.charge,
 		strconv.FormatBool(meter.IsProbe(ev.Capability)),
 		strconv.FormatBool(ev.QuotaExempt),
+		strconv.FormatBool(bill.state == costEstimated),
 	}
+}
+
+// The CSV charge reason and the billing state are different for in-flight
+// requests and for settled amounts. Resolve both once, before pagination.
+type billingResult struct {
+	amount        int64
+	currency      string
+	known         bool
+	charge, state string
+}
+
+func billingRowState(ev meter.LedgerEvent) billingResult {
+	var b billingResult
+	b.amount, b.currency, b.known, b.charge = billingExportAmount(ev)
+	switch {
+	case ev.Status == "pending":
+		b.state = "running"
+	case b.charge != "":
+		b.state = b.charge
+	case ev.CostEstimated:
+		b.state = costEstimated
+	case b.amount == 0:
+		b.state = "zero"
+	default:
+		b.state = "settled"
+	}
+	return b
 }
 
 // billingExportAmount is the known cost of a request, or the reason why it has
@@ -737,7 +807,7 @@ func deriveFOCUSProviderName(ev meter.LedgerEvent) string {
 	if ev.ChannelID != "" {
 		return ev.ChannelID
 	}
-	return "portico"
+	return "tollarch"
 }
 
 func deriveFOCUSQuantity(ev meter.LedgerEvent) (string, string) {
@@ -789,7 +859,7 @@ func formatMicrodollarsUSD(v int64) string {
 }
 
 func sanitizeExportKeyID(keyID string) string {
-	if strings.HasPrefix(keyID, "ptc_") || strings.HasPrefix(keyID, "pk-") {
+	if access.HasPersonalKeyPrefix(keyID) || strings.HasPrefix(keyID, "pk-") {
 		return maskKeyPrefix(keyID)
 	}
 	return keyID

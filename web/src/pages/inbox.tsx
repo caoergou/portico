@@ -6,7 +6,7 @@ import { GuardrailAlert } from "@/components/guardrail-alert"
 import { Heading } from "@/components/heading"
 import { usePageLeave } from "@/lib/use-page-leave"
 import { focusWriteError, PortalEmpty, PortalErrorView, PortalLoading, PortalPage } from "@/components/portal"
-import { SidePanel, usePanelAddress } from "@/components/side-panel"
+import { panelId, SidePanel, usePanelAddress } from "@/components/side-panel"
 import { StatusDot } from "@/components/status-dot"
 import { UserPicker } from "@/components/user-picker"
 import { Button } from "@/components/ui/button"
@@ -38,7 +38,7 @@ import {
   type Routes,
   type ServiceOwnerPending,
 } from "./overview/overview-data"
-import { formatPoolMicros, grantPath, groupPoolMeters, validBudgetPools, validServices, type BudgetPool, type Service, type ServiceDirectory } from "./people/data"
+import { formatPoolMicros, grantPath, groupPoolMeters, validBudgetPools, validServices, type BudgetPool, type PoolMeter, type Service, type ServiceDirectory } from "./people/data"
 import { ServiceReviewInfo } from "./people/service-review"
 import { activeServiceOwners } from "./people/service-writes"
 import { routeState, StateDot } from "./status/verdict"
@@ -86,18 +86,72 @@ async function transferService({ id, revision }: Service, owner: string): Promis
   if (result?.id !== id || result.owner !== owner || !Number.isSafeInteger(result.revision) || result.revision <= revision) throw responseError(res)
 }
 
-type Failure = { error: PortalError; newer: boolean }
+type TakeBack = { name: string; capability: string }
+type Failure = { error: PortalError; newer: boolean; takeBack?: TakeBack }
 
 // No answer, a broken one, or one from a proxy that lost the gateway: the change may be made.
 const unclear = ({ status }: PortalError) => status < 300 || status === 502 || status === 504
 
-function DecisionFailure({ failure: { error, newer }, ref }: { failure: Failure; ref?: React.Ref<HTMLDivElement> }) {
+function DecisionFailure({ failure: { error, newer, takeBack }, ref }: { failure: Failure; ref?: React.Ref<HTMLDivElement> }) {
   const { t } = useI18n()
   if (originMismatch(error)) return <PortalErrorView ref={ref} error={error} />
+  const message = demoMessage(error.code)
+    ?? (newer ? "inbox.drift_newer"
+      : error.status === 400 || error.status === 404 ? "overview.pending.failed_changed"
+      : unclear(error) ? (takeBack ? "inbox.takeBackUnclear" : "inbox.unclear")
+      : "overview.pending.failed")
+  const args = takeBack && message === "inbox.takeBackUnclear" ? [takeBack.name, takeBack.capability] : []
   return <div ref={ref} tabIndex={ref ? -1 : undefined} role="alert" className="rounded-lg border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive">
-    <p>{t(demoMessage(error.code) ?? (newer ? "inbox.drift_newer" : error.status === 400 || error.status === 404 ? "overview.pending.failed_changed" : unclear(error) ? "inbox.unclear" : "overview.pending.failed"))}</p>
+    <p>{t(message, ...args)}</p>
     {error.requestId && <p className="mt-1 font-mono text-xs">{t("shell.request_id", error.requestId)}</p>}
   </div>
+}
+
+type PoolAlert = { pool: BudgetPool; worst: PoolMeter }
+
+function PoolAlertSection({ alerts }: { alerts: PoolAlert[] }) {
+  const { t, locale } = useI18n()
+  if (alerts.length === 0) return null
+  const adminGroup = t("overview.flow.admin_group")
+  return (
+    <section data-testid="inbox-pools" className="space-y-5">
+      <div className="space-y-1">
+        <div className="flex items-baseline gap-2">
+          <Heading level={2}>{t("inbox.section.pools")}</Heading>
+          <span className={alerts.some((a) => a.worst.tone === "destructive") ? "text-xs font-semibold tabular-nums text-destructive" : "text-xs font-semibold tabular-nums text-warning"}>
+            {formatCount(alerts.length, locale)}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("inbox.watch_hint")}</p>
+      </div>
+      <ul className="divide-y border-y">
+        {alerts.map(({ pool, worst }) => (
+          <li key={pool.group_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold text-foreground">{pool.name || groupLabel(pool.group_id, adminGroup)}</span>
+              <StatusDot
+                tone={worst.tone === "destructive" ? "danger" : "warn"}
+                className={worst.tone === "destructive" ? "text-xs text-destructive tabular-nums" : "text-xs text-warning tabular-nums"}
+                label={`${t(`people.${worst.period}`)} · ${Math.round(worst.pct)}%`}
+              />
+              <span className="w-full text-xs text-muted-foreground tabular-nums">
+                {formatPoolMicros(worst.usedMicros, pool.shared_pool_currency)} / {formatPoolMicros(worst.capMicros, pool.shared_pool_currency)}
+              </span>
+            </div>
+            <Button asChild variant="outline">
+              <a
+                data-testid="inbox-jump-budget"
+                href={withInboxReturn(`/people?groups&budget=${encodeURIComponent(pool.group_id)}&mode=pool`)}
+              >
+                {t("inbox.viewPools")}
+                <ArrowRight />
+              </a>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 export default function InboxPage() {
@@ -114,7 +168,17 @@ export default function InboxPage() {
   const pendingRead = usePortal<Pending>(PENDING_URL, 0, validPending)
   const pending = pendingRead.data
   const watching = pending?.watch.some(i => i.kind === "provider_change")
-  const linkedChange = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("providerChange")
+  const search = typeof window === "undefined" ? "" : window.location.search
+  const linkedChange = panelId(search, "providerChange")
+  // A specific notice wins, even while it loads. Remove the other field
+  // before either panel creates the list entry for Back.
+  React.useLayoutEffect(() => {
+    const params = new URLSearchParams(search)
+    if (!params.has("history") || !params.has("providerChange")) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete(linkedChange ? "history" : "providerChange")
+    window.history.replaceState(window.history.state, "", url)
+  }, [search, linkedChange])
   const reviews = useProviderChanges(undefined, !!(linkedChange || watching ||
     pending?.actionable.some(i => i.kind === "provider_change") || pending?.unknown.includes("provider_change")))
   const [notice, say] = React.useState<{ text: string; approved?: AccessRequest; decided?: boolean; unchanged?: boolean } | null>(null)
@@ -123,11 +187,13 @@ export default function InboxPage() {
   // The row of a decided request goes away with the focus.
   React.useEffect(() => { if (notice?.decided) noticeBox.current?.focus() }, [notice])
   const page = React.useRef<HTMLDivElement>(null)
+  const content = React.useRef<HTMLElement>(null)
   const reviewInbox = useReviewInbox(reviews, pendingRead.reload, setNotice, page)
   const historyTrigger = React.useRef<HTMLButtonElement>(null)
   const driftTrigger = React.useRef<HTMLButtonElement | null>(null)
+  const driftSubmitted = React.useRef(false)
   const historyPanel = usePanelAddress("history", { scroller: page, ready: !pendingRead.loading && !requests.loading && !drift.loading })
-  const showHistory = historyPanel.id === "1"
+  const showHistory = !reviewInbox.panel.id && historyPanel.id === "1"
   const [historyLoaded, setHistoryLoaded] = React.useState(showHistory)
   if (showHistory && !historyLoaded) setHistoryLoaded(true)
   const history = usePortal<InboxRequests>(showHistory || historyLoaded ? "/admin/api/requests" : null)
@@ -205,7 +271,7 @@ export default function InboxPage() {
   const monthZone = namedZone(overview.data?.budget?.month_timezone ?? UTC)
 
   const poolAlerts = React.useMemo(() => {
-    const out: { pool: BudgetPool; worst: ReturnType<typeof groupPoolMeters>[number] }[] = []
+    const out: PoolAlert[] = []
     for (const pool of pools.data?.pools ?? []) {
       const meters = groupPoolMeters(pool)
       const hot = meters.filter((m) => m.tone !== "success").sort((a, b) => b.pct - a.pct)
@@ -232,7 +298,6 @@ export default function InboxPage() {
 
   if (expired) return null
 
-  const adminGroup = t("overview.flow.admin_group")
   const amount = (value: number, currency: string) =>
     money(value, currency || "USD")
 
@@ -276,17 +341,27 @@ export default function InboxPage() {
   }
 
   function startConfirm(next: Confirm) {
+    driftSubmitted.current = false
     setConfirm(next)
     setFailure(null)
     setNotice(null)
   }
 
   function cancelConfirm() {
+    driftSubmitted.current = false
     setConfirm(null)
     setFailure(null)
   }
 
-  async function run(action: () => Promise<void>, versioned = false) {
+  // The trigger or notice can go with its row; keep the focus in the Inbox.
+  function restoreFocus(...targets: (HTMLElement | null | undefined)[]) {
+    const target = targets.find((element) => element?.isConnected)
+    if (target) return target.focus()
+    if (content.current?.isConnected) content.current.focus({ preventScroll: true })
+    else if (historyTrigger.current?.isConnected) historyTrigger.current.focus()
+  }
+
+  async function run(action: () => Promise<void>, versioned = false, takeBack?: TakeBack) {
     setBusy(true)
     setFailure(null)
     try {
@@ -294,7 +369,7 @@ export default function InboxPage() {
       setConfirm(null)
     } catch (err: unknown) {
       const error = err instanceof ApiError ? err : new ApiError(0, "")
-      setFailure({ error, newer: versioned && error.status === 409 })
+      setFailure({ error, newer: versioned && error.status === 409, takeBack })
       // The lists say what is true now.
       if (unclear(error)) readAgain()
     } finally {
@@ -389,7 +464,6 @@ export default function InboxPage() {
     watchUnknown.length > 0 ||
     (driftList !== null && driftList.length > 0) ||
     ownersNeeded.length > 0 ||
-    poolAlerts.length > 0 ||
     nearBudget.length > 0
 
   const confirmingDrift = confirm?.kind === "drift"
@@ -434,7 +508,7 @@ export default function InboxPage() {
         </Button>
       }
     >
-      <div className="flex flex-col gap-6">
+      <section ref={content} tabIndex={-1} aria-label={t("nav.inbox")} data-testid="inbox-content" className="flex flex-col gap-6 outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ReviewPanel inbox={reviewInbox} accounts={accounts} />
         {visibleErrors.map((read, idx) => (
           <PortalErrorView key={idx} error={read.error} retry={read.reload} message={read === drift ? t("inbox.drift_unread") : undefined} />
@@ -452,7 +526,7 @@ export default function InboxPage() {
           >
             <span className="inline-flex min-w-0 items-center gap-2 wrap-anywhere">{!notice.unchanged && <CheckCircle2 aria-hidden className="size-4 shrink-0" />}{notice.text}</span>
             {notice.approved && <Button type="button" variant="link" className="h-auto px-0" data-testid="inbox-take-back" disabled={busy}
-              onClick={() => run(() => takeBack(notice.approved!))}>{t("inbox.takeBack")}</Button>}
+              onClick={() => run(() => takeBack(notice.approved!), false, { name: nameOf(notice.approved!.user), capability: capabilityLabel(notice.approved!.capability) })}>{t("inbox.takeBack")}</Button>}
           </div>
         )}
 
@@ -576,6 +650,8 @@ export default function InboxPage() {
           </div>
         )}
 
+        {poolAlerts.length > 0 && <PoolAlertSection alerts={poolAlerts} />}
+
         {hasWatchGroup && (
           <div className="space-y-5" data-testid="inbox-watch">
             <div className="space-y-1">
@@ -660,43 +736,6 @@ export default function InboxPage() {
               </section>
             )}
 
-            {poolAlerts.length > 0 && (
-              <section data-testid="inbox-pools" className="space-y-3 border-t pt-4">
-                <div className="flex items-baseline gap-2">
-                  <Heading level={3}>{t("inbox.section.pools")}</Heading>
-                  <span className={poolAlerts.some((a) => a.worst.tone === "destructive") ? "text-xs font-semibold tabular-nums text-destructive" : "text-xs font-semibold tabular-nums text-warning"}>
-                    {formatCount(poolAlerts.length, locale)}
-                  </span>
-                </div>
-                <ul className="divide-y border-y">
-                  {poolAlerts.map(({ pool, worst }) => (
-                    <li key={pool.group_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="font-semibold text-foreground">{pool.name || groupLabel(pool.group_id, adminGroup)}</span>
-                        <StatusDot
-                          tone={worst.tone === "destructive" ? "danger" : "warn"}
-                          className={worst.tone === "destructive" ? "text-xs text-destructive tabular-nums" : "text-xs text-warning tabular-nums"}
-                          label={`${t(`people.${worst.period}`)} · ${Math.round(worst.pct)}%`}
-                        />
-                        <span className="w-full text-xs text-muted-foreground tabular-nums">
-                          {formatPoolMicros(worst.usedMicros, pool.shared_pool_currency)} / {formatPoolMicros(worst.capMicros, pool.shared_pool_currency)}
-                        </span>
-                      </div>
-                      <Button asChild variant="outline">
-                        <a
-                          data-testid="inbox-jump-budget"
-                          href={withInboxReturn(`/people?groups&budget=${encodeURIComponent(pool.group_id)}&mode=pool`)}
-                        >
-                          {t("inbox.viewPools")}
-                          <ArrowRight />
-                        </a>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
             {nearBudget.length > 0 && (
               <section data-testid="inbox-budget" className="space-y-3 border-t pt-4">
                 <div className="flex items-baseline gap-2">
@@ -746,7 +785,7 @@ export default function InboxPage() {
             description={t("inbox.zero_desc")}
           />
         )}
-      </div>
+      </section>
 
       <SidePanel panel={{ ...historyPanel, id: showHistory ? "1" : "" }} kind="task"
         title={<>{t("inbox.section.history")}{history.data !== undefined && <span className="ms-2 text-xs font-normal text-muted-foreground tabular-nums">{formatCount(historyItems.length, locale)}</span>}</>}
@@ -772,12 +811,12 @@ export default function InboxPage() {
         failure={failure && <DecisionFailure failure={failure} ref={focusWriteError} />}
         decline={() => { if (declining) void run(() => decide(declining, false, (noteDrafts[declining.id] ?? "").trim())) }}
         close={() => { setDeclining(undefined); setFailure(null) }}
-        afterClose={() => (noticeBox.current ?? declineTrigger.current)?.focus()} />
+        afterClose={() => restoreFocus(noticeBox.current, declineTrigger.current)} />
 
       <Dialog open={!!confirmingDrift} onOpenChange={(open) => { if (!open && !busy) cancelConfirm() }}>
         {confirmingDrift && (
           <DialogContent data-testid="inbox-drift-dialog" showCloseButton={!busy} closeLabel={t("keys.close")}
-            onCloseAutoFocus={(e) => { e.preventDefault(); driftTrigger.current?.focus() }}>
+            onCloseAutoFocus={(e) => { e.preventDefault(); if (driftSubmitted.current) restoreFocus(null); else restoreFocus(driftTrigger.current) }}>
             <DialogHeader>
               <DialogTitle>{t("overview.pending.confirm_drift")}</DialogTitle>
               <DialogDescription>{t("overview.pending.confirm_drift_body")}</DialogDescription>
@@ -807,7 +846,7 @@ export default function InboxPage() {
             <DialogFooter className="flex-row justify-end">
               <Button type="button" variant="outline" disabled={busy} onClick={cancelConfirm}>{t("overview.pending.cancel")}</Button>
               <Button type="button" data-testid="inbox-drift-confirm" disabled={busy}
-                onClick={() => run(() => approveDrift(confirmingDrift), true)}>
+                onClick={() => { driftSubmitted.current = true; void run(() => approveDrift(confirmingDrift), true) }}>
                 {t("overview.pending.allow_version")}
               </Button>
             </DialogFooter>

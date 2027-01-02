@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func readSharedUse(t *testing.T, e *env, group string) map[string]string {
@@ -135,7 +135,7 @@ func TestListsNameARefusalByALimit(t *testing.T) {
 			{meter.Row{Status: "denied", Error: access.ErrBudget.Error() + ": " + quota.PausedText}, causeSpendingPaused},
 			{meter.Row{Status: "error", Error: access.ErrNotEntitled.Error()}, ""},
 			{meter.Row{Status: "error", Error: "key_budget_exceeded"}, causeKeyLimit},
-			// The provider's own words are no limit of Portico.
+			// The provider's own words are no limit of Tollarch.
 			{meter.Row{Status: "error", Error: "budget of the provider is used up", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429}}}, ""},
 		} {
 			for _, user := range []string{"bob", job} {
@@ -152,7 +152,7 @@ func TestListsNameARefusalByALimit(t *testing.T) {
 			}
 		}
 		// A damaged list proves neither that a provider received the request
-		// nor that Portico refused it. Keep the link for this caller only.
+		// nor that Tollarch refused it. Keep the link for this caller only.
 		for _, user := range []string{"bob", job} {
 			id := user + "-damaged"
 			recordRequests(t, e, meter.Row{Time: now.Add(-time.Minute), User: user, RequestID: id,

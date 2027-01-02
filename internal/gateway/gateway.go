@@ -23,24 +23,24 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/ext"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/seal"
-	"github.com/caoergou/portico/internal/skills"
-	"github.com/caoergou/portico/plugins/archive"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/ext"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/seal"
+	"github.com/caoergou/tollarch/internal/skills"
+	"github.com/caoergou/tollarch/plugins/archive"
 )
 
 // Version is set at build time.
@@ -77,7 +77,6 @@ type Gateway struct {
 	guardrails       guardrailPolicyState
 	affinity         affinityRuntime
 	traffic          trafficRuntime
-	compliance       complianceRuntime
 	hasKeyring       bool
 	probeKey         [32]byte
 	pinKey           [32]byte
@@ -121,9 +120,12 @@ type Call struct {
 	sessionPaused      bool
 	guardBlocked       bool
 	quotaHeld          bool
-	holdRates          map[string]float64 // nil only when this attempt placed no hold
-	ledgerAck          chan<- error       // optional receipt for operations that publish a reference to this call
-	ledgerIntentID     string             // 有意图的调用只更新原行
+	holdRates          map[string]float64   // nil only when this attempt placed no hold
+	ledgerAck          chan<- error         // optional receipt for operations that publish a reference to this call
+	ledgerIntentID     string               // 有意图的调用只更新原行
+	intent             *meter.AttemptIntent // as the ledger stored it; nil without an event sink
+	settled            *meter.LedgerEvent   // what the ledger made of it; nil without a sink or when this call did not settle it
+	managedRoute       bool                 // the capability is a managed deployment, not a static provider named "managed"; false without a sink
 	quotaExempt        bool
 	otelSupplierID     *string // Endpoint vendor for GenAI metrics, including an explicit unknown.
 	RequestID          string
@@ -145,6 +147,7 @@ type Call struct {
 	native             nativeCost
 	priceSource        string
 	costPending        bool
+	costEstimated      bool
 	quotaUse           map[string]float64 // what a failed call takes from the daily quotas
 	contextTierApplied int
 	archiveSession     *archive.CaptureSession
@@ -153,7 +156,7 @@ type Call struct {
 }
 
 func configSessionSecret(cfg *config.Config) string {
-	if s := os.Getenv("PORTICO_SESSION_SECRET"); len(s) >= 32 {
+	if s := os.Getenv("TOLLARCH_SESSION_SECRET"); len(s) >= 32 {
 		return s
 	}
 	if cfg != nil && cfg.OIDC != nil {
@@ -200,13 +203,12 @@ func NewWithRuntime(cfg *config.Config, accessSvc *access.Service, plugins []*ma
 	g.ApplyRuntimeKeys(kr, sessionSecret)
 	g.initAffinity()
 	g.initTraffic()
-	g.initCompliance()
 	g.initArchive()
 	g.memberVisibility.show = true // 无存储时的默认值；挂库后以持久化值为准，读取失败按隐藏处理
 	g.SetPlugins(plugins)
 	g.installBuiltins()
 	g.mcpServer = &mcp.Server{
-		Name: "portico", Version: Version, OnDemandOver: 40, Provider: mcpProvider{g},
+		Name: "tollarch", Version: Version, OnDemandOver: 40, Provider: mcpProvider{g},
 		Instructions: g.mcpInstructions, WriteToolError: writeMCPBillingError,
 	}
 	return g
@@ -340,12 +342,13 @@ func (g *Gateway) installBuiltins() {
 			defer g.slots.recorded(c)
 		}
 		var err error
+		var row meter.Row
 		if c.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
 			source := meter.SourceFrom(ctx)
-			teamID, runID := meter.BillingAttribution(ctx, task.hash)
-			row := meter.Row{
-				TeamID: teamID, RunID: runID,
+			billingGroupID, runID := meter.BillingAttribution(ctx, task.hash)
+			row = meter.Row{
+				BillingGroupID: billingGroupID, RunID: runID,
 				Refusal:  c.refusal,
 				ClientIP: source.IP, ClientVersion: source.Version, Origin: source.Origin, Tested: c.tested,
 				SessionKeyHash: task.hash, SessionSource: task.source,
@@ -354,7 +357,7 @@ func (g *Gateway) installBuiltins() {
 				RequestedModel: c.RequestedModel, SlotRevision: c.slotRevision, UpstreamModel: c.UpstreamModel,
 				LatencyMS: time.Since(c.Started).Milliseconds(), Upload: meter.UploadFrom(ctx), Dims: c.Dims, Attempts: c.Attempts, Skipped: c.Skipped,
 				PrincipalKind: c.Principal.LedgerKind(), QuotaExempt: c.quotaExempt,
-				Microdollars: c.microdollars, Currency: c.currency, PriceSource: c.priceSource, CostPending: c.costPending,
+				Microdollars: c.microdollars, Currency: c.currency, PriceSource: c.priceSource, CostPending: c.costPending, CostEstimated: c.costEstimated,
 				ContextTierApplied: c.contextTierApplied,
 			}
 			if g.PublicDemo != nil {
@@ -385,6 +388,16 @@ func (g *Gateway) installBuiltins() {
 			g.Access.Consume(c.Principal, c.Capability, pricing.Quantities(c.Dims))
 		} else if c.quotaUse != nil {
 			g.Access.Consume(c.Principal, c.Capability, c.quotaUse)
+		}
+		// One event for each record whose write the ledger acknowledged. When a
+		// write ends in an error, the record can be stored all the same: the event
+		// is left out and logged, never guessed (docs/plugin-model.md).
+		// Here and not in a listener of its own: listeners run side by side, and
+		// an event must not come before its row.
+		if g.MeterOut.HasSinks() {
+			if ev, ok := g.callMeterEvent(ctx, c, row, err); ok {
+				g.emitMeterEvent(ev)
+			}
 		}
 		if c.ledgerAck != nil {
 			c.ledgerAck <- err
@@ -462,28 +475,29 @@ func bindRecordedRequestID(ctx context.Context, id string) {
 	defer b.mu.Unlock()
 	b.id = id
 	if !b.written && b.header != nil {
-		b.header.Set("X-Portico-Request-Id", id)
+		b.header.Set("X-Tollarch-Request-Id", id)
 	}
 }
 
 func (g *Gateway) begin(ctx context.Context, p *access.Principal, capability string) (*Call, error) {
-	return g.beginCall(ctx, p, capability, "", recordedClient(ctx), 0)
+	return g.beginCall(ctx, p, capability, "", recordedClient(ctx), 0, false)
 }
 
-func (g *Gateway) beginModel(w http.ResponseWriter, r *http.Request, id, asked string, slotRevision int64) (*Call, error) {
+func (g *Gateway) beginModel(w http.ResponseWriter, r *http.Request, id, asked string, slotRevision int64, managed bool) (*Call, error) {
 	ctx := r.Context()
-	c, err := g.beginCall(ctx, principalFrom(ctx), "model:"+id, asked, recordedClient(ctx), slotRevision)
+	c, err := g.beginCall(ctx, principalFrom(ctx), "model:"+id, asked, recordedClient(ctx), slotRevision, managed)
 	if c != nil {
-		w.Header().Set("X-Portico-Request-Id", c.RequestID)
+		w.Header().Set("X-Tollarch-Request-Id", c.RequestID)
 	}
 	return c, err
 }
 
-func (g *Gateway) beginCall(ctx context.Context, p *access.Principal, capability, requestedModel, client string, slotRevision int64) (*Call, error) {
+// managed is kept only for a meter sink, which names a managed model without its prefix.
+func (g *Gateway) beginCall(ctx context.Context, p *access.Principal, capability, requestedModel, client string, slotRevision int64, managed bool) (*Call, error) {
 	if g.Cfg.Profile == "selfhost" && g.Ledger.WriteError() != nil {
 		return nil, errLedgerUnavailable
 	}
-	c := &Call{RequestID: newID(), Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision, Started: time.Now()}
+	c := &Call{RequestID: newID(), Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision, Started: time.Now(), managedRoute: managed && g.MeterOut.HasSinks()}
 	bindRecordedRequestID(ctx, c.RequestID)
 	if err := g.checkCallPolicy(ctx, c); err != nil {
 		c.deny(err)
@@ -619,7 +633,15 @@ func (g *Gateway) dataPlaneAuth(next http.HandlerFunc) http.HandlerFunc {
 
 func (g *Gateway) dataPlaneAuthWith(fail func(http.ResponseWriter, error), next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, err := g.Access.AuthenticateRequest(r)
+		var (
+			p   *access.Principal
+			err error
+		)
+		if requestNeedsBillingGroup(r) {
+			p, err = g.Access.AuthenticateRequestWithBilling(r)
+		} else {
+			p, err = g.Access.AuthenticateRequest(r)
+		}
 		if err != nil {
 			fail(w, err)
 			return
@@ -653,7 +675,7 @@ func (g *Gateway) portalAuth(next http.HandlerFunc) http.HandlerFunc {
 	return g.portalAuthWith(writeErr, next)
 }
 
-const portalClient = "Portico"
+const portalClient = "Tollarch"
 
 func (g *Gateway) portalAuthWith(onErr func(http.ResponseWriter, error), next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -681,27 +703,44 @@ func (g *Gateway) portalAuthWith(onErr func(http.ResponseWriter, error), next ht
 	}
 }
 
+func requestNeedsBillingGroup(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	switch r.URL.Path {
+	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech",
+		"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
+		"/portal/api/try", "/portal/api/try/chat/completions", "/portal/api/try/responses",
+		"/portal/api/try/messages", "/portal/api/try/decisions":
+		return true
+	default:
+		return false
+	}
+}
+
 func (g *Gateway) requestBillingContext(r *http.Request, p *access.Principal) (context.Context, error) {
 	ctx := context.WithValue(r.Context(), ctxKey{}, p)
 	if r.Method != http.MethodPost {
 		return ctx, nil
 	}
-	switch r.URL.Path {
-	case "/mcp":
+	if r.URL.Path == "/mcp" {
 		ctx = g.withTask(r.WithContext(ctx), nil).Context()
 		// MCP also serves discovery and notifications. Resolve only when a
 		// tool reaches metering, and use the same result for the whole request.
 		return g.deferBillingGroup(ctx, p), nil
-	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech":
-		ctx = g.withTask(r.WithContext(ctx), nil).Context()
-	case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
-		"/portal/api/try", "/portal/api/try/chat/completions", "/portal/api/try/responses",
-		"/portal/api/try/messages", "/portal/api/try/decisions":
-		// The handlers resolve task headers together with body markers.
-	default:
-		return ctx, nil
 	}
-	return g.withBillingGroup(ctx, p)
+	if requestNeedsBillingGroup(r) {
+		// Model handlers refine task attribution with body markers once decoded.
+		return g.withHeaderAttribution(r.WithContext(ctx))
+	}
+	return ctx, nil
+}
+
+// Capture the authenticated caller's task and billing group even if the
+// upload stops before the handler can decode the body.
+func (g *Gateway) withHeaderAttribution(r *http.Request) (context.Context, error) {
+	ctx := g.withTask(r, nil).Context()
+	return g.withBillingGroup(ctx, principalFrom(ctx))
 }
 
 type deferredBillingGroupKey struct{}
@@ -729,6 +768,9 @@ func (g *Gateway) withBillingGroup(ctx context.Context, p *access.Principal) (co
 }
 
 func (g *Gateway) billingGroup(ctx context.Context, p *access.Principal) (string, error) {
+	if group, ok := p.CachedPrimaryBillingGroup(); ok {
+		return group, nil
+	}
 	group, err := g.Access.GetPrimaryBillingGroup(ctx, p.User)
 	if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrNoStore) {
 		return "", nil
@@ -747,7 +789,15 @@ func (g *Gateway) authenticatePortal(r *http.Request) (*access.Principal, bool, 
 		return g.sessionPrincipal(r)
 	}
 	if key := access.BearerKey(r); key != "" || g.Auth == nil {
-		p, err := g.Access.AuthenticateRequest(r)
+		var (
+			p   *access.Principal
+			err error
+		)
+		if requestNeedsBillingGroup(r) {
+			p, err = g.Access.AuthenticateRequestWithBilling(r)
+		} else {
+			p, err = g.Access.AuthenticateRequest(r)
+		}
 		if err == nil && p.Kind == access.PrincipalKindService {
 			return nil, false, access.ErrNotEntitled
 		}
@@ -761,7 +811,12 @@ func (g *Gateway) sessionPrincipal(r *http.Request) (*access.Principal, bool, er
 	if err != nil {
 		return nil, false, err
 	}
-	p, err := g.Access.PrincipalFor(s.User)
+	var p *access.Principal
+	if requestNeedsBillingGroup(r) {
+		p, err = g.Access.PrincipalForWithBilling(s.User)
+	} else {
+		p, err = g.Access.PrincipalFor(s.User)
+	}
 	if err == nil {
 		g.sessionActive(r, s)
 	}
@@ -880,7 +935,7 @@ func sameOriginRequest(r *http.Request, publicURL string) bool {
 func (g *Gateway) reportOriginMismatch(w http.ResponseWriter, r *http.Request) bool {
 	origins := r.Header.Values("Origin")
 	if r.Method == http.MethodGet {
-		origins = r.Header.Values("X-Portico-Console-Origin")
+		origins = r.Header.Values("X-Tollarch-Console-Origin")
 		if sent := r.Header.Values("Origin"); len(sent) != 0 &&
 			(len(sent) != 1 || len(origins) != 1 || sent[0] != origins[0]) {
 			return false
@@ -914,7 +969,7 @@ func (g *Gateway) reportOriginMismatch(w http.ResponseWriter, r *http.Request) b
 	ensureRequestID(w)
 	w.Header().Set("Cache-Control", "no-store")
 	slog.Warn("console origin mismatch", "expected_origin", expected, "received_origin", got,
-		"request_id", w.Header().Get("X-Portico-Request-Id"))
+		"request_id", w.Header().Get("X-Tollarch-Request-Id"))
 	writeActionableError(w, http.StatusForbidden, "origin_mismatch", "origin_mismatch", false, originMismatch(expected))
 	return true
 }
@@ -1003,7 +1058,7 @@ func errStatus(h http.Header, err error) (int, string) {
 		status, typ = http.StatusServiceUnavailable, "missing_exchange_rate"
 	case errors.Is(err, quota.ErrNoBound):
 		status, typ = http.StatusBadRequest, "request_cost_unbounded"
-	case errors.Is(err, errBadRequest):
+	case errors.Is(err, errBadRequest), errors.Is(err, category.ErrSearchInput):
 		status, typ = http.StatusBadRequest, "invalid_request"
 	case errors.Is(err, errLedgerUnavailable), errors.Is(err, access.ErrStoreUnreadable):
 		status, typ = http.StatusServiceUnavailable, "ledger_unavailable"
@@ -1038,13 +1093,19 @@ const (
 	DefaultMaxHeaderBytes    = 32 << 10
 )
 
-// NewHTTPServer returns an http.Server with defensive gateway timeouts and limits.
+// NewHTTPServer returns an http.Server with defensive gateway timeouts, limits,
+// and support for HTTP/1.1, TLS HTTP/2, and unencrypted prior-knowledge HTTP/2 (h2c).
 func (g *Gateway) NewHTTPServer(addr string) *http.Server {
 	// 加载持久化设置后才开始接流量；读取失败时后续请求仍按隐藏处理并重试。
 	g.visibility()
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetHTTP2(true)
+	protocols.SetUnencryptedHTTP2(true)
 	return &http.Server{
 		Addr:              addr,
 		Handler:           g.Handler(),
+		Protocols:         protocols,
 		ReadHeaderTimeout: DefaultReadHeaderTimeout,
 		ReadTimeout:       DefaultReadTimeout,
 		IdleTimeout:       DefaultIdleTimeout,
@@ -1059,10 +1120,12 @@ func bodyLimitForRequest(r *http.Request) int64 {
 		return maxAudioUploadBytes
 	case path == "/v1/audio/speech":
 		return maxAudioSpeechBytes
+	case path == "/v1/decisions":
+		return maxDecisionRequestBytes
 	case path == "/v1/chat/completions", path == "/v1/messages", path == "/v1/messages/count_tokens", path == "/v1/responses", path == "/v1/embeddings", path == "/v1/rerank",
 		strings.HasPrefix(path, "/v1beta/models/"),
 		path == "/portal/api/try/chat/completions", path == "/portal/api/try/messages", path == "/portal/api/try/responses":
-		return 16 << 20
+		return modelRequestBodyBytes
 	case path == "/mcp", strings.HasPrefix(path, "/mcp/"):
 		return 4 << 20
 	case path == "/admin/api/connections", strings.HasPrefix(path, "/admin/api/connections/"):
@@ -1082,7 +1145,7 @@ func limitRequestBodies(next http.Handler) http.Handler {
 }
 
 func (g *Gateway) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	if expected := strings.TrimSpace(os.Getenv("PORTICO_METRICS_TOKEN")); expected != "" {
+	if expected := strings.TrimSpace(os.Getenv("TOLLARCH_METRICS_TOKEN")); expected != "" {
 		got := ""
 		if h := r.Header.Get("Authorization"); len(h) >= 7 && strings.EqualFold(h[:7], "Bearer ") {
 			got = strings.TrimSpace(h[7:])
@@ -1104,7 +1167,7 @@ func (g *Gateway) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" || r.Header.Get("X-Real-IP") != "" {
-		writeErr(w, fmt.Errorf("%w: forwarded metrics requests require PORTICO_METRICS_TOKEN", access.ErrNotEntitled))
+		writeErr(w, fmt.Errorf("%w: forwarded metrics requests require TOLLARCH_METRICS_TOKEN", access.ErrNotEntitled))
 		return
 	}
 	if !isLoopbackRemoteAddr(r.RemoteAddr) {
@@ -1153,20 +1216,20 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 
 		mux.HandleFunc("GET /v1/models", g.dataPlaneAuth(g.handleModels))
 		mux.HandleFunc("GET /v1/me/limits", g.dataPlaneMethodAuth(false, "Authorization, X-API-Key, Cookie", g.handleMeLimits))
-		mux.HandleFunc("POST /v1/chat/completions", g.dataPlaneAuth(g.modelHandler(chatAPI)))
-		mux.HandleFunc("POST /v1/responses", g.dataPlaneAuth(g.modelHandler(responsesAPI)))
-		mux.HandleFunc("POST /v1/embeddings", g.dataPlaneAuth(g.handleEmbeddings))
-		mux.HandleFunc("POST /v1/rerank", g.dataPlaneAuth(g.handleRerank))
-		mux.HandleFunc("POST /v1/decisions", g.dataPlaneAuth(g.handleDecisions))
-		mux.HandleFunc("POST /v1/messages", g.dataPlaneAuthWith(writeAnthropicErr, g.modelHandler(messagesAPI)))
-		mux.HandleFunc("POST /v1/messages/count_tokens", g.dataPlaneAuthWith(writeAnthropicErr, g.handleCountTokens))
+		mux.HandleFunc("POST /v1/chat/completions", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.modelHandler(chatAPI))))
+		mux.HandleFunc("POST /v1/responses", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.modelHandler(responsesAPI))))
+		mux.HandleFunc("POST /v1/embeddings", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.handleEmbeddings)))
+		mux.HandleFunc("POST /v1/rerank", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.handleRerank)))
+		mux.HandleFunc("POST /v1/decisions", g.dataPlaneAuth(g.withModelGzip(maxDecisionRequestBytes, false, g.handleDecisions)))
+		mux.HandleFunc("POST /v1/messages", g.dataPlaneAuthWith(writeAnthropicErr, g.withModelGzip(modelRequestBodyBytes, true, g.modelHandler(messagesAPI))))
+		mux.HandleFunc("POST /v1/messages/count_tokens", g.dataPlaneAuthWith(writeAnthropicErr, g.withModelGzip(modelRequestBodyBytes, true, g.handleCountTokens)))
 		mux.HandleFunc("POST /v1/audio/transcriptions", g.dataPlaneAuth(g.handleAudioTranscriptions))
 		mux.HandleFunc("POST /v1/audio/translations", g.dataPlaneAuth(g.handleAudioTranslations))
 		mux.HandleFunc("POST /v1/audio/speech", g.dataPlaneAuth(g.handleAudioSpeech))
 		// 原生 Gemini 数据面路由；?key= 拦截已在 ServeMux 前置中间件统一执行。
 		for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
 			mux.HandleFunc(m+" /v1beta/models", g.dataPlaneAuth(g.handleGeminiModels))
-			mux.HandleFunc(m+" /v1beta/models/", g.dataPlaneAuth(g.handleGeminiModelAction))
+			mux.HandleFunc(m+" /v1beta/models/", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.handleGeminiModelAction)))
 			mux.HandleFunc(m+" /v1beta", g.dataPlaneAuth(g.handleGeminiNotFound))
 			mux.HandleFunc(m+" /v1beta/", g.dataPlaneAuth(g.handleGeminiNotFound))
 		}
@@ -1179,7 +1242,7 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 
 	}
 	if !g.servesControlPlane() {
-		return logRequests(g.recordSource(limitRequestBodies(g.rejectGeminiQueryKeyHandler(mux))))
+		return g.logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.rejectGeminiQueryKeyHandler(mux)))))
 	}
 	mux.HandleFunc("GET /setup.html", setupNotFound)
 	mux.HandleFunc("GET /setup", g.handleSetup)
@@ -1291,6 +1354,7 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 	mux.HandleFunc("PUT /admin/api/connections/{id}", g.channelAdmin(g.handleSaveConnection))
 	mux.HandleFunc("GET /admin/api/connections/{id}/subscription-operations/{operation}", g.channelAdmin(g.handleSubscriptionOperation))
 	mux.HandleFunc("POST /admin/api/connections/{id}/subscription-preview", g.memberKeysAdmin(g.handleSubscriptionPreview))
+	mux.HandleFunc("POST /admin/api/connections/{id}/official-pricing/preview", g.channelAdmin(g.handlePreviewOfficialPricing))
 	mux.HandleFunc("POST /admin/api/connections/{id}/sync", g.channelAdmin(g.handleConnectionSync))
 	mux.HandleFunc("POST /admin/api/connections/{id}/publish", g.channelAdmin(g.handleConnectionPublish))
 	mux.HandleFunc("POST /admin/api/channels", g.channelAdmin(g.handleSaveChannel))
@@ -1405,20 +1469,24 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 
 	mux.Handle("GET /", portalHandler())
 	if g.PublicDemo != nil {
-		return g.publicHandler(mux)
+		return g.withExtSnapshot(g.publicHandler(mux))
 	}
-	return logRequests(g.recordSource(limitRequestBodies(g.setupGate(g.rejectGeminiQueryKeyHandler(mux)))))
+	return g.logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.setupGate(g.rejectGeminiQueryKeyHandler(mux))))))
 }
 
 func isModelPath(path string) bool { return strings.HasPrefix(path, "/v1/") || isGeminiPath(path) }
 
 func logRequests(h http.Handler) http.Handler {
+	return (*Gateway)(nil).logRequests(h)
+}
+
+func (g *Gateway) logRequests(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ctx, binding := withResponseBinding(r.Context(), w.Header())
 		binding.locale = negotiateServerLocale(r.Header.Get("Accept-Language"))
 		sw := &statusWriter{ResponseWriter: w, status: 200, errorLang: binding.locale, modelAPI: isModelPath(r.URL.Path), binding: binding}
-		r = measureUpload(r.WithContext(ctx))
+		r = g.measureUpload(sw, r.WithContext(ctx))
 		h.ServeHTTP(sw, r)
 		binding.markWritten()
 		if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
@@ -1430,7 +1498,7 @@ func logRequests(h http.Handler) http.Handler {
 				path = "/v1beta/models/{model}"
 			}
 			attrs := []any{"method", r.Method, "path", path, "status", sw.status, "ms", time.Since(start).Milliseconds(),
-				"request_id", sw.Header().Get("X-Portico-Request-Id")}
+				"request_id", sw.Header().Get("X-Tollarch-Request-Id")}
 			if u := meter.UploadFrom(r.Context()); u != nil {
 				attrs = append(attrs, "body_bytes", u.Bytes, "upload_ms", u.MS)
 			}
@@ -1465,6 +1533,7 @@ func (s *statusWriter) Flush() {
 		f.Flush()
 	}
 }
+func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // --- capability listing (shared by portal, /v1/models and MCP) ---
 
@@ -1486,12 +1555,13 @@ type Capability struct {
 	Provider         string              `json:"provider,omitempty"` // models: who serves it
 	Model            string              `json:"model,omitempty"`    // models: name without the provider
 	ClaudeCode       bool                `json:"claude_code,omitempty"`
+	CodexWebSearch   bool                `json:"codex_web_search,omitempty"`
 	ClientProtocols  []string            `json:"client_protocols,omitempty"`
 	ModelProfile     *memberModelProfile `json:"model_profile,omitempty"`
 	Priority         int                 `json:"priority,omitempty"`
 	Context          int                 `json:"context,omitempty"`
 	Prices           []PriceLine         `json:"prices,omitempty"`
-	Vendors          []Vendor            `json:"vendors,omitempty"` // tool categories, in the order Portico tries them
+	Vendors          []Vendor            `json:"vendors,omitempty"` // tool categories, in the order Tollarch tries them
 	Tools            []ToolInfo          `json:"tools,omitempty"`   // MCP servers
 	DataLeavesRegion *bool               `json:"data_leaves_region,omitempty"`
 	Egress           string              `json:"egress,omitempty"`
@@ -1611,7 +1681,7 @@ func (g *Gateway) Capabilities(ctx context.Context, p *access.Principal) []Capab
 						profile = memberProfile(&record, nil)
 					}
 				}
-				out = append(out, Capability{ID: cid, Kind: "model", Name: id, Plugin: m.ID, Available: len(protocols) > 0, ClientProtocols: protocols, ClaudeCode: len(protocols) > 0 && m.Upstream.Protocol == "anthropic", Missing: miss,
+				out = append(out, Capability{ID: cid, Kind: "model", Name: id, Plugin: m.ID, Available: len(protocols) > 0, ClientProtocols: protocols, ClaudeCode: len(protocols) > 0 && m.Upstream.Protocol == "anthropic", CodexWebSearch: len(protocols) > 0 && g.routeSupportsCodexWebSearch(candidate{id: cid, m: m, upstream: name, providerID: m.Provider()}), Missing: miss,
 					Entitled: entitled, ModelProfile: profile, Limits: g.Access.Limits(p, cid), Credential: credentialOf(m),
 					Provider: m.Provider(), Model: name, Priority: m.Priority, Context: contextSize, Prices: prices,
 					DataLeavesRegion: leaves(m), Egress: m.SupplyString("egress")})
@@ -1700,11 +1770,12 @@ func (g *Gateway) Capabilities(ctx context.Context, p *access.Principal) []Capab
 // checkBudget fails when a caller has no headroom under any effective limit.
 func (g *Gateway) checkBudget(ctx context.Context, p *access.Principal) error {
 	return g.withQuotaPolicy(ctx, p, func(tx access.QuotaTx, policy quotaPolicy) error {
+		now := g.router().nowTime()
 		if len(policy.limits) > 0 {
 			if tx == nil || !g.Ledger.HasStore() {
 				return errLedgerUnavailable
 			}
-			err := quota.CheckAvailableInTx(ctx, tx, p.User, time.Now(), policy.calendar, policy.limits, policy.rates)
+			err := quota.CheckAvailableInTx(ctx, tx, p.User, now, policy.calendar, policy.limits, policy.rates)
 			if err != nil && !errors.Is(err, access.ErrBudget) && !errors.Is(err, quota.ErrMissingExchangeRate) {
 				return errLedgerUnavailable
 			}
@@ -1712,7 +1783,7 @@ func (g *Gateway) checkBudget(ctx context.Context, p *access.Principal) error {
 				return err
 			}
 		}
-		_, err := g.checkScopedKeyAndSharedPoolsTx(ctx, tx, &Call{Principal: p, Started: g.router().nowTime()}, "USD", func() (int64, error) { return 0, nil }, policy)
+		_, err := g.checkScopedKeyAndSharedPoolsTx(ctx, tx, &Call{Principal: p, Started: now}, "USD", func() (int64, error) { return 0, nil }, policy)
 		if err != nil && !errors.Is(err, access.ErrBudget) && !errors.Is(err, quota.ErrMissingExchangeRate) {
 			return errLedgerUnavailable
 		}

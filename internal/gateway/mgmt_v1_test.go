@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestMgmtV1OpenAPIContract(t *testing.T) {
@@ -214,7 +214,7 @@ func TestMgmtV1IntegrationTokensAndBoundaries(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/does-not-exist", nil)
 	r.AddCookie(f.admin)
 	w := httptest.NewRecorder()
-	f.g.Handler().ServeHTTP(w, r)
+	f.requestHandler().ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("unknown /api/v1/ route = %d, want 404", w.Code)
 	}

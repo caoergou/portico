@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Contain repeated calls and resume only unfinished work.">
+  <title>Stop repeated charges — Tollarch Docs</title>
+  <link rel="canonical" href="https://tollarch.itseric.dev/site-docs/agent-budget.html">
+  <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://tollarch.itseric.dev/site-docs/agent-budget.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://tollarch.itseric.dev/zh/site-docs/agent-budget.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../guide/agent-budget.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/agent-budget.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Tollarch</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+          <li><a href="shared-budget.html">Check a shared budget</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="coding-budget.html">Claude Code and Codex budgets</a></li>
+          <li><a href="agent-budget.html" class="active">Stop repeated charges</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="facts.html">Tollarch at a glance</a></li>
+          <li><a href="faq.html">Frequently asked questions</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="litellm-alternative.html">A LiteLLM migration trial</a></li>
+          <li><a href="gateway-trial.html">Compare four gateways</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/agent-budget.md">docs/guide/agent-budget.md</a></div>
+      <h1 id="what-to-do-when-an-agent-keeps-spending">What to do when an agent keeps spending</h1>
+<p><a href="../zh/site-docs/agent-budget.html">简体中文</a></p>
+<p>If you see repeated paid calls from a scheduled job, stop the job in its scheduler. Tollarch controls new requests through the gateway. It cannot stop the process or cancel an operation the provider already accepted.</p>
+<h2 id="contain-the-next-call">Contain the next call</h2>
+<ul>
+<li><strong>Job owner.</strong> Pause retries at the source. Keep the request ID, time and error code. Do not post credentials or prompts. Check whether the job also has a direct provider connection.</li>
+<li><strong>Administrator.</strong> Find the caller in <strong>Request records</strong>. Verify the owner before disabling the affected <a href="member-setup.html">service account</a>. Other jobs using it will also lose access. Leave unrelated personal keys alone.</li>
+<li><strong>Before restarting.</strong> Use a separate service account for this job. Grant only the needed models. Confirm the account has an applicable <a href="limits-and-billing.html">limit</a>. The default limit for people does not cover service accounts.</li>
+</ul>
+<h2 id="explain-the-charge">Explain the charge</h2>
+<p>Use the gateway's <code>X-Tollarch-Request-Id</code> to inspect each request. If you supply a fresh <code>X-Tollarch-Run-Id</code> for a job run, reuse that marker across its requests and change it for the next run. Check which calls were really part of this run before adding them up.</p>
+<table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Interpretation</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First attempt refused locally with <code>402 budget_exhausted</code></td>
+<td>No provider charge for that attempt</td>
+<td>Check spent, held and required amounts before retrying.</td>
+</tr>
+<tr>
+<td>A fallback was refused</td>
+<td>An earlier attempt may have cost money</td>
+<td>Review all attempts under the request ID.</td>
+</tr>
+<tr>
+<td>The provider may have accepted a call but usage is missing</td>
+<td>Charge unknown</td>
+<td>Check the provider's records before replaying any work.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="resume-only-unfinished-work">Resume only unfinished work</h2>
+<p>In the <a href="shared-budget.html">simulated weekly report</a>, eight requests had already cost $0.898 when the ninth was refused. Restarting from the beginning could repeat the first eight charges. After fixing the limit and checking that the first eight steps completed, resume at the refused step if the job supports it. Keep retries bounded in the job itself and <a href="inspect-request.html">check the next request</a>.</p>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="coding-budget.html"><small>Previous</small><strong>← Claude Code and Codex budgets</strong></a>
+      <a class="pager-link pager-next" href="inspect-request.html"><small>Next</small><strong>Investigate a request →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#contain-the-next-call">Contain the next call</a></li>
+<li><a href="#explain-the-charge">Explain the charge</a></li>
+<li><a href="#resume-only-unfinished-work">Resume only unfinished work</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="../sitemap.xml">Sitemap</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+</script>
+</body>
+</html>

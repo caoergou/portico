@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
 )
 
 func cutoverRoutes(t *testing.T, e *env) (*atomic.Int32, *atomic.Int32) {
@@ -32,7 +32,7 @@ func checkCutoverRequest(t *testing.T, e *env, a, b *atomic.Int32) {
 	t.Helper()
 	w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 200)
 	ev := limitsLedgerEvent(t, e, w)
-	if a.Load() != 0 || b.Load() != 1 || ev.UserID != "bob" || ev.RequestedModel != "portico/coding" ||
+	if a.Load() != 0 || b.Load() != 1 || ev.UserID != "bob" || ev.RequestedModel != "tollarch/coding" ||
 		ev.SlotRevision != 2 || ev.Capability != "model:managed/beta" || ev.UpstreamModel != "beta" ||
 		ev.Microdollars == nil || *ev.Microdollars != 36 || ev.CostPending {
 		t.Fatalf("expected one call priced at the replacement rate, hits %d/%d, row %+v", a.Load(), b.Load(), ev)
@@ -46,7 +46,7 @@ func TestPostgresSlotCutover(t *testing.T) {
 	a, b := cutoverRoutes(t, admin)
 	proxy := postgresFixture(t, dsn)
 	saveReviewedSlot(t, admin, updateCoding, getSlotDecision(t, admin, updateCoding), 200)
-	if cached, ok := proxy.g.lookupSlot("portico/coding"); !ok || cached.Revision != 1 || cached.PrimaryModel != "alpha" {
+	if cached, ok := proxy.g.lookupSlot("tollarch/coding"); !ok || cached.Revision != 1 || cached.PrimaryModel != "alpha" {
 		t.Fatal("the proxy must still have the old binding")
 	}
 	checkCutoverRequest(t, proxy, a, b)
@@ -69,8 +69,8 @@ func TestSlotCutoverBeforeIntent(t *testing.T) {
 	}{
 		{"chat", "/v1/chat/completions", slotChat},
 		{"held", "/v1/chat/completions", slotChat},
-		{"embedding", "/v1/embeddings", `{"model":"portico/coding","input":"hello"}`},
-		{"speech", "/v1/audio/speech", `{"model":"portico/coding","input":"hello","voice":"alloy"}`},
+		{"embedding", "/v1/embeddings", `{"model":"tollarch/coding","input":"hello"}`},
+		{"speech", "/v1/audio/speech", `{"model":"tollarch/coding","input":"hello","voice":"alloy"}`},
 		{"transcription", "/v1/audio/transcriptions", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,13 +89,13 @@ func TestSlotCutoverBeforeIntent(t *testing.T) {
 			})
 			body, contentType := []byte(tc.body), "application/json"
 			if tc.name == "transcription" {
-				body, contentType = makeMultipartBody(t, map[string]string{"model": "portico/coding"}, "file", "sample.wav", []byte("RIFFmock"))
+				body, contentType = makeMultipartBody(t, map[string]string{"model": "tollarch/coding"}, "file", "sample.wav", []byte("RIFFmock"))
 			}
 			r := httptest.NewRequest("POST", tc.path, bytes.NewReader(body))
 			r.Header.Set("Authorization", "Bearer kb")
 			r.Header.Set("Content-Type", contentType)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			if !changed || a.Load() != 0 || b.Load() != 0 {
 				t.Fatalf("switch = %v, hits %d/%d, status %d", changed, a.Load(), b.Load(), w.Code)
@@ -106,7 +106,7 @@ func TestSlotCutoverBeforeIntent(t *testing.T) {
 				t.Fatalf("expected a safe retry without target details, got %s, %s", w.Header().Get(retryHeader), w.Body)
 			}
 			ev := limitsLedgerEvent(t, e, w)
-			if ev.Status != "denied" || ev.RequestedModel != "portico/coding" || ev.SlotRevision != 1 || ev.UserID != "bob" ||
+			if ev.Status != "denied" || ev.RequestedModel != "tollarch/coding" || ev.SlotRevision != 1 || ev.UserID != "bob" ||
 				ev.AttemptsJSON != "[]" || !strings.Contains(ev.ErrorCode, "binding changed") {
 				t.Fatalf("missing binding change refusal: %+v", ev)
 			}

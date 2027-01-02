@@ -10,11 +10,11 @@ func TestSlotUsageGuard(t *testing.T) {
 	onBothTestStores(t, func(t *testing.T, svc *Service) {
 		ctx, st := t.Context(), svc.SQLiteStore()
 		ev := AuditEvent{Actor: "alice", RequestID: "save"}
-		slot, err := st.WriteModelSlot(ctx, ModelSlot{Name: "portico/code", PrimaryModel: "a"}, ev)
+		slot, err := st.WriteModelSlot(ctx, ModelSlot{Name: "tollarch/code", PrimaryModel: "a"}, ev)
 		if err != nil {
 			t.Fatal(err)
 		}
-		other, err := st.WriteModelSlot(ctx, ModelSlot{Name: "portico/Code", PrimaryModel: "a"}, ev)
+		other, err := st.WriteModelSlot(ctx, ModelSlot{Name: "tollarch/Code", PrimaryModel: "a"}, ev)
 		if err != nil {
 			t.Fatal(err)
 		}

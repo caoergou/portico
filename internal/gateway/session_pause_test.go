@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func sendTask(e *env, key string, stream bool) *httptest.ResponseRecorder {
@@ -22,9 +22,9 @@ func sendTask(e *env, key string, stream bool) *httptest.ResponseRecorder {
 	}
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 	r.Header.Set("Authorization", "Bearer "+key)
-	r.Header.Set("X-Portico-Run-Id", "private-run-1024")
+	r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }
@@ -45,7 +45,7 @@ func TestSessionPauseInFlight(t *testing.T) {
 		<-release
 		fmt.Fprint(w, `data: {"id":"fixture","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":11,"completion_tokens":7}}`+"\n\ndata: [DONE]\n\n")
 	})
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 	done := make(chan *httptest.ResponseRecorder, 1)
 	returned := make(chan struct{})
 	go func() {
@@ -165,7 +165,7 @@ func TestSessionPauseExpiryAndProtocolScope(t *testing.T) {
 	clock := func() time.Time { return now.Add(time.Duration(advance.Load())) }
 	e.g.SetRouterClock(clock)
 	hits := slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 	first := sendTask(e, "kb", false)
 	id := limitsLedgerEvent(t, e, first).SessionKeyHash
 	if first.Code != 200 || id == "" {
@@ -188,7 +188,7 @@ func TestSessionPauseExpiryAndProtocolScope(t *testing.T) {
 			req.AddCookie(c)
 		}
 		rec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(rec, req)
+		e.requestHandler().ServeHTTP(rec, req)
 		if rec.Code != tc.want {
 			t.Fatalf("cookie guard %d want %d", rec.Code, tc.want)
 		}
@@ -216,15 +216,15 @@ func TestSessionPauseExpiryAndProtocolScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	count := func() *httptest.ResponseRecorder {
-		return doGeminiReq(t, e.g.Handler(), "POST", "/v1beta/models/team-gemini:countTokens",
-			map[string]string{"X-Goog-Api-Key": "kb", "X-Portico-Run-Id": "private-run-1024"},
+		return doGeminiReq(t, e.requestHandler(), "POST", "/v1beta/models/team-gemini:countTokens",
+			map[string]string{"X-Goog-Api-Key": "kb", "X-Tollarch-Run-Id": "private-run-1024"},
 			map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "count"}}}}})
 	}
 	if r := count(); r.Code != 429 || counts.Load() != 0 || !strings.Contains(r.Body.String(), "session_paused") {
 		t.Fatalf("count tokens %d %s", r.Code, r.Body)
 	}
-	msg := doGeminiReq(t, e.g.Handler(), "POST", "/v1/messages", map[string]string{
-		"Authorization": "Bearer kb", "X-Portico-Run-Id": "private-run-1024", "Anthropic-Version": "2023-06-01"}, slotChat)
+	msg := doGeminiReq(t, e.requestHandler(), "POST", "/v1/messages", map[string]string{
+		"Authorization": "Bearer kb", "X-Tollarch-Run-Id": "private-run-1024", "Anthropic-Version": "2023-06-01"}, slotChat)
 	var envelope struct {
 		Type  string
 		Error struct{ Code, Type string }
@@ -247,12 +247,12 @@ func TestSessionPauseExpiryAndProtocolScope(t *testing.T) {
 }
 
 func TestSessionPauseCountTokensBillingGroup(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := limitsFixture(t)
 	now := time.Now().UTC()
 	e.g.SetRouterClock(func() time.Time { return now })
 	generationHits := slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("refused count reached Gemini upstream: %s", r.URL.Path)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -315,9 +315,9 @@ func TestSessionPauseCountTokensBillingGroup(t *testing.T) {
 					{"invalid_session_pin", http.StatusBadRequest, "invalid-pin"},
 				} {
 					t.Run(route.name+"/"+refusal.code, func(t *testing.T) {
-						w := doGeminiReq(t, e.g.Handler(), "POST", route.path, map[string]string{
-							"Authorization": "Bearer kb", "X-Portico-Run-Id": "private-run-1024",
-							"X-Portico-Channel": refusal.pin,
+						w := doGeminiReq(t, e.requestHandler(), "POST", route.path, map[string]string{
+							"Authorization": "Bearer kb", "X-Tollarch-Run-Id": "private-run-1024",
+							"X-Tollarch-Channel": refusal.pin,
 						}, route.body)
 						e.g.Bus.Wait()
 						reply := readActionable(t, w, refusal.status, refusal.code)
@@ -327,8 +327,8 @@ func TestSessionPauseCountTokensBillingGroup(t *testing.T) {
 							t.Errorf("wrong pause response: %v %s", w.Header(), w.Body)
 						}
 						row := limitsLedgerEvent(t, e, w)
-						if team, task := derefString(row.TeamID), derefString(row.RunID); team != mode.group || task != run {
-							t.Errorf("ledger team_id = %q, run_id = %q; want %q, %q", team, task, mode.group, run)
+						if group, task := derefString(row.BillingGroupID), derefString(row.RunID); group != mode.group || task != run {
+							t.Errorf("ledger billing_group_id = %q, run_id = %q; want %q, %q", group, task, mode.group, run)
 						}
 
 						export := limitsRequest(t, e, "GET", "/admin/api/usage/export.csv"+query+"&request_id="+row.RequestID, "alice", "", "", 200)
@@ -337,15 +337,15 @@ func TestSessionPauseCountTokensBillingGroup(t *testing.T) {
 							t.Fatalf("CSV has %d records, want header and one row, error = %v", len(rows), err)
 						}
 						cols := indexCSVColumns(rows[0])
-						team, task := rows[1][cols["x_portico_team_id"]], rows[1][cols["x_portico_run_id"]]
-						if team != mode.group || task != run || rows[1][cols["x_portico_request_id"]] != row.RequestID {
-							t.Errorf("CSV team_id = %q, run_id = %q; want %q, %q for %s", team, task, mode.group, run, row.RequestID)
+						group, task := rows[1][cols["x_tollarch_billing_group_id"]], rows[1][cols["x_tollarch_run_id"]]
+						if group != mode.group || task != run || rows[1][cols["x_tollarch_request_id"]] != row.RequestID {
+							t.Errorf("CSV billing_group_id = %q, run_id = %q; want %q, %q for %s", group, task, mode.group, run, row.RequestID)
 						}
 					})
 				}
 			}
 			all := report(t, "")
-			eng := report(t, "&team_id=eng")
+			eng := report(t, "&billing_group_id=eng")
 			wantCount, wantGroups := 5, 1
 			if mode.group == "" {
 				wantCount, wantGroups = 9, 2
@@ -373,7 +373,7 @@ func assertPauseReceipt(t *testing.T, e *env, id string) {
 	found := false
 	for _, row := range usage.Recent {
 		if row.RequestID == id {
-			found = row.IsSlot && row.RequestedModel == "portico/coding" && row.Status == "denied" && row.Reason == "session_paused" && !row.CostPending
+			found = row.IsSlot && row.RequestedModel == "tollarch/coding" && row.Status == "denied" && row.Reason == "session_paused" && !row.CostPending
 		}
 	}
 	if !found {
@@ -399,9 +399,9 @@ func TestSessionPausePreservesStaticAccessDenial(t *testing.T) {
 		t.Helper()
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(limitsChat))
 		r.Header.Set("Authorization", "Bearer kc")
-		r.Header.Set("X-Portico-Run-Id", "refused-static")
+		r.Header.Set("X-Tollarch-Run-Id", "refused-static")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != 403 || w.Header().Get("Retry-After") != "" || strings.Contains(w.Body.String(), "session_paused") {
 			t.Fatalf("disclosed pause %d %s", w.Code, w.Body)
@@ -438,7 +438,7 @@ func TestSessionPauseRevocationDuringDecode(t *testing.T) {
 		t.Run(fmt.Sprintf("paused_%t", paused), func(t *testing.T) {
 			e := limitsFixture(t)
 			hits := slotRoute(t, e, "alpha", 1000000, poolReply(chatAPI))
-			limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+			limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 			id := limitsLedgerEvent(t, e, sendTask(e, "kb", false)).SessionKeyHash
 			if paused {
 				limitsRequest(t, e, "POST", "/portal/api/sessions/"+id+"/pause", "bob", "", `{"revision":0,"minutes":15}`, 200)
@@ -450,11 +450,11 @@ func TestSessionPauseRevocationDuringDecode(t *testing.T) {
 			}}
 			r := httptest.NewRequest("POST", "/v1/chat/completions", body)
 			r.Header.Set("Authorization", "Bearer kb")
-			r.Header.Set("X-Portico-Run-Id", "private-run-1024")
+			r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, r)
+			e.requestHandler().ServeHTTP(rec, r)
 			e.g.Bus.Wait()
-			reqID := rec.Header().Get("X-Portico-Request-Id")
+			reqID := rec.Header().Get("X-Tollarch-Request-Id")
 			rows, err := e.g.Ledger.QueryHistory(t.Context(), meter.UsageFilter{RequestID: reqID})
 			if rec.Code != 401 || reqID == "" || hits.Load() != 1 || rec.Header().Get("Retry-After") != "" || strings.Contains(rec.Body.String(), "session_paused") {
 				t.Fatalf("failure %s", rec.Body)
@@ -471,7 +471,7 @@ func TestSessionPauseRevocationDuringDecode(t *testing.T) {
 func TestSharedCacheKeyDoesNotJoinRuns(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
-		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 		var account access.ServiceAccount
 		var agent struct{ Key string }
 		read := func(w *httptest.ResponseRecorder, to any) {
@@ -492,7 +492,7 @@ func TestSharedCacheKeyDoesNotJoinRuns(t *testing.T) {
 				r.Header.Set(header, value)
 			}
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			if w.Code != want {
 				t.Fatalf("%s %q: %d, want %d: %s", header, value, w.Code, want, w.Body)
@@ -504,7 +504,7 @@ func TestSharedCacheKeyDoesNotJoinRuns(t *testing.T) {
 			limitsRequest(t, e, "POST", "/admin/api/sessions/"+id+"/pause", "alice", "", `{"revision":0,"minutes":20}`, 200)
 		}
 		for _, key := range []string{"kb", agent.Key} { // the second starts while the same runs of the first are paused
-			for _, header := range []string{"X-Portico-Run-Id", "Session-Id"} {
+			for _, header := range []string{"X-Tollarch-Run-Id", "Session-Id"} {
 				a, b, unmarked := send(key, header, "run-a", 200), send(key, header, "run-b", 200), send(key, "", "", 200)
 				if a.SessionKeyHash == "" || b.SessionKeyHash == "" || a.SessionKeyHash == b.SessionKeyHash || unmarked.SessionKeyHash != "" {
 					t.Fatalf("%s: runs %q and %q, unmarked %q", header, a.SessionKeyHash, b.SessionKeyHash, unmarked.SessionKeyHash)
@@ -529,6 +529,6 @@ func TestSharedCacheKeyDoesNotJoinRuns(t *testing.T) {
 		}
 		pause(old.hash)
 		send("kb", "", "", 200)
-		send("kb", "X-Portico-Run-Id", "run-c", 200)
+		send("kb", "X-Tollarch-Run-Id", "run-c", 200)
 	})
 }

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func TestRowAdjustmentsStayWithTheirCall(t *testing.T) {
@@ -198,12 +198,12 @@ func TestRequestRecordCarriesAdjustmentsAndSaving(t *testing.T) {
 }
 
 func TestAttemptCompatWarningsAllLines(t *testing.T) {
-	const key = "X-Portico-Compat-Warnings"
+	const key = "X-Tollarch-Compat-Warnings"
 	src := http.Header{key: {" third, first ", "Fourth, fourth,,third"}}
 	dst := http.Header{key: {" first, ", "second, first"}}
 	model.AddSupplierWarnings(src, "enabled reasoning_split=true, other changes")
-	src.Set("X-Portico-Provider", "private")
-	src.Set("X-Portico-Request-Id", "request")
+	src.Set("X-Tollarch-Provider", "private")
+	src.Set("X-Tollarch-Request-Id", "request")
 	before := src.Clone()
 	copyAttemptResponseHeaders(nil, src, false)
 	copyAttemptResponseHeaders(dst, src, false)
@@ -213,7 +213,7 @@ func TestAttemptCompatWarningsAllLines(t *testing.T) {
 	if got := model.ExtractSupplierWarnings(dst); !slices.Equal(got, []string{"enabled separated reasoning output, other changes"}) {
 		t.Errorf("supplier warnings = %q", got)
 	}
-	if dst.Get("X-Portico-Provider") != "" || dst.Get("X-Portico-Request-Id") != "request" || !reflect.DeepEqual(src, before) {
+	if dst.Get("X-Tollarch-Provider") != "" || dst.Get("X-Tollarch-Request-Id") != "request" || !reflect.DeepEqual(src, before) {
 		t.Error("copy changed the source, exposed the provider or lost the request ID")
 	}
 }

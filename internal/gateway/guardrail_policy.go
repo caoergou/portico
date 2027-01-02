@@ -19,11 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const (
@@ -803,7 +803,8 @@ func compareGuardrails(old guardrailRemains, policy guardrails.Policy, actor str
 // replaceDamaged, a policy that is not valid gives way to a strict one with the
 // change; a valid one is changed as always.
 func (g *Gateway) updateGuardrailPolicy(ctx context.Context, change func(guardrails.Policy) (guardrails.Policy, error), expectedRev *int64, replaceDamaged bool, actor auditActorContext) (savedGuardrailPolicy, int64, error) {
-	now := time.Now().UTC()
+	clock := g.router().attemptClock()
+	now := clock().UTC()
 	apply := func(base guardrails.Policy, old guardrailRemains) (savedGuardrailPolicy, access.AuditChanges, error) {
 		policy, err := change(base)
 		if err == nil && g.PublicDemo != nil {
@@ -869,7 +870,7 @@ func (g *Gateway) updateGuardrailPolicy(ctx context.Context, change func(guardra
 			case decodeErr != nil:
 				return 0, nil, access.AuditEvent{}, decodeErr
 			default:
-				// It was never in force, so it is no reason to leave Portico keys unchecked.
+				// It was never in force, so it is no reason to leave Tollarch keys unchecked.
 				base.EnableSecrets = true
 			}
 		}
@@ -911,12 +912,10 @@ func (g *Gateway) updateGuardrailPolicy(ctx context.Context, change func(guardra
 	return next, rev, err
 }
 
-func (g *Gateway) isPrivateDeployment(c candidate) bool {
-	if c.deploymentID != "" {
-		comp := g.DeploymentCompliance(c.deploymentID)
-		if comp.RetentionPolicy == catalog.RetentionInHouse || comp.DataRegion == catalog.RegionInHouse {
-			return true
-		}
+func isPrivateDeployment(c candidate) bool {
+	comp := candidateComplianceProfile(c)
+	if comp.RetentionPolicy == catalog.RetentionInHouse || comp.DataRegion == catalog.RegionInHouse {
+		return true
 	}
 	if c.m != nil {
 		if strings.EqualFold(c.m.SupplyString("egress"), "intranet") {
@@ -1005,7 +1004,7 @@ func (g *Gateway) guardModelAttempt(ctx context.Context, p *access.Principal, q 
 			return nil, nil, guardrails.RedactResult{}, hit
 		}
 	}
-	isPrivate := g.isPrivateDeployment(c)
+	isPrivate := isPrivateDeployment(c)
 	if !pol.Checks() {
 		return q, nil, guardrails.RedactResult{Action: guardrails.ActionOff}, nil
 	}

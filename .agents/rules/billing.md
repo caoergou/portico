@@ -24,6 +24,9 @@ Terms: **usage** is what an upstream reported (`pricing.Usage`); a **dim** is on
 
 - Price it, record it on its own attempt, set `X-Should-Retry: false`, and leave the attempt loop.
 - A usage object in unknown units, a truncated error body, or a transport failure after connecting is `unknown`: status `unknown`, cost pending, no further attempt.
+- For the interrupted stream exception in INV-03, count output only after a successful downstream write. Keep no content after parsing. Preserve the original receipt for routing and retry decisions. Fill only absent token counts in a separate pricing input, using measurable text and the rates of the actual attempt. Reported zero counts remain zero.
+- Mark the settled amount `cost_estimated` only when the local counts contributed. Keep the failed or aborted outcome. Use the same settlement, hold release, currency, rollups and limit checks as a reported charge. No output means no estimate. An unmeasurable input without an input receipt, a missing price, or an uncertain acceptance cannot justify an estimate.
+- Check: `TestInterruptedUsageAcrossProtocols`, `TestInterruptedUsageReceipts`, `TestInterruptedEstimateCountsAgainstLimits`.
 - Check: `TestManagedFailoverHonorsErrorUsageAcrossProtocols`, `TestErrorReceiptBoundsAndUnknownUsage`, `TestManagedFailoverPreservesUnconfirmedAcceptance`.
 
 ## B4 One request, one row
@@ -49,7 +52,7 @@ Terms: **usage** is what an upstream reported (`pricing.Usage`); a **dim** is on
 
 - A client-supplied number that multiplies cost is range-checked before the reserve step: `max_tokens`, `n`, image count and size, request body size. Out of range is a 400 before egress. The limits are set in the card that adds the check.
 - Arithmetic saturates. A quantity never wraps, goes negative or becomes NaN.
-- Portico has no top-ups, payment gateways, or public resale redemption codes. However, real enterprise and team accounts frequently operate under negotiated cloud discounts, 3rd-party relay group multipliers, flat-rate Coding Plan subscriptions, or self-hosted GPU pools: provider accounts MAY configure an integer `cost_factor_bps` (default `10000` = `1.00x`, range `[0, 1000000]`) and `billing_mode` (`paygo` | `subscription_quota` | `free_pool`), plus catalog UTC off-peak discount schedules, applied via saturating integer basis-point math.
+- Tollarch has no top-ups, payment gateways, or public resale redemption codes. However, real enterprise and team accounts frequently operate under negotiated cloud discounts, 3rd-party relay group multipliers, flat-rate Coding Plan subscriptions, or self-hosted GPU pools: provider accounts MAY configure an integer `cost_factor_bps` (default `10000` = `1.00x`, range `[0, 1000000]`) and `billing_mode` (`paygo` | `subscription_quota` | `free_pool`), plus catalog UTC off-peak discount schedules, applied via saturating integer basis-point math.
 
 ## B8 Pre-egress reserve-and-settle budgets
 

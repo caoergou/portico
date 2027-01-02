@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type changeCaller struct {
@@ -207,8 +207,8 @@ func (p *changeImpact) follows(c Channel, rates pricing.ResolvedRates) bool {
 	case "catalog":
 		return source == pricing.SourceCatalog
 	default:
-		_, linked := source.List()
-		return linked && c.OfficialPrice != nil && c.OfficialPrice.List+"/"+c.OfficialPrice.Model == p.Source
+		list, linked := source.List()
+		return linked && list+"/"+rates.BaseModel == p.Source
 	}
 }
 

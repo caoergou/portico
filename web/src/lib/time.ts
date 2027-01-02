@@ -4,7 +4,7 @@ import type { MessageKey } from "@/i18n/en"
 // argument: nothing below reads the zone of the machine except browserZone().
 
 export type Instant = string | number | Date
-type Translate = (key: MessageKey, ...args: (string | number)[]) => string
+export type Translate = (key: MessageKey, ...args: (string | number)[]) => string
 
 export const UTC = "UTC"
 const utcNames = /^(?:(?:Etc\/)?(?:UTC|UCT|Universal|Zulu|Greenwich|GMT(?:[+-]?0)?)|Etc\/Unknown)$/
@@ -242,5 +242,12 @@ export const exactDuration = (value: number, locale: string, t: Translate) =>
 export function countdown(seconds: number): string {
   const left = Math.max(0, Math.floor(seconds))
   return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
+}
+
+/** Whole-second wait duration such as "2 s" or "1 min 5 s" (for Retry-After). */
+export function waitDuration(seconds: number, locale: string, t: Translate): string {
+  const whole = Math.max(1, Math.ceil(seconds))
+  if (whole < 60) return t("time.s", whole.toLocaleString(locale))
+  return t("time.min_s", Math.floor(whole / 60).toLocaleString(locale), whole % 60)
 }
 

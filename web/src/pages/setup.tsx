@@ -1,14 +1,14 @@
 import * as React from "react"
-import { ArrowRight, Check, Copy, Download, Eye, EyeOff } from "lucide-react"
+import { Check, Copy, Download, Eye, EyeOff } from "lucide-react"
 
 import { useCopyFeedback } from "@/components/copy-id"
-import { Heading } from "@/components/heading"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { selectOnArrow } from "@/lib/select-on-arrow"
-import { useI18n } from "@/i18n"
+import { waitDuration, type Translate } from "@/lib/time"
+import { useI18n, type Locale } from "@/i18n"
 import { AccountError, AccountPage, Field, NewPassword, useAccountAction } from "./signin/account"
-import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, setupMessage, startupSteps } from "./setup/data"
+import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, SetupError, setupMessage } from "./setup/data"
 
 const methods = ["docker", "compose", "binary"] as const
 type Method = typeof methods[number]
@@ -58,17 +58,25 @@ function clearSecrets(form: HTMLFormElement | null) {
   form?.querySelectorAll<HTMLInputElement>('input[name="token"],input[name="password"]').forEach(el => { el.value = "" })
 }
 
+export function setupErrorMessage(error: Error, complete: { backup: boolean } | undefined, locale: Locale, t: Translate): string {
+  if (complete) return t("setup.downloadFailed")
+  if (error instanceof SetupError && error.status === 429 && error.retryAfter !== undefined) {
+    return t("setup.wait", waitDuration(error.retryAfter, locale, t))
+  }
+  return t(setupMessage(error))
+}
+
 export default function Setup() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [complete, setComplete] = React.useState<{ backup: boolean }>()
   const { pending, error, run } = useAccountAction()
   const [visible, setVisible] = React.useState(false)
   const formRef = React.useRef<HTMLFormElement>(null)
   const more = React.useRef<HTMLDetailsElement>(null)
   const [closed] = React.useState(() =>
-    document.head?.querySelector<HTMLMetaElement>('meta[name="portico-setup-closed"]')?.content === "1")
+    document.head?.querySelector<HTMLMetaElement>('meta[name="tollarch-setup-closed"]')?.content === "1")
   const [locked] = React.useState(() =>
-    configuredOrigin(document.head?.querySelector<HTMLMetaElement>('meta[name="portico-public-url"]')?.content))
+    configuredOrigin(document.head?.querySelector<HTMLMetaElement>('meta[name="tollarch-public-url"]')?.content))
   React.useEffect(() => {
     function hide() {
       clearSecrets(formRef.current)
@@ -102,7 +110,7 @@ export default function Setup() {
     if (signal.aborted) return
     const file = document.createElement("a")
     file.href = URL.createObjectURL(blob)
-    file.download = "portico-credential-key.txt"
+    file.download = "tollarch-credential-key.txt"
     try {
       file.click()
       setComplete({ backup: false })
@@ -167,23 +175,12 @@ export default function Setup() {
               </Button>
             </div>
           )}
-          <section className="space-y-2 border-t pt-4" data-testid="startup-steps">
-            <Heading level={2}>{t("setup.firstRequest")}</Heading>
-            <ol className="space-y-1">
-              {startupSteps.map(({ label, href }, index) => (
-                <li key={href}>
-                  <Button asChild variant={!complete.backup && index === 0 ? "default" : index === 0 ? "outline" : "ghost"}
-                    className="h-auto min-h-9 w-full justify-start whitespace-normal py-2">
-                    <a href={href}><span className="shrink-0 whitespace-nowrap">{index + 1}.</span>{t(label)}<ArrowRight className="ml-auto" /></a>
-                  </Button>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <Button asChild variant="outline"><a href="/" ref={next}>{t("setup.open")}</a></Button>
+          <Button asChild variant={complete.backup ? "outline" : "default"}>
+            <a href="/vendors?add=1" ref={next}>{t("vendors.add")}</a>
+          </Button>
         </>
       )}
-      {error && <AccountError error={error} message={t(complete ? "setup.downloadFailed" : setupMessage(error))} />}
+      {error && <AccountError error={error} message={setupErrorMessage(error, complete, locale, t)} />}
       {error && !complete && !closed && setupMessage(error) === "setup.closed" && (
         <Button asChild variant="outline"><a href="/signin">{t("signin.submit")}</a></Button>
       )}

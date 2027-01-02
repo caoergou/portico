@@ -18,9 +18,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // publishProbeConcurrency bounds parallel paid probes during one batch publish.
@@ -54,8 +54,10 @@ func (s modelSelection) covers(d Deployment) bool {
 func (s modelSelection) key() string { return s.UpstreamModel + "\x00" + s.PublicModel }
 
 // publishDeploymentResult.Status is one of:
-//   - enabled: created by this publish and enabled after its probe passed
-//   - reenabled: existed disabled, was selected, and was enabled after its probe passed
+//   - enabled: enabled after its probe passed, either created by this publish or an
+//     existing disabled route that had never been enabled before
+//   - reenabled: existed disabled, had been enabled before, was selected, and was
+//     enabled after its probe passed
 //   - existing: was already enabled before this publish and left as is
 //   - staged: created disabled because the request turned probing off
 //   - disabled: exists and stays disabled (probing off, or a protocol not selected)
@@ -381,7 +383,7 @@ func (g *Gateway) stagePublish(connID string, revision uint64, selections []mode
 		ChangedFields: []string{"deployments"},
 		Changes:       changes,
 		Summary:       fmt.Sprintf("connection.publish %s staged %d deployment(s) (rev=%d)", c.ID, len(created), c.Revision),
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     g.clockUTC(),
 	}
 	if err := g.commitRoutingWithAudit(conns, g.channels.proxies, &ev); err != nil {
 		return Connection{}, nil, nil, err
@@ -418,7 +420,7 @@ func (g *Gateway) enablePublishDeployments(connID string, revision uint64, ids [
 		if !passed[d.ID] || d.Enabled {
 			continue
 		}
-		d.Enabled = true
+		d.Enabled, d.EverEnabled, d.DisabledAt = true, true, nil
 		enabledUpstream[d.UpstreamModel] = true
 		if name := access.CleanCapabilityLabel(d.PublicModel); name != "" && !slices.Contains(enabledModels, name) {
 			enabledModels = append(enabledModels, name)
@@ -468,7 +470,7 @@ func (g *Gateway) enablePublishDeployments(connID string, revision uint64, ids [
 		ChangedFields: changedFields,
 		Changes:       changes,
 		Summary:       fmt.Sprintf("connection.publish %s enabled %d deployment(s) (rev=%d)", c.ID, enabled, c.Revision),
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     g.clockUTC(),
 	}
 	if err := g.commitRoutingWithAudit(conns, g.channels.proxies, &ev); err != nil {
 		return Connection{}, err
@@ -618,6 +620,12 @@ func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request
 	// enabled like a new one; otherwise publishing it would silently do nothing.
 	reenable := disabledSelectedDeployments(staged, selections, createdIDs)
 	targets := append(slices.Clone(createdIDs), reenable...)
+	previouslyEnabled := make(map[string]bool, len(staged.Deployments))
+	for _, d := range staged.Deployments {
+		if d.EverEnabled {
+			previouslyEnabled[d.ID] = true
+		}
+	}
 	outcomes := map[string]publishProbeOutcome{}
 	if probe && len(targets) > 0 {
 		outcomes = g.probePublishDeployments(r.Context(), w, staged, targets)
@@ -639,7 +647,7 @@ func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request
 	if inherit {
 		groups = final.DefaultGroups
 	}
-	results := g.publishResults(final, selections, createdIDs, reenable, outcomes, preExisting, probe)
+	results := g.publishResults(final, selections, createdIDs, reenable, outcomes, preExisting, probe, previouslyEnabled)
 	if probe {
 		g.applyPublishGroups(final, results, preExisting, groups, actor)
 	} else {
@@ -693,7 +701,7 @@ func disabledSelectedDeployments(conn Connection, selections []modelSelection, c
 	return out
 }
 
-func (g *Gateway) publishResults(conn Connection, selections []modelSelection, createdIDs, reenable []string, outcomes map[string]publishProbeOutcome, preExisting map[string]bool, probe bool) []publishModelResult {
+func (g *Gateway) publishResults(conn Connection, selections []modelSelection, createdIDs, reenable []string, outcomes map[string]publishProbeOutcome, preExisting map[string]bool, probe bool, previouslyEnabled map[string]bool) []publishModelResult {
 	created := make(map[string]bool, len(createdIDs))
 	for _, id := range createdIDs {
 		created[id] = true
@@ -726,7 +734,7 @@ func (g *Gateway) publishResults(conn Connection, selections []modelSelection, c
 				entry.Status = "staged"
 			case (created[d.ID] || reenabling[d.ID]) && probe && outcomes[d.ID].Passed && d.Enabled:
 				entry.Status = "enabled"
-				if reenabling[d.ID] {
+				if reenabling[d.ID] && previouslyEnabled[d.ID] {
 					entry.Status = "reenabled"
 				}
 				entry.RequestID = outcomes[d.ID].RequestID
@@ -780,7 +788,7 @@ func (g *Gateway) applyPublishGroups(conn Connection, results []publishModelResu
 		capability := "model:managed/" + result.PublicModel
 		revision := g.Access.ModelGroups(capability).Revision
 		selection := &modelGroupSelection{Groups: slices.Clone(groups), Revision: &revision}
-		event := access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod}
+		event := access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod, CreatedAt: g.clockUTC()}
 		policy, err := g.modelGroupPolicy(result.PublicModel, selection, event)
 		if err != nil {
 			result.GroupsStatus = "failed"

@@ -13,9 +13,9 @@ export function releaseDate(m: CatalogModel): string {
 }
 
 /** A price in the display currency, or in its own currency when there is no rate. */
-export function shownPrice(rate: Rate): { currency: string; input?: number; output?: number } {
+export function shownPrice(rate: Rate, asCharged = false): { currency: string; input?: number; output?: number } {
   const own = rate.currency?.trim().toUpperCase() || "USD"
-  const [[currency, per]] = Object.entries(inCurrency({ [own]: 1 }, displayCurrency()))
+  const [[currency, per]] = Object.entries(inCurrency({ [own]: 1 }, asCharged ? own : displayCurrency()))
   const amount = (micros?: number) => micros == null ? undefined : (micros / 1e6) * per
   return { currency, input: amount(rate.input_microdollars_per_1m), output: amount(rate.output_microdollars_per_1m) }
 }
@@ -68,14 +68,24 @@ function byName(a: CatalogModel, b: CatalogModel) {
 }
 const newestFirst = (a: CatalogModel, b: CatalogModel) => releaseDate(b).localeCompare(releaseDate(a)) || byName(a, b)
 
+/** A model bound to another base model has no catalog price of its own; only the gateway knows it. */
+export function boundRate(rate: Rate, bound: boolean): Rate {
+  return bound ? { currency: "USD" } : rate
+}
+
+/** The base model shown on a row: the saved binding wins over a stale draft binding. */
+export function boundBaseModel(saved: ReadonlyMap<string, string> | undefined, draft: ReadonlyMap<string, string> | undefined, id: string): string | undefined {
+  return saved?.get(id) || draft?.get(id)
+}
+
 /** Rows in reading order. What is ticked or already added never affects it. */
-export function sortModels(models: CatalogModel[], sort: Sort): CatalogModel[] {
+export function sortModels(models: CatalogModel[], sort: Sort, bound?: ReadonlySet<string>): CatalogModel[] {
   if (sort === "newest") return [...models].sort(newestFirst)
   if (sort === "price") {
     const target = displayCurrency()
     const price = new Map(models.map(m => {
       const { currency, input } = shownPrice(catalogRate(m))
-      return [m, currency === target && input !== undefined ? input : Infinity]
+      return [m, !bound?.has(m.id) && currency === target && input !== undefined ? input : Infinity]
     }))
     return [...models].sort((a, b) => {
       const pa = price.get(a)!, pb = price.get(b)!
@@ -84,6 +94,19 @@ export function sortModels(models: CatalogModel[], sort: Sort): CatalogModel[] {
   }
   const last = new Map(models.map(m => [m, !hasPrice(m) && !hasLimits(m)]))
   return [...models].sort((a, b) => Number(last.get(a)) - Number(last.get(b)) || newestFirst(a, b))
+}
+
+/** Picked non-catalog rows stand above the catalog; unchecked fallbacks stay at its end. */
+export function splitCatalogExtras(extras: CatalogModel[], selected: ReadonlySet<string>) {
+  const added: CatalogModel[] = []
+  const remaining: CatalogModel[] = []
+  for (const model of extras) (selected.has(model.id) ? added : remaining).push(model)
+  return { added, remaining }
+}
+
+/** A sort change closes the earlier group and forgets manual picks that are no longer ticked. */
+export function resetForSort(selected: ReadonlySet<string>, entered: readonly string[]) {
+  return { openSelection: undefined, entered: entered.filter(id => selected.has(id)) }
 }
 
 /** The default view promotes recommendations. Explicit sorts keep their own order within each lifecycle. */

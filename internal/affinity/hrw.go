@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	hrwHashDomain = "portico:affinity:v1:hrw"
+	hrwHashDomain = "tollarch:affinity:v1:hrw"
 
 	// ReasonHRWSelected indicates a candidate was deterministically selected by
 	// stateless weighted Rendezvous Hashing (HRW).

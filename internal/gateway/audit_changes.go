@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func formatRatePair(currency string, first, second *int64) string {
@@ -70,12 +70,22 @@ func auditTiers(id *string) string {
 	return strings.Join(out, "; ")
 }
 
+func auditSearchRate(id *string) string {
+	rc := parseRateCard(id)
+	if rc == nil || rc.SearchPerCallMicrodollars == nil {
+		return ""
+	}
+	cur := cmp.Or(strings.ToUpper(strings.TrimSpace(rc.Currency)), "USD")
+	return cur + " " + strconv.FormatFloat(float64(*rc.SearchPerCallMicrodollars)/1e6, 'f', -1, 64) + "/call"
+}
+
 // auditPrice lists what changed in the stored price of a route or an account.
 func auditPrice(out *access.AuditChanges, subject string, before, after *string) {
 	out.Add(subject, "rate_card", auditRate(before), auditRate(after))
 	out.Add(subject, "cache_rate_card", auditCacheRate(before), auditCacheRate(after))
 	out.Add(subject, "rate_card_tiers", auditTiers(before), auditTiers(after))
 	out.Add(subject, "context_threshold_tokens", auditThreshold(before), auditThreshold(after))
+	out.Add(subject, "search_per_call_microdollars", auditSearchRate(before), auditSearchRate(after))
 }
 
 // auditOfficialPrice names the price list that an administrator chose or left. The
@@ -111,6 +121,13 @@ func auditBilling(out *access.AuditChanges, before, after Connection) {
 	out.Add("", "billing_mode", mode(before), mode(after))
 	out.Add("", "cost_factor_bps", factor(before), factor(after))
 	out.Add("", "preferred_currency", before.PreferredCurrency, after.PreferredCurrency)
+	terms := func(c Connection) string {
+		if c.OfficialPricing == nil {
+			return ""
+		}
+		return auditAmount(c.OfficialPricing.Currency, c.OfficialPricing.RateMicros)
+	}
+	out.Add("", "official_pricing", terms(before), terms(after))
 }
 
 func auditDirectory(out *access.AuditChanges, before, after Connection) {

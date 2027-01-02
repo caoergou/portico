@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestCheckedSlotRollback(t *testing.T) {
@@ -21,9 +21,9 @@ func TestCheckedSlotRollback(t *testing.T) {
 			a := slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
 			b := slotRoute(t, e, "beta", 2_000_000, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(400) })
 			slotRoute(t, e, "gamma", 2_000_000, poolReply(chatAPI))
-			const original = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma","beta"],"revision":0}`
-			const next = `{"name":"portico/coding","primary_model":"beta","fallback_models":[],"revision":1}`
-			const undo = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma","beta"],"revision":2,"rollback":true}`
+			const original = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma","beta"],"revision":0}`
+			const next = `{"name":"tollarch/coding","primary_model":"beta","fallback_models":[],"revision":1}`
+			const undo = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma","beta"],"revision":2,"rollback":true}`
 			limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", original, 200)
 			limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 200)
 			before := getSlotDecision(t, e, next)
@@ -33,7 +33,7 @@ func TestCheckedSlotRollback(t *testing.T) {
 			saveReviewedSlot(t, e, next, before, 200)
 			w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 400)
 			rollback := getSlotDecision(t, e, undo)
-			if rollback.Traffic.Failures != 1 || rollback.Traffic.LastFailure != w.Header().Get("X-Portico-Request-Id") || !rollback.Allowed {
+			if rollback.Traffic.Failures != 1 || rollback.Traffic.LastFailure != w.Header().Get("X-Tollarch-Request-Id") || !rollback.Allowed {
 				t.Fatalf("wrong result or rollback evidence: %+v", rollback)
 			}
 			fake := getSlotDecision(t, e, strings.Replace(undo, `"gamma","beta"`, `"beta","gamma"`, 1))
@@ -52,7 +52,7 @@ func TestCheckedSlotRollback(t *testing.T) {
 				}
 			} else {
 				saveReviewedSlot(t, e, undo, rollback, 200)
-				slot, _ := e.g.lookupSlot("portico/coding")
+				slot, _ := e.g.lookupSlot("tollarch/coding")
 				if slot.Revision != 3 || slot.PrimaryModel != "alpha" || !slices.Equal(slot.FallbackModels, []string{"gamma", "beta"}) {
 					t.Fatalf("failed to restore order %+v", slot)
 				}
@@ -70,7 +70,7 @@ func TestReviewedSlotRejectsPolicyRace(t *testing.T) {
 	slotRoute(t, e, "beta", 1_000_000, poolReply(chatAPI))
 	repo := e.g.configRepo()
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", createCoding, 200)
-	old, _ := e.g.lookupSlot("portico/coding")
+	old, _ := e.g.lookupSlot("tollarch/coding")
 	wm, err := repo.ConfigRevisionWatermark(t.Context())
 	if err != nil {
 		t.Fatal(err)

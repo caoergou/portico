@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func cliLoginService(t *testing.T) *Service {
 	t.Helper()
 	s := New(&config.Config{Users: map[string]config.User{"alice": {}, "bob": {}}})
-	if err := s.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := s.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
@@ -89,7 +89,7 @@ func TestCLILoginIssuesOneKeyOnlyToTheSecret(t *testing.T) {
 		t.Fatalf("key does not work: %v", err)
 	}
 	listed := s.ListKeys("alice")
-	if len(listed) != 1 || listed[0].Name != "laptop-portico" {
+	if len(listed) != 1 || listed[0].Name != "laptop-tollarch" {
 		t.Fatalf("key missing from the member's list: %+v", listed)
 	}
 	if ok, err := s.RevokeKey("alice", listed[0].ID); err != nil || !ok {

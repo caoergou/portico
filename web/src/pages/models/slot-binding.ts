@@ -27,7 +27,7 @@ export function findExactSlot(slots: Slot[], name: string): Slot | undefined {
 }
 
 // Filter existing fixed model names strictly against their full name.
-// Never merge or deduplicate distinct names such as "coding" and "portico/coding".
+// Never merge or deduplicate distinct names such as "coding" and "tollarch/coding".
 export function filterFullSlotNames(slots: Slot[], query: string): Slot[] {
   const q = query.trim().toLowerCase()
   if (!q) return slots

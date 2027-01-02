@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // A supplier is one provider account and one provider model behind a public
@@ -78,6 +78,8 @@ type supplierView struct {
 	// chose it. OfficialOffers are those that can be chosen.
 	OfficialPrice  *officialPrice  `json:"official_price,omitempty"`
 	OfficialOffers []officialPrice `json:"official_offers,omitempty"`
+	// PublishedIn lists other currencies for an exact match without a usable quote.
+	PublishedIn []string `json:"published_in,omitempty"`
 	// UnpricedEffect is what follows for requests while the provider has no
 	// price, or would have none without its own; see adminModelSummary.
 	UnpricedEffect string `json:"unpriced_effect,omitempty"`

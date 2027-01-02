@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { en } from "./en"
 import { LOCALES, pickLocale, translate } from "./index"
+import { en as vendorsEn } from "./vendors"
 import { zhCN } from "./zh-CN"
 
 const placeholders = (s: string) => [...s.matchAll(/\{\d+\}/g)].map((m) => m[0]).sort()
@@ -30,6 +31,13 @@ describe("locales", () => {
     }
   })
 
+  it("use straight apostrophes in the English vendor texts", () => {
+    for (const [key, value] of Object.entries(vendorsEn)) expect(value, key).not.toContain("’")
+    expect(vendorsEn["vendors.subRisk"]).not.toContain("’")
+    expect(vendorsEn["vendors.subMissing"]).toContain("account's approval")
+    expect(vendorsEn["vendors.fundEstimateBasis"]).toContain("model's metered rates")
+  })
+
   it("pick the saved language, then the browser's, then English", () => {
     expect(pickLocale(["zh-CN", "en-US"])).toBe("zh-CN")
     expect(pickLocale(["", "zh-TW"])).toBe("zh-CN")
@@ -50,8 +58,24 @@ describe("first-run and gateway terminology", () => {
     // The sign-in page names a button and the page it is on.
     for (const texts of [en, zhCN]) for (const name of ["devices.others", "nav.account"] as const) expect(texts["signin.browserOnly"]).toContain(texts[name])
     expect(en["setup.token"]).toBe("Setup code")
-    expect(zhCN["tools.secret"]).toContain("不要让我在聊天中粘贴密钥。")
+    expect(en["tools.agentIntro"]).toContain("never asks for a key in chat.")
+    expect(zhCN["tools.agentIntro"]).toContain("不会让你在聊天里粘贴密钥。")
     expect(translate("en", "tools.sent", "target")).toBe("New request received for model target.")
+  })
+
+  it("directs an administrator to the Providers page when a client protocol has no model", () => {
+    const enText = translate("en", "tools.unsupportedAdmin", "Codex", "OpenAI Responses", en["nav.vendors"])
+    expect(enText).toBe("Codex needs a model that supports OpenAI Responses. Add one on the Providers page.")
+    expect(enText).not.toContain("administrator")
+    const zhText = translate("zh-CN", "tools.unsupportedAdmin", "Codex", "OpenAI Responses", zhCN["nav.vendors"])
+    expect(zhText).toBe("Codex 需要支持 OpenAI Responses 的模型，请在「供应商」页面添加。")
+    expect(zhText).not.toContain("管理员")
+  })
+
+  it.each(["tools.start", "tools.secret", "tools.finish"])("omits the retired setup prompt fragment %s", (key) => {
+    for (const [code, messages] of Object.entries(LOCALES)) {
+      expect(Object.hasOwn(messages, key), code).toBe(false)
+    }
   })
 
   it("keeps periods, unknown prices and permission outcomes distinct", () => {
@@ -74,8 +98,30 @@ describe("first-run and gateway terminology", () => {
     expect(zhCN["people.revoke"]).toBe("撤销")
     expect(zhCN["traces.copy"]).toBe(zhCN["usage.copy"])
     expect(zhCN["status.id"]).toBe("请求 ID")
-    expect(en["status.denied"]).toBe("Denied")
-    expect(zhCN["status.denied"]).toBe("已拦截")
+    expect(en["status.denied"]).toBe("Refused")
+    expect(zhCN["status.denied"]).toBe("已拒绝")
+  })
+
+  it("names each metric, backup and refusal the same way throughout", () => {
+    for (const [key, enText, zhText] of [
+      ["overview.spend.error_rate", "Failure rate", "失败率"], ["overview.live.point_errors", "Failed: {0}", "失败 {0}"], ["status.standby", "Backup available", "有备用线路"], ["status.denied", "Refused", "已拒绝"],
+      ["status.quota", "Refused by spending limit", "超额被拒"], ["usage.latency", "Duration", "耗时"], ["sessions.elapsed", "Total request duration", "累计请求耗时"], ["traces.volumePeak", "Peak {0} · each bar is {1}", "峰值 {0} · 每根柱代表 {1}"],
+      ["status.providers.latency", "Duration", "耗时"], ["status.providers.col_latency", "P50 / P95 duration", "P50 / P95 耗时"], ["models.activityTotal", "Duration · median", "耗时中位数"], ["vendors.totalTime", "Duration", "耗时"],
+    ] as const) {
+      expect(en[key], key).toBe(enText)
+      expect(zhCN[key], key).toBe(zhText)
+    }
+    for (const [key, value] of Object.entries(en)) expect(value, key).not.toMatch(/\b(standby|buckets|latency|total time)\b/i)
+    for (const [key, value] of Object.entries(zhCN)) expect(value, key).not.toMatch(/分桶|延迟|总耗时/)
+    for (const messages of [en, zhCN]) expect(messages["cause.short.policy"]).toBe(messages["reason.short.policy_blocked"])
+    expect(en["traces.stepDayOne"]).toBe("1 day"); expect(en["traces.stepDay"]).toBe("{0} days")
+    expect(en["models.markRefused"]).toBe("Hidden and refused by spending limits")
+    expect(zhCN["models.markRefused"]).toBe("对有限额的成员隐藏，请求会被拒绝")
+    expect(zhCN["settings.guardrailDesc.audit"]).toBe("只记录找到了哪类内容、几处，不改也不拒绝请求。")
+    expect(zhCN["people.zeroBlocksWarning"]).toBe("填 0 会立即停止这个周期的消费，新请求都会被拒绝。不想设上限请留空。")
+    expect(en["people.serviceDisableNote"]).toContain("refuse new live requests")
+    expect(en["reference.err.secret_detected"]).toContain("refused this attempt")
+    expect(zhCN["reference.err.secret_detected"]).toContain("已拒绝本次尝试")
   })
 })
 

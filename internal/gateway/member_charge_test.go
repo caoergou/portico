@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestMemberChargeNamesWhyACostIsNotKnown(t *testing.T) {
@@ -33,6 +33,9 @@ func TestMemberChargeNamesWhyACostIsNotKnown(t *testing.T) {
 		{"cooldown skip from skipped channels", meter.Row{Capability: "model:m", Status: "error", Error: errModelFailure.Error(), Skipped: []meter.SkippedChannel{{DeploymentID: "dep-1", Reason: "rate_limited"}}, PriceSource: "unknown", CostPending: true}, chargeNotBilled},
 		{"zero-token 429 upstream rejection", meter.Row{Capability: "model:m", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429}}, CostPending: true}, chargeNotBilled},
 		{"429 on searching model sonar stays pending", meter.Row{Capability: "model:managed/sonar", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429, UpstreamModel: "perplexity/sonar-pro"}}, CostPending: true}, chargePending},
+		{"429 on openrouter/fusion requested model stays pending", meter.Row{Capability: "model:managed/pool", RequestedModel: "openrouter/fusion", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429, UpstreamModel: "gpt-4o"}}, CostPending: true}, chargePending},
+		{"429 on openrouter/fusion-flash:free upstream model stays pending", meter.Row{Capability: "model:managed/pool", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429, UpstreamModel: "openrouter/fusion-flash:free"}}, CostPending: true}, chargePending},
+		{"429 on orcarouter/fusion model is not billed", meter.Row{Capability: "model:managed/pool", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429, UpstreamModel: "orcarouter/fusion"}}, CostPending: true}, chargeNotBilled},
 		{"429 on :online requested model stays pending", meter.Row{Capability: "model:managed/pool", RequestedModel: "openai/gpt-4o:online", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429, UpstreamModel: "gpt-4o"}}, CostPending: true}, chargePending},
 		{"429 on hosted-tool attempt stays pending", meter.Row{Capability: "model:managed/pool", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429, UpstreamModel: "gpt-5", SlotNeeds: &meter.SlotNeeds{Hosted: true}}}, CostPending: true}, chargePending},
 		{"401 on searching model before execution is not billed", meter.Row{Capability: "model:managed/sonar", Status: "error", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 401, UpstreamModel: "perplexity/sonar-pro"}}, CostPending: true}, chargeNotBilled},

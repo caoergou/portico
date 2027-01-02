@@ -9,17 +9,18 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // The same allowlist serves members and administrators. Each step represents
 // one ledger event, including all retries that preceded settlement.
 type sessionCharge struct {
-	sample       sessionSample // validated final-attempt evidence for the timeline
-	ContextCliff *sessionCliff `json:"context_cliff,omitempty"`
-	Microdollars *int64        `json:"microdollars"`
-	Currency     string        `json:"currency,omitempty"`
-	CostPending  bool          `json:"cost_pending"`
+	sample        sessionSample // validated final-attempt evidence for the timeline
+	ContextCliff  *sessionCliff `json:"context_cliff,omitempty"`
+	Microdollars  *int64        `json:"microdollars"`
+	Currency      string        `json:"currency,omitempty"`
+	CostPending   bool          `json:"cost_pending"`
+	CostEstimated bool          `json:"cost_estimated,omitempty"`
 	// Charge is the verdict of memberCharge, empty when the cost is a known amount.
 	Charge       string `json:"charge,omitempty"`
 	attemptCount int
@@ -40,6 +41,7 @@ type sessionTotals struct {
 	CostMicrodollars         map[string]int64  `json:"cost_microdollars"`
 	MostExpensiveRequestID   map[string]string `json:"most_expensive_request_id"`
 	PendingCostRows          int               `json:"pending_cost_rows"`
+	EstimatedRequests        int               `json:"estimated_requests,omitempty"`
 	UnpricedRows             int               `json:"unpriced_rows"`
 	LatencyMS                int64             `json:"latency_ms"`
 	TTFTP50                  *int64            `json:"ttft_p50_ms"`
@@ -162,20 +164,25 @@ func (s *sessionTotals) addProjected(ev meter.LedgerEvent, label string, admin b
 		sample = sessionSample{}
 	}
 	step.sample = sample
-	s.observeSample(model, sample)
-	if admin {
-		label = model.upstream
+	// A tool or skill has its own cost and latency but says nothing
+	// about the most recent model or its cache.
+	if sessionToolName(ev.Capability) == nil {
+		s.observeSample(model, sample)
+		if admin {
+			label = model.upstream
+		}
+		// The list's Model can describe the first entry in the period. Keep
+		// the latest step's role-safe label separate even below the threshold.
+		s.DiagnosticModel = ""
+		if ev.Status != "denied" && ev.Status != "pending" {
+			s.DiagnosticModel = label
+		}
+		if len(raw) > 0 {
+			step.ContextCliff = sample.contextCliff(raw[len(raw)-1].Threshold, label)
+		}
+		s.ContextCliff = step.ContextCliff
 	}
-	// The list's Model can describe the first entry in the period. Keep
-	// the latest step's role-safe label separate even below the threshold.
-	s.DiagnosticModel = ""
-	if ev.Status != "denied" && ev.Status != "pending" {
-		s.DiagnosticModel = label
-	}
-	if len(raw) > 0 {
-		step.ContextCliff = sample.contextCliff(raw[len(raw)-1].Threshold, label)
-	}
-	s.ContextCliff = step.ContextCliff
+
 	for i, a := range attempts {
 		if statsFailoverTo(attempts, i, statsUpstreamID(a)) != "" {
 			step.Failovers++
@@ -225,6 +232,10 @@ func (s *sessionTotals) addProjected(ev meter.LedgerEvent, label string, admin b
 		s.PendingCostRows++
 	}
 	step.Microdollars, step.Currency = &amount, cur
+	if row.CostEstimated && charge == "" {
+		step.CostEstimated = true
+		s.EstimatedRequests++
+	}
 	if s.CostMicrodollars == nil {
 		s.CostMicrodollars = map[string]int64{}
 		s.MostExpensiveRequestID = map[string]string{}

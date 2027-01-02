@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/plugins/archive"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/plugins/archive"
 )
 
 func TestGatewayOptInArchiveDisabledByDefaultAndIsolatedWhenEnabled(t *testing.T) {
@@ -45,7 +45,7 @@ func TestGatewayOptInArchiveDisabledByDefaultAndIsolatedWhenEnabled(t *testing.T
 		t.Fatal("expected Archive plugin to be wired when Archive.Enabled is true")
 	}
 	alice := &access.Principal{User: "alice", Groups: []string{"eng"}, KeyID: "key-alice"}
-	call, err := gw.beginCall(context.Background(), alice, "tool:mock", "mock", "cli", 0)
+	call, err := gw.beginCall(context.Background(), alice, "tool:mock", "mock", "cli", 0, false)
 	if err != nil {
 		t.Fatalf("beginCall: %v", err)
 	}

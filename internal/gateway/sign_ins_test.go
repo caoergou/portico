@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const (
@@ -68,7 +68,7 @@ func browse(e *env, method, path string, cookie *http.Cookie) *httptest.Response
 		r.AddCookie(cookie)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }
@@ -76,7 +76,7 @@ func browse(e *env, method, path string, cookie *http.Cookie) *httptest.Response
 func browseOK(t *testing.T, e *env, method, path string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 	t.Helper()
 	w := browse(e, method, path, cookie)
-	if w.Code != want || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != want || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("%s %s = %d, want %d with a request ID: %s", method, path, w.Code, want, w.Body)
 	}
 	return w
@@ -185,7 +185,7 @@ func TestTwoBrowsersAreTwoSignIns(t *testing.T) {
 		browseOK(t, e, "GET", ownPage, windows, 401)
 		browseOK(t, e, "GET", ownPage, admin, 200)
 		rows := auditsOf(t, e, "person.session.end")
-		if len(rows) != 1 || rows[0].Actor != "alice" || rows[0].TargetKind != "person" || rows[0].TargetID != "bob" || rows[0].RequestID != w.Header().Get("X-Portico-Request-Id") ||
+		if len(rows) != 1 || rows[0].Actor != "alice" || rows[0].TargetKind != "person" || rows[0].TargetID != "bob" || rows[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") ||
 			len(rows[0].Changes) != 1 || rows[0].Changes[0].From != "Chrome, Windows" {
 			t.Fatalf("audit of the administrator: %+v", rows)
 		}
@@ -406,7 +406,7 @@ func TestMembersReachOnlyTheirOwnSignIns(t *testing.T) {
 				r.Header.Set(header[0], header[1])
 				r.AddCookie(alice)
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
 					t.Errorf("%s %s with a key = %d", method, path, w.Code)
 				}
@@ -416,7 +416,7 @@ func TestMembersReachOnlyTheirOwnSignIns(t *testing.T) {
 				r.Header.Set("Origin", "https://other.example")
 				r.AddCookie(alice)
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				if w.Code != 403 {
 					t.Errorf("%s from another site = %d", path, w.Code)
 				}
@@ -530,7 +530,7 @@ func TestSignInsAreRecordedSinceTheUpgrade(t *testing.T) {
 		}
 
 		// A version without this record ran in between. All it leaves is its name.
-		exec(`UPDATE portico_upgrade_metadata SET value = 'v1.0.0' WHERE name = 'last_program'`)
+		exec(`UPDATE tollarch_upgrade_metadata SET value = 'v1.0.0' WHERE name = 'last_program'`)
 		before := time.Now().Truncate(time.Millisecond)
 		since := recent("back and forth", start("v2.1.0"), before)
 		if again := recent("the next start", start("v2.1.0"), before); !again.Equal(since) {
@@ -550,7 +550,7 @@ func TestSignInsAreRecordedSinceTheUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, name := range []string{"last_program", "none"} {
-			exec(`DELETE FROM portico_upgrade_metadata WHERE name LIKE 'sign_ins%' OR name <> '` + name + `'`)
+			exec(`DELETE FROM tollarch_upgrade_metadata WHERE name LIKE 'sign_ins%' OR name <> '` + name + `'`)
 			exec(`DELETE FROM sign_ins`)
 			before = time.Now().Truncate(time.Millisecond)
 			recent("the upgrade with "+name, start("v2.1.0"), before)
@@ -559,7 +559,7 @@ func TestSignInsAreRecordedSinceTheUpgrade(t *testing.T) {
 		// Later than the kept period it no longer matters.
 		e.g.Cfg.IPRetentionDays = new(int)
 		*e.g.Cfg.IPRetentionDays = 1
-		exec(`UPDATE portico_upgrade_metadata SET value = '2026-01-01T00:00:00.000000000Z' WHERE name = 'sign_ins_since'`)
+		exec(`UPDATE tollarch_upgrade_metadata SET value = '2026-01-01T00:00:00.000000000Z' WHERE name = 'sign_ins_since'`)
 		if got := list(); got.Since != nil || got.KeptDays != 1 {
 			t.Fatalf("after the kept period: %+v", got)
 		}
@@ -587,11 +587,11 @@ func TestComputersOfTheCommandLine(t *testing.T) {
 		}
 		laptop := login("bob-laptop", "Ubuntu 24.04")
 		login("bob-desktop", "Windows 11")
-		if ev := auditsOf(t, e, "cli_login.collect")[0]; !strings.HasPrefix(ev.TargetName, "bob-desktop-portico (ptc_") || len(ev.Changes) != 1 || ev.Changes[0] != (access.AuditChange{Field: "system", To: "Windows 11"}) {
+		if ev := auditsOf(t, e, "cli_login.collect")[0]; !strings.HasPrefix(ev.TargetName, "bob-desktop-tollarch (tla_") || len(ev.Changes) != 1 || ev.Changes[0] != (access.AuditChange{Field: "system", To: "Windows 11"}) {
 			t.Fatalf("record of the sign-in: %+v", ev)
 		}
 		// A key with such a name is no computer.
-		if _, _, err := e.g.Access.CreateKey("bob", "fake-portico"); err != nil {
+		if _, _, err := e.g.Access.CreateKey("bob", "fake-tollarch"); err != nil {
 			t.Fatal(err)
 		}
 		callFrom(t, e, "203.0.113.9", "curl/8", laptop, "/v1/chat/completions", echoChat, 200)
@@ -673,14 +673,14 @@ func TestEveryWayToSignInIsRecorded(t *testing.T) {
 func TestSingleSignOnIsRecorded(t *testing.T) {
 	e := setup(t)
 	t.Cleanup(func() { _ = e.g.Access.Close() })
-	if err := e.g.Access.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := e.g.Access.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	e.g.Cfg.OIDC = &config.OIDC{UserClaim: "en_name", GroupsClaim: "groups", GroupMap: map[string]string{"employee": "eng"}}
 	mgr, sign := groupLoginIDP(t, e.g.Cfg.PublicURL, "en_name")
 	mgr.UseSessions(e.g.Access.SQLiteStore().Session)
 	e.g.Auth = mgr
-	h := e.g.Handler()
+	h := e.requestHandler()
 	callback := func() *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -698,7 +698,7 @@ func TestSingleSignOnIsRecorded(t *testing.T) {
 	}
 	session := func(w *httptest.ResponseRecorder) *http.Cookie {
 		for _, c := range w.Result().Cookies() {
-			if c.Name == "portico_session" && c.Value != "" {
+			if c.Name == "tollarch_session" && c.Value != "" {
 				return c
 			}
 		}
@@ -725,7 +725,7 @@ func TestSingleSignOnIsRecorded(t *testing.T) {
 		if w.Code != 500 || session(w) != nil || strings.Contains(w.Body.String(), want) {
 			t.Fatalf("without a record = %d %s", w.Code, w.Body)
 		}
-		request := `msg="record a sign-in" request_id=` + w.Header().Get("X-Portico-Request-Id") + " "
+		request := `msg="record a sign-in" request_id=` + w.Header().Get("X-Tollarch-Request-Id") + " "
 		if strings.Count(logs.String(), want) != 1 || strings.Count(logs.String(), request) != 1 {
 			t.Fatalf("log of %q: %s", request, logs.String())
 		}

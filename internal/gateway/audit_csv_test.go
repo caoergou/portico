@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestAuditCSVNeutralizesFormulasAndSetsNoSniff(t *testing.T) {
@@ -37,7 +37,7 @@ func TestAuditCSVNeutralizesFormulasAndSetsNoSniff(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/admin/api/audit.csv", nil)
 	req.Header.Set("Authorization", "Bearer ka")
 	rec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(rec, req)
+	e.requestHandler().ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -87,4 +87,55 @@ func TestAuditCSVNeutralizesFormulasAndSetsNoSniff(t *testing.T) {
 	if col["cost_pending"] != "false" {
 		t.Errorf("cost_pending = %q, want false", col["cost_pending"])
 	}
+}
+
+func TestAuditCSVFilenameUsesRouterClock(t *testing.T) {
+	e := setup(t)
+	// 2025-03-14 22:30:00 UTC-5 == 2025-03-15 03:30:00 UTC.
+	fixed := time.Date(2025, 3, 14, 22, 30, 0, 0, time.FixedZone("UTC-5", -5*3600))
+	e.g.SetRouterClock(func() time.Time { return fixed })
+	wantDisposition := `attachment; filename="tollarch-calls-20250315.csv"`
+
+	get := func(t *testing.T) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/admin/api/audit.csv", nil)
+		req.Header.Set("Authorization", "Bearer ka")
+		rec := httptest.NewRecorder()
+		e.requestHandler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		return rec
+	}
+
+	t.Run("empty export", func(t *testing.T) {
+		rec := get(t)
+		if got := rec.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+	})
+
+	t.Run("populated export", func(t *testing.T) {
+		if err := e.g.Ledger.Record(meter.Row{
+			Time:       time.Date(2025, 3, 15, 1, 0, 0, 0, time.UTC),
+			RequestID:  "req-audit-clock",
+			User:       "bob",
+			Key:        "k-bob",
+			Capability: "model:chat",
+			Status:     "ok",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		rec := get(t)
+		if got := rec.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+		records, err := csv.NewReader(strings.NewReader(rec.Body.String())).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(records) != 2 || !strings.Contains(rec.Body.String(), "req-audit-clock") {
+			t.Fatalf("expected req-audit-clock row in CSV, got %v", records)
+		}
+	})
 }

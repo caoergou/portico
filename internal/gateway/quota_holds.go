@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // ErrServerStopping is the cancellation cause of requests cut off by a shutdown.

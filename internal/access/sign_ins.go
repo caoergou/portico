@@ -122,6 +122,9 @@ func (s *Service) SignIns(ctx context.Context, user, current string, now time.Ti
 	if out.Computers, err = st.sql.cliComputersTx(ctx, tx, user, now); err != nil {
 		return out, err
 	}
+	for i := range out.Computers {
+		st.keyUses.applyToCLIComputer(&out.Computers[i])
+	}
 	out.Since, err = st.sql.signInsSinceTx(ctx, tx)
 	return out, err
 }
@@ -258,14 +261,14 @@ func (s *Service) ForgetSignIns(ctx context.Context, before time.Time) error {
 // first time, any trace of earlier use counts, also in a copy of an old database.
 func (s *SQLiteStore) markSignInsRecorded(tx *sql.Tx, version string) error {
 	set := func(name, value string) error {
-		_, err := tx.Exec(s.rebind(`INSERT INTO portico_upgrade_metadata (name, value) VALUES (?, ?)
+		_, err := tx.Exec(s.rebind(`INSERT INTO tollarch_upgrade_metadata (name, value) VALUES (?, ?)
 			ON CONFLICT (name) DO UPDATE SET value = excluded.value`), name, value)
 		return err
 	}
 	var missed bool
-	if err := tx.QueryRow(`SELECT CASE WHEN EXISTS (SELECT 1 FROM portico_upgrade_metadata WHERE name = 'sign_ins_program')
-		THEN NOT EXISTS (SELECT 1 FROM portico_upgrade_metadata a JOIN portico_upgrade_metadata b ON b.value = a.value WHERE a.name = 'sign_ins_program' AND b.name = 'last_program')
-		ELSE EXISTS (SELECT 1 FROM portico_upgrade_metadata WHERE name = 'last_program') OR EXISTS (SELECT 1 FROM principals)
+	if err := tx.QueryRow(`SELECT CASE WHEN EXISTS (SELECT 1 FROM tollarch_upgrade_metadata WHERE name = 'sign_ins_program')
+		THEN NOT EXISTS (SELECT 1 FROM tollarch_upgrade_metadata a JOIN tollarch_upgrade_metadata b ON b.value = a.value WHERE a.name = 'sign_ins_program' AND b.name = 'last_program')
+		ELSE EXISTS (SELECT 1 FROM tollarch_upgrade_metadata WHERE name = 'last_program') OR EXISTS (SELECT 1 FROM principals)
 			OR EXISTS (SELECT 1 FROM api_keys) OR EXISTS (SELECT 1 FROM audit_events) OR EXISTS (SELECT 1 FROM ledger_events) END`).Scan(&missed); err != nil {
 		return err
 	}
@@ -279,7 +282,7 @@ func (s *SQLiteStore) markSignInsRecorded(tx *sql.Tx, version string) error {
 
 func (s *SQLiteStore) signInsSinceTx(ctx context.Context, tx *sql.Tx) (time.Time, error) {
 	var raw string
-	err := tx.QueryRowContext(ctx, s.rebind(`SELECT COALESCE((SELECT value FROM portico_upgrade_metadata WHERE name = ?), '')`), signInsSince).Scan(&raw)
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT COALESCE((SELECT value FROM tollarch_upgrade_metadata WHERE name = ?), '')`), signInsSince).Scan(&raw)
 	if err != nil || raw == "" {
 		return time.Time{}, err
 	}

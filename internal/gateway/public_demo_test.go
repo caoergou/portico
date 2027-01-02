@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,10 +14,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type demoMux struct {
@@ -162,7 +163,7 @@ func TestPublicDemoRoutes(t *testing.T) {
 		r.Header.Set("Accept-Language", "zh-CN")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if w.Code != 403 || w.Header().Get("X-Portico-Request-Id") == "" || !strings.Contains(w.Body.String(), "public_demo_not_available") || !strings.Contains(w.Body.String(), "本地演示") {
+		if w.Code != 403 || w.Header().Get("X-Tollarch-Request-Id") == "" || !strings.Contains(w.Body.String(), "public_demo_not_available") || !strings.Contains(w.Body.String(), "本地演示") {
 			t.Errorf("%s %s: %d %s", method, path, w.Code, w.Body.String())
 		}
 	}
@@ -343,6 +344,87 @@ func TestPublicDemoVisitorBytes(t *testing.T) {
 	shared := &PublicDemo{}
 	if shared.reserve(ip, 26<<20) != 0 {
 		t.Fatal("no trusted address header")
+	}
+}
+
+func TestPublicDemoIPv6PrefixBuckets(t *testing.T) {
+	d := &PublicDemo{AddressHeader: "X-Visitor"}
+	makeReq := func(headerValues []string, remote string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		for _, v := range headerValues {
+			r.Header.Add(d.AddressHeader, v)
+		}
+		r.RemoteAddr = remote
+		return r
+	}
+
+	// Same /64 via AddressHeader and RemoteAddr share one bucket; adjacent /64 is distinct.
+	const wantPrefix = "2001:db8:1:2::/64"
+	if got := d.visitor(makeReq([]string{"2001:db8:1:2::1"}, "[198.51.100.1]:1000")); got != wantPrefix {
+		t.Fatalf("AddressHeader IPv6 host 1 = %q, want %q", got, wantPrefix)
+	}
+	if got := d.visitor(makeReq([]string{"2001:db8:1:2:ffff::99"}, "[198.51.100.2]:2000")); got != wantPrefix {
+		t.Fatalf("AddressHeader IPv6 host 2 = %q, want %q", got, wantPrefix)
+	}
+	if got := d.visitor(makeReq(nil, "[2001:db8:1:2::abcd]:3000")); got != wantPrefix {
+		t.Fatalf("RemoteAddr IPv6 host = %q, want %q", got, wantPrefix)
+	}
+	if got := d.visitor(makeReq([]string{"2001:db8:1:3::1"}, "[198.51.100.3]:1000")); got != "2001:db8:1:3::/64" {
+		t.Fatalf("adjacent /64 = %q, want 2001:db8:1:3::/64", got)
+	}
+	// IPv4-mapped IPv6 unmaps to the IPv4 bucket.
+	if got := d.visitor(makeReq([]string{"::ffff:192.0.2.1"}, "[198.51.100.4]:1000")); got != "192.0.2.1" {
+		t.Fatalf("IPv4-mapped IPv6 = %q, want 192.0.2.1", got)
+	}
+	// Invalid or multiple AddressHeader values fall back to normalized RemoteAddr.
+	if got := d.visitor(makeReq([]string{"not-an-ip"}, "[2001:db8:1:2::7]:4000")); got != wantPrefix {
+		t.Fatalf("invalid AddressHeader fallback = %q, want %q", got, wantPrefix)
+	}
+	if got := d.visitor(makeReq([]string{"2001:db8:9:9::1", "2001:db8:9:9::2"}, "[2001:db8:1:2::8]:5000")); got != wantPrefix {
+		t.Fatalf("multiple AddressHeader fallback = %q, want %q", got, wantPrefix)
+	}
+
+	// End-to-end 600-request rate limit shared across two hosts in the same /64.
+	rateDemo := &PublicDemo{AddressHeader: "X-Visitor"}
+	rateHandler := rateDemo.limit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	call := func(h http.Handler, headerIP, remote string) int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, makeReq([]string{headerIP}, remote))
+		return w.Code
+	}
+	for i := 0; i < 300; i++ {
+		if code := call(rateHandler, fmt.Sprintf("2001:db8:1:2::%x", i+1), "[198.51.100.10]:1"); code != http.StatusOK {
+			t.Fatalf("first half request %d: got %d, want 200", i, code)
+		}
+		if code := call(rateHandler, fmt.Sprintf("2001:db8:1:2:1::%x", i+1), "[198.51.100.11]:1"); code != http.StatusOK {
+			t.Fatalf("second half request %d: got %d, want 200", i, code)
+		}
+	}
+	if code := call(rateHandler, "2001:db8:1:2:ffff::dead", "[198.51.100.12]:1"); code != http.StatusTooManyRequests {
+		t.Fatalf("601st request in same /64: got %d, want 429", code)
+	}
+	if code := call(rateHandler, "2001:db8:1:3::1", "[198.51.100.13]:1"); code != http.StatusOK {
+		t.Fatalf("request in adjacent /64: got %d, want 200", code)
+	}
+
+	// End-to-end visitor-byte limit shared across two hosts in the same /64.
+	byteDemo := &PublicDemo{AddressHeader: "X-Visitor"}
+	byteHandler := byteDemo.limit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	if byteDemo.reserve(wantPrefix, 25<<20-demoHeaderBytes-2) != 0 {
+		t.Fatal("initial /64 reserve failed")
+	}
+	if code := call(byteHandler, "2001:db8:1:2::1", "[198.51.100.20]:1"); code != http.StatusOK {
+		t.Fatalf("final allowed byte request in /64: got %d, want 200", code)
+	}
+	if code := call(byteHandler, "2001:db8:1:2:aaaa::2", "[198.51.100.21]:1"); code != http.StatusTooManyRequests {
+		t.Fatalf("second host in exhausted /64: got %d, want 429", code)
+	}
+	if code := call(byteHandler, "2001:db8:1:3::2", "[198.51.100.22]:1"); code != http.StatusOK {
+		t.Fatalf("host in adjacent /64 after exhaustion: got %d, want 200", code)
 	}
 }
 

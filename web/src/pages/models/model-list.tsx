@@ -38,9 +38,10 @@ export function PriceText({ price, type }: Shown) {
   </>
 }
 
-export function PriceHead({ className }: { className?: string }) {
+/** Without a unit when the rows are not in the display currency and each names its own. */
+export function PriceHead({ className, unit = true }: { className?: string; unit?: boolean }) {
   const { t } = useI18n()
-  return <span className={cn("shrink-0 text-end", className)}>{t("vendors.priceHead")}<br />{t("vendors.priceUnit", displayCurrency())}</span>
+  return <span className={cn("shrink-0 text-end", className)}>{t("vendors.priceHead")}{unit && <><br />{t("vendors.priceUnit", displayCurrency())}</>}</span>
 }
 
 type RowSelection = {
@@ -67,7 +68,7 @@ type RowProps = {
   aside?: React.ReactNode
   /** Actions at the end of the row, which never tick the model. */
   end?: React.ReactNode
-  /** On a phone the actions stand below the name instead of beside it. */
+  /** Let the aside wrap under the name, then stack the actions on phones. */
   endBelow?: boolean
   children?: React.ReactNode
 }
@@ -81,8 +82,8 @@ export function ModelRow({ id, name, title, pick, muted, mark, notes, facts, det
         {pick && <input type="checkbox" className="size-4 shrink-0 scroll-mb-40 accent-primary max-sm:mt-0.5" checked={pick.checked}
           disabled={pick.disabled} onChange={pick.toggle} />}
         {mark && <span className="shrink-0 max-sm:mt-0.5">{mark}</span>}
-        <span className="flex min-w-0 grow items-center gap-x-4 max-sm:flex-wrap">
-          <span className="min-w-0 grow wrap-anywhere max-sm:basis-full">
+        <span className={cn("flex min-w-0 grow items-center gap-x-4", endBelow ? "flex-wrap" : "max-sm:flex-wrap")}>
+          <span className={cn("min-w-0 grow wrap-anywhere max-sm:basis-full", endBelow && "sm:basis-40")}>
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className={cn("font-semibold", muted && "text-muted-foreground")} title={title}>{name || id}</span>
               {notes}
@@ -101,18 +102,20 @@ export function ModelRow({ id, name, title, pick, muted, mark, notes, facts, det
 }
 
 /** One family of models under a header that stays in view and folds its rows. */
-export function FamilySection({ label, count, accessibleLabel, open, fold, box, children }: {
+export function FamilySection({ label, count, accessibleLabel, open, fold, box, headerClassName, children }: {
   label: string
   accessibleLabel?: string
   count: React.ReactNode
   open: boolean
   fold: () => void
   box?: React.ReactNode
+  /** Overrides the header, for a list whose page scrolls on a phone. */
+  headerClassName?: string
   children: React.ReactNode
 }) {
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon
   return <section aria-label={label || undefined}>
-    {label && <div className="sticky top-0 z-1 flex bg-muted">
+    {label && <div className={cn("sticky top-0 z-1 flex bg-muted", headerClassName)}>
       {box}
       <button type="button" aria-label={accessibleLabel} aria-expanded={open} onClick={fold}
         className={cn("flex min-h-9 min-w-0 grow cursor-pointer items-center gap-1.5 px-2.5 text-start text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset max-sm:min-h-11", box && "ps-0")}>

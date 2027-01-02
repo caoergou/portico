@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestMCPAccountInstructions(t *testing.T) {
@@ -53,7 +53,7 @@ func TestMCPAccountInstructions(t *testing.T) {
 			}
 			body := `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mcp-demo-docs__` + tc.tool + `","arguments":{}}}`
 			w := pinCall(f.env, tc.key, "/mcp", body, map[string]string{"Content-Type": "application/json", "Accept-Language": tc.language})
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			var reply struct {
 				ID     int
 				Result mcp.Result
@@ -171,5 +171,106 @@ func TestGitHubMCPUpstreamHeadersRejectZeroGrantedTools(t *testing.T) {
 	}
 	if hdrs["X-MCP-Tools"] != "get_me,list_issues" {
 		t.Fatalf("unexpected X-MCP-Tools header %q", hdrs["X-MCP-Tools"])
+	}
+}
+
+func TestMCPRejectsOversizedToolNames(t *testing.T) {
+	e := setup(t)
+	countRows := func() int {
+		t.Helper()
+		n := 0
+		if err := e.g.Ledger.Each(func(meter.Row) { n++ }); err != nil {
+			t.Fatalf("read ledger: %v", err)
+		}
+		return n
+	}
+	longName := "mcp-demo-docs__" + strings.Repeat("a", 4096)
+	beforeRows := countRows()
+
+	for name, body := range map[string]string{
+		"direct tools/call": `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + longName + `","arguments":{}}}`,
+		"via call_tool":     `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_tool","arguments":{"name":"` + longName + `","arguments":{}}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := pinCall(e, "kb", "/mcp", body, map[string]string{"Content-Type": "application/json"})
+			if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("HTTP %d, request ID %q, body %q", w.Code, w.Header().Get("X-Tollarch-Request-Id"), w.Body.String())
+			}
+			var reply mcp.Response
+			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+				t.Fatalf("invalid JSON-RPC reply: %v", err)
+			}
+			if reply.Error == nil || reply.Error.Code != -32602 {
+				t.Fatalf("want -32602, got err=%+v body=%q", reply.Error, w.Body.String())
+			}
+			if w.Body.Len() >= 512 || strings.Contains(w.Body.String(), "aaaa") {
+				t.Fatalf("response unbounded or echoes tool name (%d bytes): %q", w.Body.Len(), w.Body.String())
+			}
+		})
+	}
+
+	// Oversized unknown method and find_tools query through real HTTP /mcp.
+	t.Run("oversized method", func(t *testing.T) {
+		body := `{"jsonrpc":"2.0","id":4,"method":"` + strings.Repeat("m", 1024) + `"}`
+		w := pinCall(e, "kb", "/mcp", body, map[string]string{"Content-Type": "application/json"})
+		var reply mcp.Response
+		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Request-Id") == "" || json.Unmarshal(w.Body.Bytes(), &reply) != nil ||
+			reply.Error == nil || reply.Error.Code != -32601 || reply.Error.Message != "method not found" || strings.Contains(w.Body.String(), "mmmm") {
+			t.Fatalf("unexpected oversized method reply: HTTP %d body=%q", w.Code, w.Body.String())
+		}
+	})
+	t.Run("oversized find_tools query", func(t *testing.T) {
+		body := `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"find_tools","arguments":{"query":"` + strings.Repeat("q", 2048) + `"}}}`
+		w := pinCall(e, "kb", "/mcp", body, map[string]string{"Content-Type": "application/json"})
+		var reply struct {
+			Result mcp.Result
+			Error  *mcp.RPCError
+		}
+		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Request-Id") == "" || json.Unmarshal(w.Body.Bytes(), &reply) != nil ||
+			reply.Error != nil || !reply.Result.IsError || strings.Contains(w.Body.String(), "qqqq") {
+			t.Fatalf("unexpected oversized find_tools reply: HTTP %d body=%q", w.Code, w.Body.String())
+		}
+	})
+
+	if afterRows := countRows(); afterRows != beforeRows {
+		t.Fatalf("oversized tool name wrote ledger rows: before=%d after=%d", beforeRows, afterRows)
+	}
+
+	// Defense-in-depth directly at mcpProvider.CallTool (both empty and oversized).
+	for _, directName := range []string{"", strings.Repeat("b", mcp.MaxToolNameBytes+1)} {
+		res, err := (mcpProvider{g: e.g}).CallTool(t.Context(), directName, nil)
+		if err != nil || !res.IsError || len(res.Content) != 1 || res.Content[0].Text != "invalid tool name" || strings.Contains(res.Content[0].Text, "bbbb") {
+			t.Fatalf("direct CallTool(%d bytes) unexpected result: res=%+v err=%v", len(directName), res, err)
+		}
+	}
+
+	// Control: normal valid call still succeeds.
+	okBody := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mcp-demo-docs__connect","arguments":{}}}`
+	w := pinCall(e, "kb", "/mcp", okBody, map[string]string{"Content-Type": "application/json"})
+	var okReply struct {
+		Result mcp.Result
+		Error  *mcp.RPCError
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &okReply) != nil || okReply.Error != nil || okReply.Result.IsError {
+		t.Fatalf("control call failed: HTTP %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestDemoErrorTruncatesLongMessages(t *testing.T) {
+	if got := demoError("short error"); got != "short error" {
+		t.Fatalf("short message changed: %q", got)
+	}
+	atLimit := strings.Repeat("x", publicDemoErrorBytes)
+	if got := demoError(atLimit); got != atLimit {
+		t.Fatalf("message at limit changed: len=%d", len(got))
+	}
+	// Multi-byte rune straddling the 512-byte cut must be dropped cleanly.
+	longUTF8 := strings.Repeat("x", publicDemoErrorBytes-1) + "中文"
+	got := demoError(longUTF8)
+	if !strings.HasSuffix(got, "…") || len(got) >= len(longUTF8) || strings.ContainsRune(got, '\uFFFD') {
+		t.Fatalf("unexpected truncated UTF-8 message: len=%d tail=%q", len(got), got[max(0, len(got)-8):])
+	}
+	if got != strings.Repeat("x", publicDemoErrorBytes-1)+"…" {
+		t.Fatalf("unexpected truncation output: len=%d", len(got))
 	}
 }

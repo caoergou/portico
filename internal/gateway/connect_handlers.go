@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/clientcfg"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/clientcfg"
 )
 
 //go:embed connect/connect.sh
@@ -82,7 +82,7 @@ func recordConnectFailure(peer string, now time.Time) {
 func connectRequest(w http.ResponseWriter) string {
 	w.Header().Set("Cache-Control", "no-store")
 	id := newID()
-	w.Header().Set("X-Portico-Request-Id", id)
+	w.Header().Set("X-Tollarch-Request-Id", id)
 	return id
 }
 
@@ -219,7 +219,7 @@ func (g *Gateway) handleConnectExchange(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	// Without a named model, the same choice as in 'portico setup'.
+	// Without a named model, the same choice as in 'tollarch setup'.
 	forClaude, forCodex := clientcfg.WithProtocol(models, "anthropic"), clientcfg.WithProtocol(models, "openai-responses")
 	slots.Model = clientcfg.DefaultModel("claude", forClaude)
 	codexModel := clientcfg.DefaultModel("codex", forCodex)
@@ -232,7 +232,7 @@ func (g *Gateway) handleConnectExchange(w http.ResponseWriter, r *http.Request) 
 		Codex: clientcfg.Codex(base, forCodex), Examples: clientcfg.Examples(base, models),
 	}
 	if strings.HasPrefix(base, "http://") {
-		out.Warnings = []string{"Portico is using HTTP. Anyone on the network path can read the connect code and personal key. Configure HTTPS before using this endpoint over an untrusted network."}
+		out.Warnings = []string{"Tollarch is using HTTP. Anyone on the network path can read the connect code and personal key. Configure HTTPS before using this endpoint over an untrusted network."}
 	}
 	out.Key, err = g.Access.ExchangeConnectCode(r.Context(), input.Code, p.User, input.Hostname+"-"+input.Client, id)
 	if err != nil {
@@ -271,7 +271,7 @@ func (g *Gateway) connectModels(ctx context.Context, p *access.Principal) []clie
 			seen[c.Name] = true
 			protocols := slices.Clone(c.ClientProtocols)
 			slices.Sort(protocols)
-			models = append(models, clientcfg.Model{ID: c.Name, Protocols: protocols, ClaudeCode: c.ClaudeCode, Fixed: c.fixedName})
+			models = append(models, clientcfg.Model{ID: c.Name, Protocols: protocols, ClaudeCode: c.ClaudeCode, CodexWebSearch: c.CodexWebSearch, Fixed: c.fixedName})
 		}
 	}
 	return models
@@ -297,7 +297,7 @@ func (g *Gateway) connectBaseURL() string {
 }
 
 // handleConnectScript serves one installer under two names. /connect.* sets up a
-// client unless told otherwise; /install.* installs portico and signs in.
+// client unless told otherwise; /install.* installs tollarch and signs in.
 func (g *Gateway) handleConnectScript(w http.ResponseWriter, r *http.Request) {
 	connectRequest(w)
 	base := g.connectBaseURL()
@@ -309,13 +309,13 @@ func (g *Gateway) handleConnectScript(w http.ResponseWriter, r *http.Request) {
 	install := strings.HasPrefix(path.Base(r.URL.Path), "install.")
 	if strings.HasSuffix(r.URL.Path, ".ps1") {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, python, _ := strings.Cut(connectScript, "4<<'PORTICO_PY'\n")
-		python, _, _ = strings.Cut(python, "\nPORTICO_PY\n")
-		script := strings.Replace(connectPowerShell, "@@PORTICO_PYTHON@@", base64.StdEncoding.EncodeToString([]byte(python)), 1)
+		_, python, _ := strings.Cut(connectScript, "4<<'TOLLARCH_PY'\n")
+		python, _, _ = strings.Cut(python, "\nTOLLARCH_PY\n")
+		script := strings.Replace(connectPowerShell, "@@TOLLARCH_PYTHON@@", base64.StdEncoding.EncodeToString([]byte(python)), 1)
 		if install {
 			script = strings.Replace(script, "$entry = 'connect'", "$entry = 'install'", 1)
 		}
-		_, _ = io.WriteString(w, strings.Replace(script, "@@PORTICO_BASE_URL@@", base, 1))
+		_, _ = io.WriteString(w, strings.Replace(script, "@@TOLLARCH_BASE_URL@@", base, 1))
 		return
 	}
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
@@ -325,5 +325,5 @@ func (g *Gateway) handleConnectScript(w http.ResponseWriter, r *http.Request) {
 		script, _, _ = strings.Cut(script, "# /install.sh ends here.")
 		script = strings.Replace(script, "entry='connect'", "entry='install'", 1)
 	}
-	_, _ = io.WriteString(w, strings.Replace(script, "@@PORTICO_BASE_URL@@", base, 1))
+	_, _ = io.WriteString(w, strings.Replace(script, "@@TOLLARCH_BASE_URL@@", base, 1))
 }

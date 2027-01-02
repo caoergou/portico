@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 type limitsReply struct {
@@ -400,7 +400,7 @@ func checkMemberLimitRoutes(t *testing.T, profile string) {
 				r.Header.Set(c.header, c.value)
 			}
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			if w.Code != c.want {
 				t.Errorf("%s %s with %s: %d, want %d: %s", route.method, route.path, c.name, w.Code, c.want, w.Body)
 			}

@@ -13,18 +13,19 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
-var placeholderExtractRe = regexp.MustCompile(`<<PORTICO_SECRET_[A-Z0-9_]+_[0-9a-f]{8,16}>>`)
+var placeholderExtractRe = regexp.MustCompile(`<<TOLLARCH_SECRET_[A-Z0-9_]+_[0-9a-f]{8,16}>>`)
 
 func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 	e := setup(t)
@@ -69,7 +70,7 @@ func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 		normBytes, _ := model.CanonicalMarshal(decoded)
 		phs := placeholderExtractRe.FindAllString(string(rawReq)+" "+string(normBytes), -1)
 		if len(phs) == 0 {
-			t.Errorf("upstream %s did not receive <<PORTICO_SECRET_...>> placeholder in: %s", r.URL.Path, reqStr)
+			t.Errorf("upstream %s did not receive <<TOLLARCH_SECRET_...>> placeholder in: %s", r.URL.Path, reqStr)
 			http.Error(w, "missing placeholder", 500)
 			return
 		}
@@ -170,7 +171,7 @@ func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 		}
 	}
 
-	srv := httptest.NewServer(e.g.Handler())
+	srv := httptest.NewServer(e.requestHandler())
 	t.Cleanup(srv.Close)
 
 	cases := []struct {
@@ -214,7 +215,7 @@ func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 				t.Fatalf("%s %s=%q, want >0", tc.name, GuardrailRedactedCountHeader, gotCnt)
 			}
 			outStr := string(outBytes)
-			if strings.Contains(outStr, "PORTICO_SECRET_") {
+			if strings.Contains(outStr, "TOLLARCH_SECRET_") {
 				t.Fatalf("%s leaked un-restored placeholder to client: %s", tc.name, outStr)
 			}
 			if !strings.Contains(outStr, rawGitHub) {
@@ -291,8 +292,7 @@ func TestGuardrailAdminAPIAndDryRunSandbox(t *testing.T) {
 		fmt.Fprintf(w, `{"id":"c1","object":"chat.completion","model":"up","choices":[{"index":0,"message":{"role":"assistant","content":%q},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":5}}`, lastUpBody)
 	}))
 	t.Cleanup(mockUp.Close)
-	ch, err := e.g.saveChannel(geminiPairChannel(string(chatAPI), mockUp.URL, "g-chat", "up"), true)
-	if err != nil {
+	if _, err := e.g.saveChannel(geminiPairChannel(string(chatAPI), mockUp.URL, "g-chat", "up"), true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -357,7 +357,7 @@ func TestGuardrailAdminAPIAndDryRunSandbox(t *testing.T) {
 		t.Fatalf("redact_only failed: hdr=%q body=%s", wRO.Header().Get(GuardrailActionHeader), wRO.Body)
 	}
 
-	// 2. audit: upstream gets raw secret, client gets X-Portico-Guardrail-Action: audit.
+	// 2. audit: upstream gets raw secret, client gets X-Tollarch-Guardrail-Action: audit.
 	rev = putMode("audit", rev)
 	wAud := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", reqBody, http.StatusOK)
 	if !strings.Contains(lastUpBody, secret) || wAud.Header().Get(GuardrailActionHeader) != "audit" {
@@ -383,15 +383,44 @@ func TestGuardrailAdminAPIAndDryRunSandbox(t *testing.T) {
 		t.Fatalf("block mode reached upstream")
 	}
 
-	// 5. redact_restore + ExemptPrivateChannel on RetentionInHouse deployment.
-	_ = putMode("redact_restore", rev)
-	e.g.SetDeploymentCompliance(ch.ID, catalog.ComplianceProfile{
-		RetentionPolicy: catalog.RetentionInHouse,
-		TrainingPolicy:  catalog.TrainingNoTraining,
-		DataRegion:      catalog.RegionInHouse,
-	})
-	wPriv := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", reqBody, http.StatusOK)
-	if !strings.Contains(lastUpBody, secret) || wPriv.Header().Get(GuardrailActionHeader) != "" {
-		t.Fatalf("private in_house deployment should be exempted when ExemptPrivateChannel=true")
+	// 5. redact_restore + ExemptPrivateChannel via live static manifest Supply signals.
+	rev = putMode("redact_restore", rev)
+	plugins := slices.Clone(e.g.Plugins())
+	for _, tc := range []struct {
+		id     string
+		model  string
+		supply map[string]any
+	}{
+		{"model-priv-in-house", "priv-in-house", map[string]any{"retention_policy": "in_house"}},
+		{"model-priv-region", "priv-region", map[string]any{"data_region": "in_house"}},
+		{"model-priv-intranet", "priv-intranet", map[string]any{"egress": "intranet"}},
+		{"model-priv-flag", "priv-flag", map[string]any{"private_channel": true}},
+	} {
+		plugins = append(plugins, &manifest.Manifest{
+			ID: tc.id, Kind: manifest.KindModel,
+			Catalog:  &manifest.Catalog{Provider: tc.id},
+			Models:   []string{tc.model},
+			Supply:   tc.supply,
+			Upstream: manifest.Upstream{Protocol: string(chatAPI), URL: mockUp.URL},
+		})
+	}
+	e.g.SetPlugins(plugins)
+	for _, m := range []string{"priv-in-house", "priv-region", "priv-intranet", "priv-flag"} {
+		privBody := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"key %s"}]}`, m, secret)
+		wPriv := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", privBody, http.StatusOK)
+		if !strings.Contains(lastUpBody, secret) || wPriv.Header().Get(GuardrailActionHeader) != "" {
+			t.Errorf("private static model %s should be exempted when ExemptPrivateChannel=true (hdr=%q)", m, wPriv.Header().Get(GuardrailActionHeader))
+		}
+	}
+	wNonPriv := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", reqBody, http.StatusOK)
+	if strings.Contains(lastUpBody, secret) || wNonPriv.Header().Get(GuardrailActionHeader) != "redact_restore" {
+		t.Fatalf("non-private managed channel should still be redacted (hdr=%q)", wNonPriv.Header().Get(GuardrailActionHeader))
+	}
+	noExemptBody := fmt.Sprintf(`{"action":"redact_restore","enable_secrets":true,"exempt_private_channel":false,"revision":%d}`, rev)
+	limitsRequest(t, e, "PUT", "/admin/api/guardrails", "alice", "", noExemptBody, http.StatusOK)
+	privBody := fmt.Sprintf(`{"model":"priv-in-house","messages":[{"role":"user","content":"key %s"}]}`, secret)
+	wNoExempt := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", privBody, http.StatusOK)
+	if strings.Contains(lastUpBody, secret) || wNoExempt.Header().Get(GuardrailActionHeader) != "redact_restore" {
+		t.Fatalf("priv-in-house should be redacted when ExemptPrivateChannel=false (hdr=%q)", wNoExempt.Header().Get(GuardrailActionHeader))
 	}
 }

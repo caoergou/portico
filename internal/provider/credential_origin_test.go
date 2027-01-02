@@ -33,7 +33,7 @@ func TestPresetCredentialsMatchRegistryOrigins(t *testing.T) {
 			t.Errorf("%s accepted an unrelated origin", vendor.ID)
 		}
 	}
-	if err := CheckCredentialOrigin("PORTICO_CHANNEL_KEY_PRIMARY", "http://localhost:3000/v1"); err != nil {
+	if err := CheckCredentialOrigin("TOLLARCH_CHANNEL_KEY_PRIMARY", "http://localhost:3000/v1"); err != nil {
 		t.Errorf("operator's custom credential: %v", err)
 	}
 }
@@ -60,7 +60,7 @@ func TestPresetOriginBoundaries(t *testing.T) {
 		{"QWEN", "https://-invalid.cn-beijing.maas.aliyuncs.com", false},
 		{"QWEN", "https://invalid_.cn-beijing.maas.aliyuncs.com", false},
 	} {
-		if got := CheckCredentialOrigin("PORTICO_CHANNEL_KEY_"+tt.key, tt.url) == nil; got != tt.ok {
+		if got := CheckCredentialOrigin("TOLLARCH_CHANNEL_KEY_"+tt.key, tt.url) == nil; got != tt.ok {
 			t.Errorf("%s at %s: accepted=%v want %v", tt.key, tt.url, got, tt.ok)
 		}
 	}
@@ -92,9 +92,9 @@ func TestAzureOriginIdentificationAndSharedEnvRejection(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("IdentifyEndpoint(%q) = (%q, %q); want azure=%v", tc.url, supplier, catalog, tc.want)
 		}
-		// 无论地址是否属于合法 Azure 资源，保留变量 PORTICO_CHANNEL_KEY_AZURE 一律拒绝。
-		if err := CheckCredentialOrigin("PORTICO_CHANNEL_KEY_AZURE", tc.url); !errors.Is(err, ErrCredentialOrigin) {
-			t.Errorf("CheckCredentialOrigin(PORTICO_CHANNEL_KEY_AZURE, %q) = %v; want ErrCredentialOrigin", tc.url, err)
+		// 无论地址是否属于合法 Azure 资源，保留变量 TOLLARCH_CHANNEL_KEY_AZURE 一律拒绝。
+		if err := CheckCredentialOrigin("TOLLARCH_CHANNEL_KEY_AZURE", tc.url); !errors.Is(err, ErrCredentialOrigin) {
+			t.Errorf("CheckCredentialOrigin(TOLLARCH_CHANNEL_KEY_AZURE, %q) = %v; want ErrCredentialOrigin", tc.url, err)
 		}
 	}
 	// 空环境变量名（如密文库通道或无密钥通道）不得被误注册为受限保留变量。

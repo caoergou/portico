@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 type lockedLogBuffer struct {
@@ -70,7 +70,7 @@ func newVaultTestEnv(t *testing.T, dir string, selfhost bool) (*env, *http.Cooki
 		profile = "selfhost"
 		oidcCfg = &config.OIDC{
 			Issuer:        "mock",
-			ClientID:      "portico",
+			ClientID:      "tollarch",
 			ClientSecret:  "mock",
 			UserClaim:     "sub",
 			AdminSubject:  "alice",
@@ -81,7 +81,7 @@ func newVaultTestEnv(t *testing.T, dir string, selfhost bool) (*env, *http.Cooki
 	cfg := &config.Config{
 		Profile:   profile,
 		PublicURL: "https://portal.example.test",
-		Database:  filepath.Join(dir, "portico.db"),
+		Database:  filepath.Join(dir, "tollarch.db"),
 		Users: map[string]config.User{
 			"alice": {Name: "Alice", Groups: []string{"admins", "eng"}},
 			"bob":   {Name: "Bob", Groups: []string{"eng"}},
@@ -136,9 +136,10 @@ func newVaultTestEnv(t *testing.T, dir string, selfhost bool) (*env, *http.Cooki
 	if err := g.LoadChannels(); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(g.Handler())
-	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, g: g}, aliceCookie, bobCookie
+	e := &env{t: t, g: g}
+	e.srv = httptest.NewServer(e.requestHandler())
+	t.Cleanup(e.srv.Close)
+	return e, aliceCookie, bobCookie
 }
 
 func (e *env) doAdminCookie(method, path string, cookie *http.Cookie, body any) (int, map[string]any, string) {
@@ -184,7 +185,7 @@ func TestW2B_KeyringV2OriginBinding(t *testing.T) {
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvPreviousSealKey, "")
 
-	const secretMarker = "ptc_test_secret_marker_999"
+	const secretMarker = "tla_test_secret_marker_999"
 	dir := t.TempDir()
 	e, _, _ := newVaultTestEnv(t, dir, false)
 
@@ -346,7 +347,7 @@ func TestW2B_MissingOrWrongMasterKeyFailClosed(t *testing.T) {
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvPreviousSealKey, "")
 
-	const secretMarker = "ptc_test_secret_marker_999"
+	const secretMarker = "tla_test_secret_marker_999"
 	dir := t.TempDir()
 	var upHits atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -392,7 +393,7 @@ func TestW2B_MissingOrWrongMasterKeyFailClosed(t *testing.T) {
 		t.Fatalf("expected channel_status.east.state=missing_seal_key, got %v", st)
 	}
 	callResp := postModelRequest(t, eMissing, "team-failclosed")
-	if callResp.Code != http.StatusServiceUnavailable || callResp.Header().Get("X-Portico-Request-Id") == "" {
+	if callResp.Code != http.StatusServiceUnavailable || callResp.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected 503 with request ID when seal key missing, got %d %s", callResp.Code, callResp.Body.String())
 	}
 	if err := eMissing.g.Access.Close(); err != nil {
@@ -435,8 +436,8 @@ func TestW2B_PortalSecretNeverEchoed(t *testing.T) {
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvPreviousSealKey, "")
 
-	const secretMarker = "ptc_test_secret_marker_999"
-	const proxyMarker = "ptc_test_proxy_secret_777"
+	const secretMarker = "tla_test_secret_marker_999"
+	const proxyMarker = "tla_test_proxy_secret_777"
 
 	dir := t.TempDir()
 	e, aliceCookie, bobCookie := newVaultTestEnv(t, dir, true)
@@ -486,7 +487,7 @@ func TestW2B_PortalSecretNeverEchoed(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create channel failed: %d %s", code, raw)
 	}
-	if chObj["has_secret"] != true || chObj["masked_hint"] != "ptc_***_999" || chObj["key_version"] != "k1" || chObj["secret_updated_at"] == nil {
+	if chObj["has_secret"] != true || chObj["masked_hint"] != "tla_***_999" || chObj["key_version"] != "k1" || chObj["secret_updated_at"] == nil {
 		t.Fatalf("unexpected redacted metadata on save: %v", chObj)
 	}
 	for _, forbidden := range []string{"api_key", "sealed_secret", "v2:", "v1:"} {
@@ -538,7 +539,7 @@ func TestW2B_PortalSecretNeverEchoed(t *testing.T) {
 					t.Fatalf("%s leaked %q: %s", ep.path, forbidden, raw)
 				}
 			}
-			if !strings.Contains(raw, `"has_secret": true`) || !strings.Contains(raw, `"masked_hint": "ptc_***_999"`) {
+			if !strings.Contains(raw, `"has_secret": true`) || !strings.Contains(raw, `"masked_hint": "tla_***_999"`) {
 				t.Fatalf("%s missing redacted secret summary: %s", ep.path, raw)
 			}
 		}
@@ -588,7 +589,7 @@ func TestW2B_PortalSecretNeverEchoed(t *testing.T) {
 	if err := e.g.Access.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for _, fname := range []string{"portico.db", "portico.db-wal"} {
+	for _, fname := range []string{"tollarch.db", "tollarch.db-wal"} {
 		b, err := os.ReadFile(filepath.Join(dir, fname))
 		if err != nil {
 			continue
@@ -607,8 +608,8 @@ func TestW2B_AtomicKeyRotationAndAudit(t *testing.T) {
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvPreviousSealKey, "")
 
-	const key1 = "ptc_test_secret_marker_999"
-	const key2 = "ptc_test_secret_rotated_888"
+	const key1 = "tla_test_secret_marker_999"
+	const key2 = "tla_test_secret_rotated_888"
 
 	dir := t.TempDir()
 	e, aliceCookie, _ := newVaultTestEnv(t, dir, true)
@@ -667,7 +668,7 @@ func TestW2B_AtomicKeyRotationAndAudit(t *testing.T) {
 		"rotate_key": true,
 		"api_key":    key2,
 	})
-	if code != http.StatusOK || rotated["revision"] != 2.0 || rotated["masked_hint"] != "ptc_***_888" {
+	if code != http.StatusOK || rotated["revision"] != 2.0 || rotated["masked_hint"] != "tla_***_888" {
 		t.Fatalf("rotate failed: %d %s", code, raw)
 	}
 	if strings.Contains(raw, key1) || strings.Contains(raw, key2) {
@@ -791,10 +792,10 @@ func TestW2B_SQLiteCutoverAndAtomicAuditFailure(t *testing.T) {
 		t.Fatalf("cutover import failed: %+v", conns)
 	}
 
-	// 2. Test ResealAllCredentials across channels + proxies and proxy delete audit.
+	// 2. Test resealAllCredentials across channels + proxies and proxy delete audit.
 	createdProxy, err := e.g.saveProxy("proxy-vault", proxyInput{
 		proxySpec: proxySpec{Name: "P", Scheme: "http", Address: "proxy.example:8080"},
-		Auth:      &proxyAuth{Username: "u", Password: "ptc_test_proxy_secret_777"},
+		Auth:      &proxyAuth{Username: "u", Password: "tla_test_proxy_secret_777"},
 	}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -803,15 +804,15 @@ func TestW2B_SQLiteCutoverAndAtomicAuditFailure(t *testing.T) {
 	t.Setenv(seal.EnvSealKeys, "k2:"+k2+",k1:"+k1)
 	if code, _, raw := e.doAdminCookie("PUT", "/admin/api/connections/legacy-conn", aliceCookie, map[string]any{
 		"id": "legacy-conn", "name": "Legacy", "base_url": "https://legacy.example/v1",
-		"revision": conns[0].Revision, "api_key": "ptc_test_secret_marker_999",
+		"revision": conns[0].Revision, "api_key": "tla_test_secret_marker_999",
 		"deployments": conns[0].Deployments,
 	}); code != http.StatusOK {
 		t.Fatalf("connection secret set failed: %d %s", code, raw)
 	}
 	t.Setenv(seal.EnvSealKeys, "k3:"+testSealKey(73)+",k2:"+k2+",k1:"+k1)
-	n, err := e.g.ResealAllCredentials(context.Background(), auditActorContext{requestID: "req-reseal-all", actor: "alice", authMethod: "oidc_session"})
+	n, _, err := e.g.resealAllCredentials(context.Background(), auditActorContext{requestID: "req-reseal-all", actor: "alice", authMethod: "oidc_session"})
 	if err != nil || n != 2 {
-		t.Fatalf("ResealAllCredentials got n=%d err=%v", n, err)
+		t.Fatalf("resealAllCredentials got n=%d err=%v", n, err)
 	}
 	if code, _, raw := e.doAdminCookie("DELETE", "/admin/api/proxies/proxy-vault", aliceCookie, map[string]any{
 		"revision": createdProxy.Revision + 1,
@@ -822,7 +823,7 @@ func TestW2B_SQLiteCutoverAndAtomicAuditFailure(t *testing.T) {
 	if code != http.StatusOK || proxyAud["matched"].(float64) < 2 {
 		t.Fatalf("expected proxy audit events, got %d %s", code, proxyAudRaw)
 	}
-	if strings.Contains(proxyAudRaw, "ptc_test_proxy_secret_777") {
+	if strings.Contains(proxyAudRaw, "tla_test_proxy_secret_777") {
 		t.Fatalf("proxy secret leaked in audit output: %s", proxyAudRaw)
 	}
 
@@ -847,8 +848,8 @@ func TestW2B_ConnectionDetachClearAndConcurrentRotation(t *testing.T) {
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvPreviousSealKey, "")
 
-	const key1 = "ptc_test_secret_marker_999"
-	const key2 = "ptc_test_secret_rotated_888"
+	const key1 = "tla_test_secret_marker_999"
+	const key2 = "tla_test_secret_rotated_888"
 
 	up1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -913,7 +914,7 @@ func TestW2B_ConnectionDetachClearAndConcurrentRotation(t *testing.T) {
 	if code, detached, raw := e.doAdminCookie("PUT", "/admin/api/channels/dep-a", aliceCookie, map[string]any{
 		"id": "dep-a", "name": "A", "protocol": "openai-chat", "base_url": up2.URL + "/v1",
 		"public_model": "shared-a", "upstream_model": "up-a", "enabled": true, "revision": 2, "api_key": key2,
-	}); code != http.StatusOK || detached["masked_hint"] != "ptc_***_888" {
+	}); code != http.StatusOK || detached["masked_hint"] != "tla_***_888" {
 		t.Fatalf("detach with new key failed: %d %s", code, raw)
 	}
 	if r := postModelRequest(t, e, "shared-a"); r.Code != http.StatusOK {

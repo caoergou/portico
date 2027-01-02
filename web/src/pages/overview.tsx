@@ -20,6 +20,7 @@ import { showStartup } from "./setup/data"
 import { StartupGuide } from "./setup/guide"
 import { MembersCard, SpendCard, StatusLine } from "./overview/cards"
 import { FlowSankey, Running, TestsLink, Unsent, type Tests } from "./overview/flow-sankey"
+import { overviewModels } from "./overview/model-colors"
 import { validImpact } from "./status/data"
 import { validVerdict } from "./status/health"
 import { SpendChart } from "./overview/spend-chart"
@@ -170,6 +171,11 @@ export default function OverviewPage({ hash }: { hash: string }) {
     [ready, requester, measure, groups, t],
   )
 
+  const chartModels = React.useMemo(
+    () => (ready ? overviewModels(ready.overview.daily ?? [], ready.flows.flows ?? []) : []),
+    [ready],
+  )
+
   function reloadRange() {
     overview.reload()
     flows.reload()
@@ -241,7 +247,7 @@ export default function OverviewPage({ hash }: { hash: string }) {
                     <Heading level={2}>{t(ready.overview.bucket === "week" ? "overview.chart.weekly_title" : "overview.chart.title")} · {displayCurrency()}</Heading>
                     <p className="text-xs text-muted-foreground">{t("overview.chart.subtitle")}</p>
                   </div>
-                  <SpendChart days={ready.overview.daily} bucket={ready.overview.bucket} />
+                  <SpendChart days={ready.overview.daily} bucket={ready.overview.bucket} models={chartModels} />
                 </section>
               </div>
               {hasCalls && (
@@ -286,7 +292,7 @@ export default function OverviewPage({ hash }: { hash: string }) {
                         <ToggleGroupItem value="usd">{t("overview.flow.measure_usd")}</ToggleGroupItem>
                       </ToggleGroup>
                     </div>
-                    <FlowSankey model={sankey} measure={measure} outside={Math.max(0, ready.overview.calls - sankey.served - sankey.running - sankey.unsent.reduce((n, c) => n + c.calls, 0))}
+                    <FlowSankey model={sankey} measure={measure} models={chartModels} outside={Math.max(0, ready.overview.calls - sankey.served - sankey.running - sankey.unsent.reduce((n, c) => n + c.calls, 0))}
                       tests={tests} />
                   </>
                 }

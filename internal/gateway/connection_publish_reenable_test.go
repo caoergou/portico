@@ -2,12 +2,30 @@ package gateway
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
+
+func viewDeployment(t *testing.T, connection any, id any) map[string]any {
+	t.Helper()
+	view, _ := connection.(map[string]any)
+	deps, _ := view["deployments"].([]any)
+	for _, item := range deps {
+		dep, _ := item.(map[string]any)
+		if dep["id"] == id {
+			return dep
+		}
+	}
+	t.Fatalf("deployment %v missing from %v", id, deps)
+	return nil
+}
 
 func publishedDeployment(t *testing.T, data map[string]any, raw string) map[string]any {
 	t.Helper()
@@ -29,6 +47,21 @@ func TestPublishReenablesDisabledDeployments(t *testing.T) {
 	e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
 	srv, probes, _ := publishTestUpstream(t, map[string]bool{"model-c": true})
 	createSyncTestConnection(t, e, admin, "pub-reenable", srv.URL+"/v1", "test-r5e2-8n17-4", nil, []string{"model-a", "model-b", "model-c"})
+	setEnabled := func(id string, enabled bool) {
+		t.Helper()
+		conn, _ := e.g.findConnection("pub-reenable")
+		for i := range conn.Deployments {
+			if conn.Deployments[i].ID == id {
+				conn.Deployments[i].Enabled = enabled
+			}
+		}
+		if _, err := e.g.saveConnection(conn, false); err != nil {
+			t.Fatalf("set %s enabled=%v: %v", id, enabled, err)
+		}
+	}
+	// A route that was enabled before and then turned off is re-enabled.
+	setEnabled("pub-reenable-model-a", true)
+	setEnabled("pub-reenable-model-a", false)
 	publish := func(model string, extra map[string]any) (map[string]any, string) {
 		t.Helper()
 		code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-reenable/publish", admin, e.publishBody("pub-reenable", []string{model}, extra))
@@ -93,9 +126,14 @@ func TestPublishReenablesDisabledDeployments(t *testing.T) {
 	if dep["status"] != "disabled" || probes.Load() != 1 || enabled("pub-reenable-model-b") {
 		t.Fatalf("probe=false must leave the deployment disabled and say so: probes=%d %s", probes.Load(), raw)
 	}
+	// A route that has never been enabled is enabled for the first time, not re-enabled.
+	dep, raw = publish("model-b", nil)
+	if dep["status"] != "enabled" || probes.Load() != 2 || !enabled("pub-reenable-model-b") {
+		t.Fatalf("never-enabled deployment must be reported as enabled: probes=%d %s", probes.Load(), raw)
+	}
 
 	dep, raw = publish("model-c", nil)
-	if dep["status"] != "probe_failed" || dep["error"] == nil || probes.Load() != 2 || enabled("pub-reenable-model-c") {
+	if dep["status"] != "probe_failed" || dep["error"] == nil || probes.Load() != 3 || enabled("pub-reenable-model-c") {
 		t.Fatalf("failed probe must keep the deployment disabled: probes=%d %s", probes.Load(), raw)
 	}
 }
@@ -127,15 +165,22 @@ func TestPublishReenableHonorsSelectedProtocols(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create connection: %d %s", code, raw)
 	}
-	conn, _ := e.g.findConnection("pub-proto")
-	for i := range conn.Deployments {
-		if conn.Deployments[i].ID == "z-msg" {
-			conn.Deployments[i].Enabled = true
+	setEnabled := func(enabled bool, ids ...string) {
+		t.Helper()
+		conn, _ := e.g.findConnection("pub-proto")
+		for i := range conn.Deployments {
+			if slices.Contains(ids, conn.Deployments[i].ID) {
+				conn.Deployments[i].Enabled = enabled
+			}
+		}
+		if _, err := e.g.saveConnection(conn, false); err != nil {
+			t.Fatalf("set %v enabled=%v: %v", ids, enabled, err)
 		}
 	}
-	if _, err := e.g.saveConnection(conn, false); err != nil {
-		t.Fatalf("enable z-msg: %v", err)
-	}
+	setEnabled(true, "z-msg")
+	// x-chat and z-chat were enabled before and turned off, so they are re-enabled.
+	setEnabled(true, "x-chat", "z-chat")
+	setEnabled(false, "x-chat", "z-chat")
 	publish := func(selection map[string]any) map[string]map[string]any {
 		t.Helper()
 		code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-proto/publish", admin, e.publishBody("pub-proto", []any{selection}, nil))
@@ -191,5 +236,102 @@ func TestPublishReenableHonorsSelectedProtocols(t *testing.T) {
 	if len(deps) != 2 || deps["z-chat"]["status"] != "reenabled" || deps["z-msg"]["status"] != "existing" ||
 		!enabled("z-chat") || !enabled("z-msg") || probes.Load() != 3 {
 		t.Fatalf("mixed deployments: probes=%d %v", probes.Load(), deps)
+	}
+}
+
+// A route that never carried traffic stays distinguishable from one that was
+// enabled and then disabled: ever_enabled is false after a failed first test
+// and stays true once the route was enabled, including after disabling it.
+func TestConnectionEverEnabledTracksFirstEnable(t *testing.T) {
+	catalogTestSealKey(t)
+	e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
+	var fail atomic.Bool
+	fail.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fail.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"error":"upstream-marker-sentence"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"OK"}}],"usage":{"prompt_tokens":8,"completion_tokens":1}}`)
+	}))
+	t.Cleanup(srv.Close)
+	createSyncTestConnection(t, e, admin, "pub-history", srv.URL+"/v1", "test-e4h1-9k23-7", nil, nil)
+
+	code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-history/publish", admin,
+		e.publishBody("pub-history", []string{"model-a"}, nil))
+	if code != http.StatusOK {
+		t.Fatalf("first publish: %d %s", code, raw)
+	}
+	dep := publishedDeployment(t, data, raw)
+	if dep["status"] != "probe_failed" {
+		t.Fatalf("first test must fail: %s", raw)
+	}
+	route := viewDeployment(t, data["connection"], dep["id"])
+	if route["enabled"] != false || route["ever_enabled"] != false {
+		t.Fatalf("never-enabled route after a failed test: %v", route)
+	}
+
+	save := func(enabled bool) map[string]any {
+		t.Helper()
+		conn, _ := e.g.findConnection("pub-history")
+		deps := make([]map[string]any, 0, len(conn.Deployments))
+		for _, d := range conn.Deployments {
+			deps = append(deps, map[string]any{
+				"id": d.ID, "name": d.Name, "protocol": d.Protocol, "public_model": d.PublicModel,
+				"upstream_model": d.UpstreamModel, "enabled": enabled, "priority": d.Priority, "revision": d.Revision,
+			})
+		}
+		code, view, raw := e.doAdminCookie(http.MethodPut, "/admin/api/connections/pub-history", admin, map[string]any{
+			"id": "pub-history", "name": conn.Name, "base_url": conn.BaseURL, "provider": "custom-relay",
+			"proxy": "direct", "revision": conn.Revision, "default_groups": []string{}, "deployments": deps,
+		})
+		if code != http.StatusOK {
+			t.Fatalf("save enabled=%v: %d %s", enabled, code, raw)
+		}
+		return viewDeployment(t, view, dep["id"])
+	}
+
+	// Retest after the failed first test passes and enables the route.
+	fail.Store(false)
+	if code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/channels/"+route["id"].(string)+"/probe", admin, map[string]any{}); code != http.StatusOK {
+		t.Fatalf("retest probe: %d %s", code, raw)
+	}
+	first := save(true)
+	if first["enabled"] != true || first["ever_enabled"] != true {
+		t.Fatalf("first enable must record history: %v", first)
+	}
+
+	// Turning the route off keeps the history, so a later pass is a re-enable.
+	disabled := save(false)
+	if disabled["enabled"] != false || disabled["ever_enabled"] != true {
+		t.Fatalf("disabled route lost its history: %v", disabled)
+	}
+	records, err := e.g.Access.SQLiteStore().ListChannels(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted := false
+	for _, rec := range records {
+		if rec.ID != "pub-history" {
+			continue
+		}
+		for _, d := range rec.Deployments {
+			if d.ID == dep["id"] && d.EverEnabled && !d.Enabled {
+				persisted = true
+			}
+		}
+	}
+	if !persisted {
+		t.Fatalf("ever_enabled was not persisted after disabling the route")
+	}
+
+	if code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/channels/"+route["id"].(string)+"/probe", admin, map[string]any{}); code != http.StatusOK {
+		t.Fatalf("second retest probe: %d %s", code, raw)
+	}
+	again := save(true)
+	if again["enabled"] != true || again["ever_enabled"] != true {
+		t.Fatalf("re-enable lost its history: %v", again)
 	}
 }

@@ -21,7 +21,7 @@ func TestWellKnownAgentSkillsIndex(t *testing.T) {
 	anonReq := httptest.NewRequest(http.MethodGet, "/.well-known/agent-skills/index.json", nil)
 	anonRec := httptest.NewRecorder()
 	e.g.handleWellKnownAgentSkills(anonRec, anonReq)
-	if anonRec.Code != http.StatusUnauthorized || anonRec.Header().Get("X-Portico-Request-Id") == "" {
+	if anonRec.Code != http.StatusUnauthorized || anonRec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected 401 for anonymous request, got %d body=%s", anonRec.Code, anonRec.Body.String())
 	}
 	if cc := anonRec.Header().Get("Cache-Control"); strings.Contains(cc, "public") {
@@ -49,8 +49,8 @@ func TestWellKnownAgentSkillsIndex(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if rec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatal("missing X-Portico-Request-Id header")
+	if rec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatal("missing X-Tollarch-Request-Id header")
 	}
 	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "private") || strings.Contains(cc, "public") {
 		t.Fatalf("expected private cache-control, got %q", cc)
@@ -80,7 +80,7 @@ func TestWellKnownAgentSkillsIndex(t *testing.T) {
 	wantDigest := "sha256:" + hex.EncodeToString(wantSum[:])
 	if entry.Name != "demo-skill" || entry.Type != "skill-md" ||
 		entry.Description != "Use for demos." ||
-		entry.URL != "http://portico.test/v1/skills/demo-skill/files/SKILL.md" ||
+		entry.URL != "http://tollarch.test/v1/skills/demo-skill/files/SKILL.md" ||
 		entry.Digest != wantDigest {
 		t.Fatalf("unexpected skill entry: %+v (want digest %s)", entry, wantDigest)
 	}
@@ -113,14 +113,14 @@ func TestWellKnownAgentSkillsIndex(t *testing.T) {
 	badKeyReq.Header.Set("Authorization", "Bearer invalid-key")
 	badKeyRec := httptest.NewRecorder()
 	e.g.handleWellKnownAgentSkills(badKeyRec, badKeyReq)
-	if badKeyRec.Code != http.StatusUnauthorized || badKeyRec.Header().Get("X-Portico-Request-Id") == "" {
+	if badKeyRec.Code != http.StatusUnauthorized || badKeyRec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected 401 with request id, got %d", badKeyRec.Code)
 	}
 
 	postReq := httptest.NewRequest(http.MethodPost, "/.well-known/agent-skills/index.json", nil)
 	postRec := httptest.NewRecorder()
 	e.g.handleWellKnownAgentSkills(postRec, postReq)
-	if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("X-Portico-Request-Id") == "" {
+	if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected 405 with request id, got %d", postRec.Code)
 	}
 }

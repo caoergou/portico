@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,9 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func serviceAccountIn(t *testing.T, e *env, name string, groups ...string) (id, key string) {
@@ -184,10 +186,21 @@ func TestASharedLimitAddsEveryCurrency(t *testing.T) {
 	})
 }
 
+// Model reservations use the request start for the billing window and the
+// router clock for hold expiry. Keep both in the month of the fixture.
+func sharedLimitRequestMonth(e *env) time.Time {
+	now := midMonth(e)
+	e.g.Bus.On(hooks.QuotaReserve, "test/request-start", 0, func(_ context.Context, v any) (any, error) {
+		v.(*Call).Started = now
+		return nil, nil
+	})
+	return now
+}
+
 // An account that cannot be placed makes the total unknown, never smaller.
 func TestSharedLimitIsUnknownWithAnAccountThatCannotBePlaced(t *testing.T) {
 	onBothStores(t, func(t *testing.T, e *env) {
-		now := midMonth(e)
+		now := sharedLimitRequestMonth(e)
 		postgresChannel(t, e, "http://127.0.0.1:1")
 		limitsRequest(t, e, "PUT", "/admin/api/budget-pools/eng", "alice", "", `{"name":"Engineering","shared_pool_enabled":true,"shared_pool_monthly_micros":900000000}`, 200)
 		id, _ := serviceAccountIn(t, e, "Job", "eng")
@@ -213,7 +226,7 @@ func TestSharedLimitIsUnknownWithAnAccountThatCannotBePlaced(t *testing.T) {
 		exec(`UPDATE principals SET groups_json='{' WHERE id=?`, id)
 		check("unreadable groups", false)
 
-		// Portico deletes no account, but a record can outlive one.
+		// Tollarch deletes no account, but a record can outlive one.
 		exec(`DELETE FROM service_accounts WHERE id=?`, id)
 		exec(`DELETE FROM principals WHERE id=?`, id)
 		check("deleted, nothing spent", true)
@@ -258,7 +271,7 @@ func TestTheLogNamesTheAccountThatCannotBePlaced(t *testing.T) {
 		old := slog.Default()
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 		t.Cleanup(func() { slog.SetDefault(old) })
-		now := midMonth(e)
+		now := sharedLimitRequestMonth(e)
 		postgresChannel(t, e, "http://127.0.0.1:1")
 		limitsRequest(t, e, "PUT", "/admin/api/budget-pools/eng", "alice", "", `{"name":"Engineering","shared_pool_enabled":true,"shared_pool_monthly_micros":900000000}`, 200)
 		id := deletedServiceAccount(t, e)
@@ -392,4 +405,20 @@ func admitOneMore(t *testing.T, e *env, keys []string, limit func(micros int64),
 	if code := <-codes; code != 200 || <-done != 200 || hits.Load() != 2 {
 		t.Fatalf("admitted %d calls, last status %d", hits.Load(), code)
 	}
+}
+
+func TestCheckBudgetFollowsTheRouterMonth(t *testing.T) {
+	onBothStores(t, func(t *testing.T, e *env) {
+		now := midMonth(e)
+		limitsRequest(t, e, "PUT", limitsMember+"bob", "alice", "", monthly(0, 100), 200)
+		seedLimitSpend(t, e, "bob", now, 100)
+		p := &access.Principal{User: "bob", Groups: []string{"eng"}}
+		if err := e.g.checkBudget(t.Context(), p); !errors.Is(err, access.ErrBudget) {
+			t.Errorf("at the cap: got %v, want budget refusal", err)
+		}
+		e.g.SetRouterClock(func() time.Time { return now.AddDate(0, 1, 0) })
+		if err := e.g.checkBudget(t.Context(), p); err != nil {
+			t.Errorf("next month: got %v, want room to spend", err)
+		}
+	})
 }

@@ -24,17 +24,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestServiceAccountAdminUsageAndCSV(t *testing.T) {
@@ -73,7 +73,7 @@ func TestServiceAccountAdminUsageAndCSV(t *testing.T) {
 	cols := indexCSVColumns(rows[0])
 	kinds := map[string]string{}
 	for _, row := range rows[1:] {
-		kinds[row[cols["x_portico_user_id"]]] = row[cols["x_portico_principal_kind"]]
+		kinds[row[cols["x_tollarch_user_id"]]] = row[cols["x_tollarch_principal_kind"]]
 	}
 	if !maps.Equal(kinds, map[string]string{"bob": "human", id: "service"}) {
 		t.Fatalf("CSV attribution: %v", kinds)
@@ -182,11 +182,11 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	postReq := httptest.NewRequest(http.MethodPost, "/admin/api/usage/export.csv", nil)
 	postRec := httptest.NewRecorder()
 	e.g.handleUsageExportFOCUS(postRec, postReq)
-	if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("X-Portico-Request-Id") == "" {
+	if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("POST FOCUS export = %d, want 405", postRec.Code)
 	}
 
-	// Bad filter query parameters return 400 with X-Portico-Request-Id.
+	// Bad filter query parameters return 400 with X-Tollarch-Request-Id.
 	aliceCookie := issueSessionCookie(t, e.g, "alice", time.Hour)
 	for _, badURL := range []string{
 		"/admin/api/usage/export.csv?month=not-a-month",
@@ -194,12 +194,15 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		"/admin/api/usage/export.csv?from=invalid-date",
 		"/admin/api/usage/export.csv?unallocated=1",
 		"/admin/api/usage/export.csv?unallocated=treu",
+		"/admin/api/usage/export.csv?team_id=eng",
+		"/admin/api/usage/billing?month=2026-12&team_id=eng",
+		"/admin/api/usage?team_id=eng",
 	} {
 		badReq := httptest.NewRequest(http.MethodGet, badURL, nil)
 		badReq.AddCookie(aliceCookie)
 		badRec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(badRec, badReq)
-		if badRec.Code != http.StatusBadRequest || badRec.Header().Get("X-Portico-Request-Id") == "" {
+		e.requestHandler().ServeHTTP(badRec, badReq)
+		if badRec.Code != http.StatusBadRequest || badRec.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("%s = %d, want 400 with request id", badURL, badRec.Code)
 		}
 	}
@@ -209,14 +212,14 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	st := e.g.Access.Store()
 	baseTime := time.Date(2026, 12, 3, 14, 0, 0, 0, time.UTC)
 	kindHuman := "human"
-	teamMal := "=CMD|' /C calc'!A0"
+	groupMal := "=CMD|' /C calc'!A0"
 	runMal := "\t=IMPORTXML(\"https://example.com\",\"//a\")"
 
 	// Paid rate_card row: 1,234,567 microdollars -> "1.234567"
 	attPaid, err := st.InsertAttemptIntent(ctx, access.AttemptIntent{
 		RequestID:      "req-w2c-focus-paid",
 		UserID:         "+SUM(1,2)",
-		KeyID:          "ptc_secret_should_mask_TEST_ONLY_MARKER_1234",
+		KeyID:          "tla_secret_should_mask_TEST_ONLY_MARKER_1234",
 		Capability:     "model:managed/pro",
 		Plugin:         "channel-openai",
 		ChannelID:      "ch-openai",
@@ -225,7 +228,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		UpstreamModel:  "gpt-4o",
 		Protocol:       "openai-chat",
 		PrincipalKind:  &kindHuman,
-		TeamID:         &teamMal,
+		BillingGroupID: &groupMal,
 		RunID:          &runMal,
 		CreatedAt:      baseTime,
 	})
@@ -324,7 +327,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	if expRec.Code != http.StatusOK || !strings.Contains(expRec.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("admin FOCUS export failed: %d %s", expRec.Code, expRec.Body.String())
 	}
-	if strings.Contains(expRec.Body.String(), "ptc_secret_should_mask_TEST_ONLY_MARKER_1234") {
+	if strings.Contains(expRec.Body.String(), "tla_secret_should_mask_TEST_ONLY_MARKER_1234") {
 		t.Fatalf("FOCUS CSV leaked raw API key string")
 	}
 
@@ -335,20 +338,23 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	if len(records) != 4 {
 		t.Fatalf("expected header + 3 rows, got %d rows: %+v", len(records), records)
 	}
-	last := []string{"x_portico_charge", "x_portico_admin_test", "x_portico_quota_exempt"}
+	last := []string{"x_tollarch_charge", "x_tollarch_admin_test", "x_tollarch_quota_exempt", "x_tollarch_cost_estimated"}
 	if !slices.Equal(records[0][len(records[0])-len(last):], last) {
 		t.Fatalf("FOCUS column order: %v", records[0])
 	}
 	cols := indexCSVColumns(records[0])
+	if _, ok := cols["x_tollarch_team_id"]; ok {
+		t.Fatalf("FOCUS CSV still exports the old billing group column: %v", records[0])
+	}
 	for _, required := range []string{
 		"BillingPeriodStart", "BillingPeriodEnd", "ChargePeriodStart", "ChargePeriodEnd",
 		"ChargeCategory", "ServiceCategory", "ServiceName", "ProviderName", "PublisherName",
 		"ResourceId", "ResourceName", "ConsumedQuantity", "ConsumedUnit", "PricingQuantity", "PricingUnit",
 		"ListCost", "BilledCost", "EffectiveCost", "BillingCurrency",
-		"x_portico_request_id", "x_portico_user_id", "x_portico_key_id", "x_portico_deployment_id",
-		"x_portico_status", "x_portico_price_source", "x_portico_cost_pending",
-		"x_portico_principal_kind", "x_portico_team_id", "x_portico_run_id",
-		"x_portico_native_cost", "x_portico_native_currency", "x_portico_fx_rate",
+		"x_tollarch_request_id", "x_tollarch_user_id", "x_tollarch_key_id", "x_tollarch_deployment_id",
+		"x_tollarch_status", "x_tollarch_price_source", "x_tollarch_cost_pending",
+		"x_tollarch_principal_kind", "x_tollarch_billing_group_id", "x_tollarch_run_id",
+		"x_tollarch_native_cost", "x_tollarch_native_currency", "x_tollarch_fx_rate",
 	} {
 		if _, ok := cols[required]; !ok {
 			t.Fatalf("missing FOCUS CSV column %q in header %v", required, records[0])
@@ -357,7 +363,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 
 	byReq := map[string][]string{}
 	for _, rec := range records[1:] {
-		byReq[rec[cols["x_portico_request_id"]]] = rec
+		byReq[rec[cols["x_tollarch_request_id"]]] = rec
 	}
 
 	// Verify paid row, formula neutralization, and exact 6-decimal USD formatting.
@@ -365,18 +371,18 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	if paidRow[cols["EffectiveCost"]] != "1.234567" || paidRow[cols["BilledCost"]] != "1.234567" ||
 		paidRow[cols["ListCost"]] != "1.234567" || paidRow[cols["BillingCurrency"]] != "USD" ||
 		paidRow[cols["ConsumedQuantity"]] != "1500" || paidRow[cols["ConsumedUnit"]] != "Tokens" ||
-		paidRow[cols["x_portico_price_source"]] != "rate_card" || paidRow[cols["x_portico_cost_pending"]] != "false" ||
-		paidRow[cols["x_portico_principal_kind"]] != "human" {
+		paidRow[cols["x_tollarch_price_source"]] != "rate_card" || paidRow[cols["x_tollarch_cost_pending"]] != "false" ||
+		paidRow[cols["x_tollarch_principal_kind"]] != "human" {
 		t.Fatalf("unexpected paid FOCUS row: %v", paidRow)
 	}
 	for _, injected := range []struct {
 		col, wantPrefix string
 	}{
-		{"x_portico_user_id", "'+SUM(1,2)"},
-		{"x_portico_deployment_id", "'-dep-evil"},
+		{"x_tollarch_user_id", "'+SUM(1,2)"},
+		{"x_tollarch_deployment_id", "'-dep-evil"},
 		{"ResourceName", "' =HYPERLINK"},
-		{"x_portico_team_id", "'=CMD|"},
-		{"x_portico_run_id", "'\t=IMPORTXML"},
+		{"x_tollarch_billing_group_id", "'=CMD|"},
+		{"x_tollarch_run_id", "'\t=IMPORTXML"},
 	} {
 		got := paidRow[cols[injected.col]]
 		if !strings.HasPrefix(got, injected.wantPrefix) {
@@ -387,7 +393,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	// Verify explicit $0 free row.
 	freeRow := byReq["req-w2c-focus-free"]
 	if freeRow[cols["EffectiveCost"]] != "0.000000" || freeRow[cols["BillingCurrency"]] != "USD" ||
-		freeRow[cols["x_portico_cost_pending"]] != "false" || !strings.HasPrefix(freeRow[cols["x_portico_user_id"]], "'@admin") {
+		freeRow[cols["x_tollarch_cost_pending"]] != "false" || !strings.HasPrefix(freeRow[cols["x_tollarch_user_id"]], "'@admin") {
 		t.Fatalf("unexpected explicit free FOCUS row: %v", freeRow)
 	}
 
@@ -395,7 +401,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	unkRow := byReq["req-w2c-focus-unknown"]
 	if unkRow[cols["EffectiveCost"]] != "" || unkRow[cols["BilledCost"]] != "" ||
 		unkRow[cols["ListCost"]] != "" || unkRow[cols["BillingCurrency"]] != "" ||
-		unkRow[cols["x_portico_price_source"]] != "unknown" || unkRow[cols["x_portico_cost_pending"]] != "true" {
+		unkRow[cols["x_tollarch_price_source"]] != "unknown" || unkRow[cols["x_tollarch_cost_pending"]] != "true" {
 		t.Fatalf("unknown-cost row leaked numeric zero or non-pending: %v", unkRow)
 	}
 
@@ -466,7 +472,7 @@ func TestFOCUSExportCompleteWindow(t *testing.T) {
 			t.Cleanup(func() { _ = ledger.Close() })
 			g := New(cfg, nil, ledger, catalog.NewEmbedded())
 			g.Access = acc
-			g.Auth, err = auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://portico.test"})
+			g.Auth, err = auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://tollarch.test"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -506,7 +512,7 @@ func TestFOCUSExportCompleteWindow(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got, want := row[cols["x_portico_request_id"]], fmt.Sprintf("req-%06d", tc.count-count); got != want {
+				if got, want := row[cols["x_tollarch_request_id"]], fmt.Sprintf("req-%06d", tc.count-count); got != want {
 					t.Fatalf("row %d request ID = %q, want %q", count, got, want)
 				}
 				if row[cols["BillingPeriodStart"]] != start.Format(time.RFC3339) || row[cols["BillingPeriodEnd"]] != end.Format(time.RFC3339) {
@@ -602,7 +608,7 @@ func TestW2C_MeterWithAccessSQLiteStoreIntegration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "portico.db")
+	dbPath := filepath.Join(dir, "tollarch.db")
 
 	cfg := &config.Config{
 		Profile:  "selfhost",
@@ -681,7 +687,7 @@ func TestW2C_MeterWithAccessSQLiteStoreIntegration(t *testing.T) {
 
 	g2 := New(cfg, nil, led2, cat)
 	g2.Access = acc2
-	mgr2, err := auth.New(ctx, auth.Config{Issuer: "mock", PublicURL: "http://portico.test"})
+	mgr2, err := auth.New(ctx, auth.Config{Issuer: "mock", PublicURL: "http://tollarch.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -764,7 +770,7 @@ func TestFOCUSAbortsIncompleteResponse(t *testing.T) {
 }
 
 func TestFOCUS_FailoverExportAttributesStandbyDeploymentAndProvider(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	primarySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		_, _ = w.Write([]byte(`{"error":{"message":"primary rate limited"}}`))
@@ -787,7 +793,7 @@ func TestFOCUS_FailoverExportAttributesStandbyDeploymentAndProvider(t *testing.T
 	}
 
 	statePath := filepath.Join(t.TempDir(), "state.json")
-	var current *Gateway
+	var current *reconciliationGateway
 	t.Cleanup(func() {
 		if current != nil {
 			current.Bus.Wait()
@@ -804,19 +810,19 @@ func TestFOCUS_FailoverExportAttributesStandbyDeploymentAndProvider(t *testing.T
 	reqID := callFailureReconciliationModel(t, g, memberKey, "managed/focus-failover", http.StatusOK)
 	month := time.Now().UTC().Format("2006-01")
 
-	assertExport := func(gw *Gateway, stage string) {
+	assertExport := func(gw *reconciliationGateway, stage string) {
 		t.Helper()
 		rows, cols := failureReconciliationFOCUSCSV(t, gw, month)
 		row, ok := rows[reqID]
 		if !ok || len(rows) != 1 ||
 			row[cols["ProviderName"]] != "channel-dep-standby" ||
 			row[cols["ResourceId"]] != "dep-standby" ||
-			row[cols["x_portico_deployment_id"]] != "dep-standby" ||
+			row[cols["x_tollarch_deployment_id"]] != "dep-standby" ||
 			row[cols["ResourceName"]] != "managed/focus-failover" ||
 			row[cols["ConsumedQuantity"]] != "150" || row[cols["ConsumedUnit"]] != "Tokens" ||
 			row[cols["ListCost"]] != "0.001050" || row[cols["BilledCost"]] != "0.001050" || row[cols["EffectiveCost"]] != "0.001050" ||
-			row[cols["BillingCurrency"]] != "USD" || row[cols["x_portico_price_source"]] != "rate_card" ||
-			row[cols["x_portico_cost_pending"]] != "false" || row[cols["x_portico_status"]] != "ok" {
+			row[cols["BillingCurrency"]] != "USD" || row[cols["x_tollarch_price_source"]] != "rate_card" ||
+			row[cols["x_tollarch_cost_pending"]] != "false" || row[cols["x_tollarch_status"]] != "ok" {
 			t.Fatalf("%s: FOCUS row misattributed after failover: %v", stage, rows)
 		}
 	}
@@ -837,18 +843,18 @@ func TestBillingGroupRequestSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(slotChat))
 	r.Header.Set("Authorization", "Bearer kb")
-	r.Header.Set("X-Portico-Run-Id", "fixture-task")
+	r.Header.Set("X-Tollarch-Run-Id", "fixture-task")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("model request: %d %s", w.Code, w.Body)
 	}
 	event := limitsLedgerEvent(t, e, w)
-	if derefString(event.TeamID) != "eng" || event.SessionKeyHash == "" || derefString(event.RunID) != event.SessionKeyHash {
-		t.Fatalf("recorded team=%q run=%q, want eng and the task correlation ID", derefString(event.TeamID), derefString(event.RunID))
+	if derefString(event.BillingGroupID) != "eng" || event.SessionKeyHash == "" || derefString(event.RunID) != event.SessionKeyHash {
+		t.Fatalf("recorded billing_group=%q run=%q, want eng and the task correlation ID", derefString(event.BillingGroupID), derefString(event.RunID))
 	}
 }
 
@@ -903,7 +909,7 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 		read(limitsRequest(t, e, "GET", path, "alice", "", "", 200), &state)
 		body := fmt.Sprintf(`{"primary_billing_group_id":%q,"revision":%q}`, group, state.Revision)
 		write := limitsRequest(t, e, "PUT", path, "alice", "", body, 200)
-		audit, err := e.g.Access.QueryAuditEvents(ctx, access.AuditQuery{RequestID: write.Header().Get("X-Portico-Request-Id")})
+		audit, err := e.g.Access.QueryAuditEvents(ctx, access.AuditQuery{RequestID: write.Header().Get("X-Tollarch-Request-Id")})
 		if err != nil || len(audit) != 1 || audit[0].Action != "billing_group.update" || audit[0].TargetID != id {
 			t.Fatalf("assignment audit: %+v %v", audit, err)
 		}
@@ -959,10 +965,10 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+apiKey)
 		if task != "" {
-			r.Header.Set("X-Portico-Run-Id", task)
+			r.Header.Set("X-Tollarch-Run-Id", task)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		return w
 	}
 	event := func(model, apiKey, task string, status int) meter.LedgerEvent {
@@ -988,7 +994,7 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 	free := event("free", "kb", "", 200)
 	unpriced := event("unpriced", "ka", "", 200)
 	probe := limitsRequest(t, e, "POST", "/admin/api/channels/free/probe", "alice", "", `{}`, 200)
-	probeID := probe.Header().Get("X-Portico-Request-Id")
+	probeID := probe.Header().Get("X-Tollarch-Request-Id")
 	go func() { done <- send("held", "kb", "") }()
 	select {
 	case <-entered:
@@ -1050,7 +1056,7 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 		cols := indexCSVColumns(data[0])
 		byID := map[string][]string{}
 		for _, row := range data[1:] {
-			byID[row[cols["x_portico_request_id"]]] = row
+			byID[row[cols["x_tollarch_request_id"]]] = row
 			if amount := row[cols["BilledCost"]]; amount != "" && row[cols["BillingCurrency"]] == "USD" {
 				micros, err := strconv.ParseInt(strings.Replace(amount, ".", "", 1), 10, 64)
 				if err != nil {
@@ -1062,10 +1068,10 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 		if sum != expected {
 			t.Fatalf("CSV billed %d, want %d", sum, expected)
 		}
-		if row := byID[second.RequestID]; row != nil && (row[cols["x_portico_native_cost"]] != "673.600000" || row[cols["x_portico_fx_rate"]] != "0.1250") {
+		if row := byID[second.RequestID]; row != nil && (row[cols["x_tollarch_native_cost"]] != "673.600000" || row[cols["x_tollarch_fx_rate"]] != "0.1250") {
 			t.Fatalf("native cost snapshot: %v", row)
 		}
-		if row := byID[refused.RequestID]; row != nil && row[cols["x_portico_charge"]] != chargeNotBilled {
+		if row := byID[refused.RequestID]; row != nil && row[cols["x_tollarch_charge"]] != chargeNotBilled {
 			t.Fatalf("refusal: %v", row)
 		}
 		return byID
@@ -1074,25 +1080,25 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 	all := window(start, end)
 	byID := reconcile(all, 90_000_000, 8)
 	cols := indexCSVColumns(focusCSVColumns)
-	if byID[free.RequestID][cols["x_portico_quota_exempt"]] != "true" ||
-		byID[probeID][cols["x_portico_admin_test"]] != "true" ||
+	if byID[free.RequestID][cols["x_tollarch_quota_exempt"]] != "true" ||
+		byID[probeID][cols["x_tollarch_admin_test"]] != "true" ||
 		byID[unpriced.RequestID][cols["BilledCost"]] != "" {
 		t.Fatalf("CSV exemption, test or unknown cost missing: %v", byID)
 	}
 	reconcile(all+"&tests=exclude", 90_000_000, 7)
-	if byID[third.RequestID] == nil || derefString(first.TeamID) != "eng" || derefString(second.TeamID) != "design" ||
+	if byID[third.RequestID] == nil || derefString(first.BillingGroupID) != "eng" || derefString(second.BillingGroupID) != "design" ||
 		derefString(first.RunID) == "" || derefString(first.RunID) != derefString(second.RunID) {
 		t.Fatalf("attribution did not survive transfer: %v", byID)
 	}
 	selection := "&user=" + url.QueryEscape(agent) + "&run_id=" + derefString(first.RunID)
-	reconcile(window(start, second.CreatedAt)+selection+"&team_id=eng", 4_800_000, 1)
-	reconcile(window(second.CreatedAt, end)+selection+"&team_id=design", 84_200_000, 1)
+	reconcile(window(start, second.CreatedAt)+selection+"&billing_group_id=eng", 4_800_000, 1)
+	reconcile(window(second.CreatedAt, end)+selection+"&billing_group_id=design", 84_200_000, 1)
 	reconcile(all+"&unallocated=true", 1_000_000, 6)
 	assign("bob", "eng")
 	close(release)
 	released = true
 	settled := <-done
-	if settled.Code != 200 || derefString(limitsLedgerEvent(t, e, settled).TeamID) != "" {
+	if settled.Code != 200 || derefString(limitsLedgerEvent(t, e, settled).BillingGroupID) != "" {
 		t.Fatalf("in-flight request changed billing group: %d %s", settled.Code, settled.Body)
 	}
 	for _, path := range []string{"/admin/api/usage/billing" + all, "/admin/api/billing-groups/" + agent} {
@@ -1166,7 +1172,7 @@ func TestBillingGroupIgnoresConfigPlaceholderOnMembershipRemoval(t *testing.T) {
 
 	for _, group := range []string{"eng", "admins", "eng"} {
 		w := limitsRequest(t, e, "PUT", "/admin/api/groups/"+group+"/members", "alice", "", `{"members":[]}`, 200)
-		events, err := e.g.Access.QueryAuditEvents(ctx, access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+		events, err := e.g.Access.QueryAuditEvents(ctx, access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 		if err != nil || len(events) != 1 || events[0].Action != "group.members.update" || events[0].TargetID != group {
 			t.Fatalf("%s save: membership audit = %+v, error = %v", group, events, err)
 		}
@@ -1237,9 +1243,9 @@ func TestBillingRunIDOnNonChatRequests(t *testing.T) {
 	send := func(path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer kb")
-		r.Header.Set("X-Portico-Run-Id", "fixture-run")
+		r.Header.Set("X-Tollarch-Run-Id", "fixture-run")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -1286,16 +1292,16 @@ func TestBillingGroupOnPaidMCPCall(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(
 			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+arguments+`}}`))
 		r.Header.Set("Authorization", "Bearer kc")
-		r.Header.Set("X-Portico-Run-Id", "mcp-run")
+		r.Header.Set("X-Tollarch-Run-Id", "mcp-run")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		ev := limitsLedgerEvent(t, e, w)
 		if w.Code != http.StatusOK || ev.Status != "ok" || ev.Microdollars == nil || *ev.Microdollars <= 0 {
 			t.Fatalf("%s did not settle a charge: %d %s, event %+v", tool, w.Code, w.Body, ev)
 		}
-		if team, run := derefString(ev.TeamID), derefString(ev.RunID); team != "design" || run == "" || run != ev.SessionKeyHash {
-			t.Errorf("paid %s team_id = %q, run_id = %q, want design and a task ID", tool, team, run)
+		if group, run := derefString(ev.BillingGroupID), derefString(ev.RunID); group != "design" || run == "" || run != ev.SessionKeyHash {
+			t.Errorf("paid %s billing_group_id = %q, run_id = %q, want design and a task ID", tool, group, run)
 		}
 	}
 }
@@ -1323,7 +1329,7 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 	}
 	send := func(method, path string, portal bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
-		r.Header.Set("X-Portico-Run-Id", "run-1")
+		r.Header.Set("X-Tollarch-Run-Id", "run-1")
 		if portal {
 			cookie := httptest.NewRecorder()
 			setSession(e.g, cookie, "bob", time.Hour)
@@ -1332,7 +1338,7 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+key)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -1347,9 +1353,9 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 			row.Status != "ok" || row.Currency != "USD" || row.Microdollars == nil || *row.Microdollars != charge {
 			t.Fatalf("expected a charged skill request for %s, got %+v", user, row)
 		}
-		teamID, runID := derefString(row.TeamID), derefString(row.RunID)
-		if teamID != wantGroup || runID == "" || runID != row.SessionKeyHash || row.SessionSource != "header" {
-			t.Errorf("ledger team_id = %q, run_id = %q, want team_id %q and a task ID from the header", teamID, runID, wantGroup)
+		groupID, runID := derefString(row.BillingGroupID), derefString(row.RunID)
+		if groupID != wantGroup || runID == "" || runID != row.SessionKeyHash || row.SessionSource != "header" {
+			t.Errorf("ledger billing_group_id = %q, run_id = %q, want billing_group_id %q and a task ID from the header", groupID, runID, wantGroup)
 		}
 		query := "?month=" + row.CreatedAt.UTC().Format("2006-01") + "&request_id=" + url.QueryEscape(row.RequestID)
 		report := svcJSON[struct {
@@ -1365,8 +1371,8 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 		}
 		cols := indexCSVColumns(records[0])
 		values := records[1]
-		if team, run := values[cols["x_portico_team_id"]], values[cols["x_portico_run_id"]]; values[cols["x_portico_request_id"]] != row.RequestID || team != wantGroup || run == "" || run != runID {
-			t.Errorf("CSV team_id = %q, run_id = %q, want %q and the ledger task ID for %s", team, run, wantGroup, row.RequestID)
+		if group, run := values[cols["x_tollarch_billing_group_id"]], values[cols["x_tollarch_run_id"]]; values[cols["x_tollarch_request_id"]] != row.RequestID || group != wantGroup || run == "" || run != runID {
+			t.Errorf("CSV billing_group_id = %q, run_id = %q, want %q and the ledger task ID for %s", group, run, wantGroup, row.RequestID)
 		}
 	}
 	t.Run("unallocated", func(t *testing.T) {
@@ -1406,7 +1412,7 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 				w.Header().Get("X-Should-Retry") != "true" || !slices.Contains(w.Header().Values("Vary"), "Accept-Language") {
 				t.Errorf("unexpected error response: headers %v, body %v", w.Header(), body)
 			}
-			rows, err := e.g.Ledger.QueryHistory(t.Context(), meter.UsageFilter{RequestID: w.Header().Get("X-Portico-Request-Id")})
+			rows, err := e.g.Ledger.QueryHistory(t.Context(), meter.UsageFilter{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 			if err != nil || len(rows) != 0 {
 				t.Errorf("refused skill request wrote %d ledger rows, error = %v", len(rows), err)
 			}
@@ -1492,7 +1498,7 @@ func TestBillingNativeCostKnownAmountsOnly(t *testing.T) {
 		t.Fatalf("legacy CSV = %q, %v", csvResponse.Body, err)
 	}
 	cols := indexCSVColumns(rows[0])
-	if a, c := rows[1][cols["x_portico_native_cost"]], rows[1][cols["x_portico_native_currency"]]; a != "4.800000" || c != "CNY" {
+	if a, c := rows[1][cols["x_tollarch_native_cost"]], rows[1][cols["x_tollarch_native_currency"]]; a != "4.800000" || c != "CNY" {
 		t.Errorf("legacy CSV native amount = %s,%s, want 4.800000,CNY", a, c)
 	}
 	csvResponse = limitsRequest(t, e, "GET", "/admin/api/usage/export.csv"+query+"&request_id=free", "alice", "", "", 200)
@@ -1500,7 +1506,7 @@ func TestBillingNativeCostKnownAmountsOnly(t *testing.T) {
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("free CSV = %q, %v", csvResponse.Body, err)
 	}
-	got := []string{rows[1][cols["x_portico_native_cost"]], rows[1][cols["x_portico_native_currency"]], rows[1][cols["x_portico_fx_rate"]]}
+	got := []string{rows[1][cols["x_tollarch_native_cost"]], rows[1][cols["x_tollarch_native_currency"]], rows[1][cols["x_tollarch_fx_rate"]]}
 	if want := []string{"0.000000", "CNY", "0.1250"}; !slices.Equal(got, want) {
 		t.Errorf("free CSV native amount, currency and FX rate = %v, want %v", got, want)
 	}
@@ -1511,8 +1517,8 @@ func TestBillingNativeCostKnownAmountsOnly(t *testing.T) {
 		t.Fatalf("mixed CSV: got %d rows, want 2, error = %v", len(rows), err)
 	}
 	cols = indexCSVColumns(rows[0])
-	if row := rows[1]; row[cols["x_portico_charge"]] != "pending" || row[cols["ListCost"]] != "" ||
-		row[cols["BilledCost"]] != "" || row[cols["EffectiveCost"]] != "" || row[cols["x_portico_native_cost"]] != "" {
+	if row := rows[1]; row[cols["x_tollarch_charge"]] != "pending" || row[cols["ListCost"]] != "" ||
+		row[cols["BilledCost"]] != "" || row[cols["EffectiveCost"]] != "" || row[cols["x_tollarch_native_cost"]] != "" {
 		t.Errorf("mixed CSV: want pending charge and empty amounts, got %v", row)
 	}
 }
@@ -1559,16 +1565,16 @@ func TestFOCUSCSVDistinguishesFormulaAndQuotedBillingGroups(t *testing.T) {
 		g := tc.group
 		micros := int64(100_000)
 		if err := e.g.Ledger.RecordDurable(meter.Row{
-			Time:         created,
-			RequestID:    tc.id,
-			User:         "bob",
-			Capability:   "model:fixture",
-			Status:       "ok",
-			PriceSource:  "rate_card",
-			Microdollars: &micros,
-			Currency:     "USD",
-			TeamID:       &g,
-			Dims:         []meter.Dim{{Dim: "input_tokens", Quantity: 1, Currency: "USD", PriceStatus: "known"}},
+			Time:           created,
+			RequestID:      tc.id,
+			User:           "bob",
+			Capability:     "model:fixture",
+			Status:         "ok",
+			PriceSource:    "rate_card",
+			Microdollars:   &micros,
+			Currency:       "USD",
+			BillingGroupID: &g,
+			Dims:           []meter.Dim{{Dim: "input_tokens", Quantity: 1, Currency: "USD", PriceStatus: "known"}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -1582,13 +1588,13 @@ func TestFOCUSCSVDistinguishesFormulaAndQuotedBillingGroups(t *testing.T) {
 	cols := indexCSVColumns(rows[0])
 	got := map[string]string{}
 	for _, row := range rows[1:] {
-		got[row[cols["x_portico_request_id"]]] = row[cols["x_portico_team_id"]]
+		got[row[cols["x_tollarch_request_id"]]] = row[cols["x_tollarch_billing_group_id"]]
 	}
 	if got["req-dash-sales"] != "'-sales" || got["req-quote-dash-sales"] != "''-sales" {
-		t.Fatalf("exported x_portico_team_id = %v, want req-dash-sales=%q and req-quote-dash-sales=%q", got, "'-sales", "''-sales")
+		t.Fatalf("exported x_tollarch_billing_group_id = %v, want req-dash-sales=%q and req-quote-dash-sales=%q", got, "'-sales", "''-sales")
 	}
 	if got["req-dash-sales"] == got["req-quote-dash-sales"] {
-		t.Fatalf("collision in x_portico_team_id: both exported %q", got["req-dash-sales"])
+		t.Fatalf("collision in x_tollarch_billing_group_id: both exported %q", got["req-dash-sales"])
 	}
 	if strings.TrimPrefix(got["req-dash-sales"], "'") != "-sales" || strings.TrimPrefix(got["req-quote-dash-sales"], "'") != "'-sales" {
 		t.Fatalf("restoring leading apostrophe failed: %v", got)
@@ -1632,7 +1638,7 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+apiKey)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -1644,21 +1650,21 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 	if guardResp.Code != http.StatusBadRequest {
 		t.Fatalf("guardrail refusal = %d %s", guardResp.Code, guardResp.Body.String())
 	}
-	guardID := guardResp.Header().Get("X-Portico-Request-Id")
+	guardID := guardResp.Header().Get("X-Tollarch-Request-Id")
 
 	// 2. Refused before provider by missing access (carol's group has no model:* grant).
 	accessResp := send("kc", "restricted", "hello")
 	if accessResp.Code != http.StatusForbidden {
 		t.Fatalf("access refusal = %d %s", accessResp.Code, accessResp.Body.String())
 	}
-	accessID := accessResp.Header().Get("X-Portico-Request-Id")
+	accessID := accessResp.Header().Get("X-Tollarch-Request-Id")
 
 	// 3. Refused before provider by exhausted limit.
 	limitResp := send("kb", "expensive", "hello")
 	if limitResp.Code != http.StatusPaymentRequired {
 		t.Fatalf("limit refusal = %d %s", limitResp.Code, limitResp.Body.String())
 	}
-	limitID := limitResp.Header().Get("X-Portico-Request-Id")
+	limitID := limitResp.Header().Get("X-Tollarch-Request-Id")
 
 	if got := upstreamHits.Load(); got != 0 {
 		t.Fatalf("pre-egress refusals reached provider %d times, want 0", got)
@@ -1669,7 +1675,7 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 	if unknownResp.Code != http.StatusOK {
 		t.Fatalf("provider call without usage = %d %s", unknownResp.Code, unknownResp.Body.String())
 	}
-	unknownID := unknownResp.Header().Get("X-Portico-Request-Id")
+	unknownID := unknownResp.Header().Get("X-Tollarch-Request-Id")
 	if got := upstreamHits.Load(); got != 1 {
 		t.Fatalf("provider hits = %d, want 1", got)
 	}
@@ -1697,7 +1703,7 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 	cols := indexCSVColumns(records[0])
 	byID := map[string][]string{}
 	for _, row := range records[1:] {
-		byID[row[cols["x_portico_request_id"]]] = row
+		byID[row[cols["x_tollarch_request_id"]]] = row
 	}
 
 	for name, id := range map[string]string{
@@ -1711,10 +1717,10 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 		}
 		if row[cols["ListCost"]] != "0.000000" || row[cols["BilledCost"]] != "0.000000" ||
 			row[cols["EffectiveCost"]] != "0.000000" || row[cols["BillingCurrency"]] != "USD" ||
-			row[cols["x_portico_cost_pending"]] != "false" || row[cols["x_portico_charge"]] != chargeNotBilled {
+			row[cols["x_tollarch_cost_pending"]] != "false" || row[cols["x_tollarch_charge"]] != chargeNotBilled {
 			t.Errorf("%s refusal CSV = ListCost=%q BilledCost=%q EffectiveCost=%q Currency=%q cost_pending=%q charge=%q, want 0.000000/USD/false/not_billed",
 				name, row[cols["ListCost"]], row[cols["BilledCost"]], row[cols["EffectiveCost"]],
-				row[cols["BillingCurrency"]], row[cols["x_portico_cost_pending"]], row[cols["x_portico_charge"]])
+				row[cols["BillingCurrency"]], row[cols["x_tollarch_cost_pending"]], row[cols["x_tollarch_charge"]])
 		}
 	}
 
@@ -1728,9 +1734,9 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 		}
 		if row[cols["ListCost"]] != "" || row[cols["BilledCost"]] != "" ||
 			row[cols["EffectiveCost"]] != "" || row[cols["BillingCurrency"]] != "" ||
-			row[cols["x_portico_cost_pending"]] != "true" || row[cols["x_portico_charge"]] != chargePending {
+			row[cols["x_tollarch_cost_pending"]] != "true" || row[cols["x_tollarch_charge"]] != chargePending {
 			t.Errorf("%s unknown CSV = BilledCost=%q Currency=%q cost_pending=%q charge=%q, want empty/empty/true/pending",
-				name, row[cols["BilledCost"]], row[cols["BillingCurrency"]], row[cols["x_portico_cost_pending"]], row[cols["x_portico_charge"]])
+				name, row[cols["BilledCost"]], row[cols["BillingCurrency"]], row[cols["x_tollarch_cost_pending"]], row[cols["x_tollarch_charge"]])
 		}
 	}
 
@@ -1800,15 +1806,15 @@ func TestBillingTotalsLeaveOutRefusals(t *testing.T) {
 	e := limitsFixture(t)
 	created := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	for _, row := range []meter.Row{
-		{RequestID: "charged", Capability: "model:managed/demo", Status: "ok", PriceSource: "rate_card", Microdollars: new(int64(4_800_000)), Currency: "CNY", TeamID: new("eng"),
+		{RequestID: "charged", Capability: "model:managed/demo", Status: "ok", PriceSource: "rate_card", Microdollars: new(int64(4_800_000)), Currency: "CNY", BillingGroupID: new("eng"),
 			Dims: []meter.Dim{{Dim: "input_tokens", Quantity: 1, Currency: "CNY", PriceStatus: "known"}}},
-		{RequestID: "refused-beside", Capability: "model:managed/demo", Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true, TeamID: new("eng")},
-		{RequestID: "provider-429-beside", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, TeamID: new("eng"),
+		{RequestID: "refused-beside", Capability: "model:managed/demo", Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true, BillingGroupID: new("eng")},
+		{RequestID: "provider-429-beside", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, BillingGroupID: new("eng"),
 			Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusTooManyRequests}}},
-		{RequestID: "skill-beside", Capability: "skill:notes", Status: "ok", CostPending: true, TeamID: new("eng"),
+		{RequestID: "skill-beside", Capability: "skill:notes", Status: "ok", CostPending: true, BillingGroupID: new("eng"),
 			Dims: []meter.Dim{{Dim: "read", Quantity: 1, PriceStatus: "unknown"}}},
-		{RequestID: "refused-alone", Capability: "model:managed/demo", Status: "denied", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD", TeamID: new("ops")},
-		{RequestID: "provider-503-alone", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, TeamID: new("ops"),
+		{RequestID: "refused-alone", Capability: "model:managed/demo", Status: "denied", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD", BillingGroupID: new("ops")},
+		{RequestID: "provider-503-alone", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, BillingGroupID: new("ops"),
 			Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusServiceUnavailable, FailureClass: "overloaded"}}},
 	} {
 		row.Time, row.User = created, "bob"
@@ -2008,7 +2014,7 @@ func TestBillingExportByRecordKind(t *testing.T) {
 			}
 			cols := indexCSVColumns(records[0])
 			var gotCells []string
-			for _, name := range []string{"ListCost", "BilledCost", "EffectiveCost", "x_portico_native_cost", "BillingCurrency", "x_portico_cost_pending", "x_portico_charge"} {
+			for _, name := range []string{"ListCost", "BilledCost", "EffectiveCost", "x_tollarch_native_cost", "BillingCurrency", "x_tollarch_cost_pending", "x_tollarch_charge"} {
 				gotCells = append(gotCells, records[1][cols[name]])
 			}
 			if !slices.Equal(gotCells, tc.wantCells) {
@@ -2047,7 +2053,7 @@ func billingExportOf(t *testing.T, e *env, query string) (cells []string, cost s
 		t.Fatalf("CSV = %v, %v", records, err)
 	}
 	cols := indexCSVColumns(records[0])
-	for _, name := range []string{"ListCost", "BilledCost", "EffectiveCost", "x_portico_native_cost", "BillingCurrency", "x_portico_cost_pending", "x_portico_charge"} {
+	for _, name := range []string{"ListCost", "BilledCost", "EffectiveCost", "x_tollarch_native_cost", "BillingCurrency", "x_tollarch_cost_pending", "x_tollarch_charge"} {
 		cells = append(cells, records[1][cols[name]])
 	}
 	var report struct {
@@ -2271,9 +2277,9 @@ func TestFOCUSExportLogsClientCancelAtInfoAndReadFailureAtError(t *testing.T) {
 				t.Fatalf("wrote JSON error body after CSV bytes were sent: %q", rec.Body.String())
 			}
 
-			reqID := rec.Header().Get("X-Portico-Request-Id")
+			reqID := rec.Header().Get("X-Tollarch-Request-Id")
 			if reqID == "" {
-				t.Fatal("missing X-Portico-Request-Id")
+				t.Fatal("missing X-Tollarch-Request-Id")
 			}
 			var infoCount, errorCount int
 			for _, entry := range handler.snapshot() {
@@ -2306,7 +2312,7 @@ func TestFOCUSExportLogsClientCancelAtInfoAndReadFailureAtError(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status = %d, want 503", rec.Code)
 		}
-		reqID := rec.Header().Get("X-Portico-Request-Id")
+		reqID := rec.Header().Get("X-Tollarch-Request-Id")
 		var errorCount int
 		for _, entry := range handler.snapshot() {
 			if entry.level >= slog.LevelError && entry.requestID == reqID {
@@ -2397,7 +2403,7 @@ func TestUsageReadFaultWhileTheClientLeaves(t *testing.T) {
 		if !ctx.gone.Load() {
 			t.Fatal("the client never left")
 		}
-		check(t, w.Header().Get("X-Portico-Request-Id"))
+		check(t, w.Header().Get("X-Tollarch-Request-Id"))
 	})
 	t.Run("reconciliation", func(t *testing.T) {
 		handler.reset()
@@ -2405,7 +2411,7 @@ func TestUsageReadFaultWhileTheClientLeaves(t *testing.T) {
 		ctx.gone.Store(true)
 		w := httptest.NewRecorder()
 		e.g.handleBillingReconciliation(w, httptest.NewRequest(http.MethodGet, "/admin/api/usage/billing"+month, nil).WithContext(ctx))
-		check(t, w.Header().Get("X-Portico-Request-Id"))
+		check(t, w.Header().Get("X-Tollarch-Request-Id"))
 	})
 }
 
@@ -2468,7 +2474,7 @@ func TestUsageReadEndedByShutdownIsNoClientDisconnect(t *testing.T) {
 				}
 
 				records := handler.snapshot()
-				if len(records) != 1 || records[0].level != tc.level || records[0].requestID != w.Header().Get("X-Portico-Request-Id") ||
+				if len(records) != 1 || records[0].level != tc.level || records[0].requestID != w.Header().Get("X-Tollarch-Request-Id") ||
 					strings.Contains(records[0].message, "canceled by client") != (tc.cause == nil) {
 					t.Errorf("log = %+v, want one record at %v", records, tc.level)
 				}
@@ -2500,7 +2506,7 @@ func TestBillingGroupAuditRecordsPrincipalKind(t *testing.T) {
 		}
 		body := fmt.Sprintf(`{"primary_billing_group_id":%q,"revision":%q}`, group, state.Revision)
 		putResp := limitsRequest(t, e, "PUT", "/admin/api/billing-groups/"+id, "alice", "", body, http.StatusOK)
-		return putResp.Header().Get("X-Portico-Request-Id")
+		return putResp.Header().Get("X-Tollarch-Request-Id")
 	}
 
 	personReqID := update("bob", "eng")
@@ -2567,7 +2573,7 @@ func TestBatchGroupMembersRejectsPaddedIDsAndProvisionsNewMembers(t *testing.T) 
 				t.Fatalf("rejected batch %s created %q: PrimaryBilling err = %v", body, badID, err)
 			}
 		}
-		audit, err := e.g.Access.QueryAuditEvents(ctx, access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+		audit, err := e.g.Access.QueryAuditEvents(ctx, access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 		if err != nil || len(audit) != 0 {
 			t.Fatalf("rejected batch %s wrote audit events: %+v (%v)", body, audit, err)
 		}
@@ -2648,10 +2654,10 @@ func TestBillingReconciliationAcrossPeriodBoundaryAndCSVAgreement(t *testing.T) 
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+apiKey)
 		if task != "" {
-			r.Header.Set("X-Portico-Run-Id", task)
+			r.Header.Set("X-Tollarch-Run-Id", task)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		return w
 	}
 
@@ -2702,7 +2708,7 @@ func TestBillingReconciliationAcrossPeriodBoundaryAndCSVAgreement(t *testing.T) 
 	novStart := time.Date(2026, 11, 1, 0, 0, 0, 0, tz)
 	localMidnight := time.Date(2026, 12, 1, 0, 0, 0, 0, tz)
 	decEnd := time.Date(2027, 1, 1, 0, 0, 0, 0, tz)
-	probeID := probeResp.Header().Get("X-Portico-Request-Id")
+	probeID := probeResp.Header().Get("X-Tollarch-Request-Id")
 	db := e.g.Access.SQLiteStore().DB()
 	for _, ts := range []struct {
 		id               string
@@ -2775,7 +2781,7 @@ func TestBillingReconciliationAcrossPeriodBoundaryAndCSVAgreement(t *testing.T) 
 		csvTotals := map[string]int64{}
 		csvByGroup := map[string]map[string]int64{}
 		for _, row := range rows[1:] {
-			g := row[cols["x_portico_team_id"]]
+			g := row[cols["x_tollarch_billing_group_id"]]
 			if csvByGroup[g] == nil {
 				csvByGroup[g] = map[string]int64{}
 			}
@@ -2788,24 +2794,24 @@ func TestBillingReconciliationAcrossPeriodBoundaryAndCSVAgreement(t *testing.T) 
 				csvTotals[cur] += micros
 				csvByGroup[g][cur] += micros
 			}
-			switch row[cols["x_portico_request_id"]] {
+			switch row[cols["x_tollarch_request_id"]] {
 			case ev1.RequestID:
-				if row[cols["x_portico_native_cost"]] != "8.000000" || row[cols["x_portico_native_currency"]] != "CNY" || row[cols["x_portico_fx_rate"]] != "0.1250" {
+				if row[cols["x_tollarch_native_cost"]] != "8.000000" || row[cols["x_tollarch_native_currency"]] != "CNY" || row[cols["x_tollarch_fx_rate"]] != "0.1250" {
 					t.Errorf("%s: req1 native conversion = %v", name, row)
 				}
-				if row[cols["x_portico_quota_exempt"]] != "false" || row[cols["x_portico_admin_test"]] != "false" {
-					t.Errorf("%s: req1 flags = exempt:%q test:%q, want false/false", name, row[cols["x_portico_quota_exempt"]], row[cols["x_portico_admin_test"]])
+				if row[cols["x_tollarch_quota_exempt"]] != "false" || row[cols["x_tollarch_admin_test"]] != "false" {
+					t.Errorf("%s: req1 flags = exempt:%q test:%q, want false/false", name, row[cols["x_tollarch_quota_exempt"]], row[cols["x_tollarch_admin_test"]])
 				}
 			case ev2.RequestID:
-				if row[cols["x_portico_quota_exempt"]] != "false" || row[cols["x_portico_admin_test"]] != "false" {
-					t.Errorf("%s: req2 flags = exempt:%q test:%q, want false/false", name, row[cols["x_portico_quota_exempt"]], row[cols["x_portico_admin_test"]])
+				if row[cols["x_tollarch_quota_exempt"]] != "false" || row[cols["x_tollarch_admin_test"]] != "false" {
+					t.Errorf("%s: req2 flags = exempt:%q test:%q, want false/false", name, row[cols["x_tollarch_quota_exempt"]], row[cols["x_tollarch_admin_test"]])
 				}
 			case ev3.RequestID:
-				if row[cols["x_portico_quota_exempt"]] != "true" {
+				if row[cols["x_tollarch_quota_exempt"]] != "true" {
 					t.Errorf("%s: req3 missing quota_exempt=true: %v", name, row)
 				}
 			case probeID:
-				if row[cols["x_portico_admin_test"]] != "true" {
+				if row[cols["x_tollarch_admin_test"]] != "true" {
 					t.Errorf("%s: probe missing admin_test=true: %v", name, row)
 				}
 			}
@@ -2943,10 +2949,10 @@ func TestSubscriptionRefusalsSettleAtZeroWithoutEnteringSubscriptionEstimate(t *
 	cols := indexCSVColumns(records[0])
 	csvRefusals := 0
 	for _, r := range records[1:] {
-		if r[cols["x_portico_charge"]] == "not_billed" {
+		if r[cols["x_tollarch_charge"]] == "not_billed" {
 			csvRefusals++
-			if r[cols["BilledCost"]] != "0.000000" || r[cols["BillingCurrency"]] != "USD" || r[cols["x_portico_cost_pending"]] != "false" ||
-				r[cols["x_portico_subscription_estimate"]] != "" || r[cols["x_portico_subscription_estimate_currency"]] != "" {
+			if r[cols["BilledCost"]] != "0.000000" || r[cols["BillingCurrency"]] != "USD" || r[cols["x_tollarch_cost_pending"]] != "false" ||
+				r[cols["x_tollarch_subscription_estimate"]] != "" || r[cols["x_tollarch_subscription_estimate_currency"]] != "" {
 				t.Fatalf("CSV refusal row leaked pending or subscription estimate: %v", r)
 			}
 		}
@@ -2954,4 +2960,351 @@ func TestSubscriptionRefusalsSettleAtZeroWithoutEnteringSubscriptionEstimate(t *
 	if csvRefusals != 2 {
 		t.Fatalf("expected 2 CSV not_billed rows, got %d", csvRefusals)
 	}
+
+	// The zero state includes the plan. The No charge count below the total excludes it.
+	for _, tc := range []struct {
+		filter       string
+		count, plans int
+	}{
+		{"zero", 1, 1}, {"zero&subscription_zeros=exclude", 0, 0}, {"not_billed", 2, 0},
+	} {
+		q := "?range=all&user=bob&billing_state=" + tc.filter
+		var filtered struct {
+			Count  int           `json:"count"`
+			Totals billingTotals `json:"totals"`
+		}
+		if err := json.Unmarshal(e.admin("GET", "/admin/api/usage/billing"+q, nil, 200), &filtered); err != nil {
+			t.Fatal(err)
+		}
+		raw := e.admin("GET", "/admin/api/usage/export.csv"+q, nil, 200)
+		records, err := csv.NewReader(strings.NewReader(string(raw))).ReadAll()
+		if err != nil || len(records) != tc.count+1 || filtered.Count != tc.count || filtered.Totals.SubscriptionZeroRequests != int64(tc.plans) {
+			t.Errorf("%s: report=%+v CSV rows=%d err=%v", tc.filter, filtered, len(records)-1, err)
+		}
+	}
+}
+
+func TestBillingStateFilterAndCSVAgreement(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.g.Cfg.Profile = "selfhost"
+	e.g.Access = access.New(e.g.Cfg)
+	attachTempSQLiteStore(t, e, true)
+	statsSession(t, e)
+
+	ctx := context.Background()
+	st := e.g.Access.Store()
+	baseTime := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	http200, http429 := 200, 429
+	paidMicro, zeroMicro, searchMicro := int64(500_000), int64(0), int64(101)
+	inTok, outTok := int64(100), int64(50)
+
+	insertAttempt := func(reqID string, offset time.Duration) string {
+		t.Helper()
+		id, err := st.InsertAttemptIntent(ctx, access.AttemptIntent{
+			RequestID:      reqID,
+			UserID:         "bob",
+			Capability:     "model:managed/pro",
+			RequestedModel: "gpt-4o",
+			UpstreamModel:  "gpt-4o",
+			Protocol:       "openai-chat",
+			CreatedAt:      baseTime.Add(offset),
+		})
+		if err != nil {
+			t.Fatalf("insert %s: %v", reqID, err)
+		}
+		return id
+	}
+
+	// 1. settled
+	attSettled := insertAttempt("req-state-settled", 1*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attSettled, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		Microdollars: &paidMicro, Currency: "USD", PriceSource: "rate_card",
+		LatencyMS: 10, SettledAt: baseTime.Add(1100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. zero
+	attZero := insertAttempt("req-state-zero", 2*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attZero, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		Microdollars: &zeroMicro, Currency: "USD", PriceSource: "rate_card",
+		LatencyMS: 10, SettledAt: baseTime.Add(2100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. not_billed (denied with no usage)
+	attNotBilled := insertAttempt("req-state-not-billed", 3*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attNotBilled, Status: "denied", HTTPStatus: &http429,
+		LatencyMS: 5, SettledAt: baseTime.Add(3050 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. unpriced (succeeded with tokens but no rate card price)
+	attUnpriced := insertAttempt("req-state-unpriced", 4*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attUnpriced, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		CostPending: true, PriceSource: "unknown",
+		DimsJSON:  `[{"dim":"input_tokens","quantity":100,"price_status":"unknown"}]`,
+		LatencyMS: 10, SettledAt: baseTime.Add(4100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 5. unpriced_search_fee (token cost settled, search fee dim unknown)
+	attSearch := insertAttempt("req-state-search-fee", 5*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attSearch, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		Microdollars: &searchMicro, Currency: "USD", PriceSource: "rate_card",
+		DimsJSON:  `[{"dim":"unpriced_search_fee","quantity":1,"price_status":"unknown"}]`,
+		LatencyMS: 10, SettledAt: baseTime.Add(5100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 6. pending (settled error / cost pending without tokens or price)
+	attPending := insertAttempt("req-state-pending", 6*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attPending, Status: "error",
+		CostPending: true,
+		LatencyMS:   10, SettledAt: baseTime.Add(6100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 7. running (still pending in-flight intent)
+	_ = insertAttempt("req-state-running", 7*time.Second)
+
+	aliceCookie := issueSessionCookie(t, e.g, "alice", time.Hour)
+	doGet := func(rawURL string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, rawURL, nil)
+		req.AddCookie(aliceCookie)
+		rec := httptest.NewRecorder()
+		e.requestHandler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// The usage summary shares the period filters, but has no billing state.
+	for _, query := range []string{"billing_state=bogus", "subscription_zeros=exclude"} {
+		if got := doGet("/admin/api/usage?month=2026-12&" + query); got.Code != http.StatusOK {
+			t.Errorf("billing-only query %q changed usage summary status to %d", query, got.Code)
+		}
+	}
+
+	// Invalid billing_state returns 400 on both report and CSV.
+	for _, endpoint := range []string{"billing", "export.csv"} {
+		for _, bad := range []string{"bogus", "SETTLED", "zero&billing_state=bogus", "zero&subscription_zeros=bogus", "pending&subscription_zeros=exclude"} {
+			path := "/admin/api/usage/" + endpoint + "?month=2026-12&billing_state=" + bad
+			rec := doGet(path)
+			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Errorf("GET %s = %d, want 400 with a request ID", path, rec.Code)
+			}
+		}
+	}
+
+	// Unfiltered report must contain all 7 states.
+	wantByState := map[string]string{
+		"settled":             "req-state-settled",
+		"zero":                "req-state-zero",
+		"not_billed":          "req-state-not-billed",
+		"unpriced":            "req-state-unpriced",
+		"unpriced_search_fee": "req-state-search-fee",
+		"pending":             "req-state-pending",
+		"running":             "req-state-running",
+	}
+	allRec := doGet("/admin/api/usage/billing?month=2026-12")
+	if allRec.Code != http.StatusOK {
+		t.Fatalf("unfiltered billing = %d (%s)", allRec.Code, allRec.Body.String())
+	}
+	var allReport struct {
+		Count  int `json:"count"`
+		Totals struct {
+			Requests map[string]int64 `json:"requests"`
+		} `json:"totals"`
+	}
+	if err := json.Unmarshal(allRec.Body.Bytes(), &allReport); err != nil {
+		t.Fatal(err)
+	}
+	if allReport.Count != 7 {
+		t.Fatalf("unfiltered count = %d, want 7 (requests=%v)", allReport.Count, allReport.Totals.Requests)
+	}
+
+	// The console excludes subscription zeros only. It must still find this ordinary zero.
+	for _, endpoint := range []string{"billing", "export.csv"} {
+		rec := doGet("/admin/api/usage/" + endpoint + "?month=2026-12&billing_state=zero&subscription_zeros=exclude&user=bob&tests=exclude")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "req-state-zero") || strings.Count(rec.Body.String(), "req-state-") != 1 {
+			t.Errorf("ordinary zero missing or mixed with other requests in %s: %s", endpoint, rec.Body.String())
+		}
+	}
+
+	// Each billing_state filter returns the exact same single request in both JSON report and CSV.
+	for state, wantID := range wantByState {
+		t.Run(state, func(t *testing.T) {
+			repRec := doGet("/admin/api/usage/billing?month=2026-12&billing_state=" + url.QueryEscape(state))
+			if repRec.Code != http.StatusOK {
+				t.Fatalf("billing?billing_state=%s = %d (%s)", state, repRec.Code, repRec.Body.String())
+			}
+			var report struct {
+				Count    int `json:"count"`
+				Requests []struct {
+					RequestID string `json:"request_id"`
+					State     string `json:"state"`
+				} `json:"requests"`
+				Totals billingTotals            `json:"totals"`
+				Groups map[string]billingTotals `json:"by_group"`
+			}
+			if err := json.Unmarshal(repRec.Body.Bytes(), &report); err != nil {
+				t.Fatal(err)
+			}
+			if report.Count != 1 || len(report.Requests) != 1 || report.Requests[0].RequestID != wantID || report.Requests[0].State != state {
+				t.Fatalf("report for %s = count:%d reqs:%+v totals:%v, want %s", state, report.Count, report.Requests, report.Totals.Requests, wantID)
+			}
+
+			wantCounts := map[string]int64{state: 1}
+			if allReport.Totals.Requests[state] != 1 || !maps.Equal(report.Totals.Requests, wantCounts) || len(report.Groups) != 1 || !maps.Equal(report.Groups[""].Requests, wantCounts) {
+				t.Fatalf("totals for %s: all=%v report=%+v groups=%+v", state, allReport.Totals.Requests, report.Totals, report.Groups)
+			}
+			// An offset skips matching rows only, without changing their totals.
+			page := doGet("/admin/api/usage/billing?month=2026-12&offset=1&billing_state=" + url.QueryEscape(state))
+			var paged struct {
+				Count    int               `json:"count"`
+				Requests []json.RawMessage `json:"requests"`
+				Totals   billingTotals     `json:"totals"`
+			}
+			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &paged) != nil || paged.Count != 1 || len(paged.Requests) != 0 || !maps.Equal(paged.Totals.Requests, wantCounts) {
+				t.Errorf("offset for %s: HTTP %d, count %d, page size %d, totals %v", state, page.Code, paged.Count, len(paged.Requests), paged.Totals.Requests)
+			}
+			wantAmount := map[string]map[string]int64{
+				"settled": {"USD": paidMicro}, "zero": {"USD": 0}, "unpriced_search_fee": {"USD": searchMicro},
+			}[state]
+			if !maps.Equal(report.Totals.SettledMicros, wantAmount) || !maps.Equal(report.Groups[""].SettledMicros, wantAmount) {
+				t.Fatalf("amounts for %s: report=%+v groups=%+v", state, report.Totals, report.Groups)
+			}
+
+			csvRec := doGet("/admin/api/usage/export.csv?month=2026-12&billing_state=" + url.QueryEscape(state))
+			if csvRec.Code != http.StatusOK {
+				t.Fatalf("export.csv?billing_state=%s = %d (%s)", state, csvRec.Code, csvRec.Body.String())
+			}
+			rows, err := csv.NewReader(csvRec.Body).ReadAll()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != 2 {
+				t.Fatalf("CSV rows for %s = %d, want header + 1 row (%v)", state, len(rows), rows)
+			}
+			cols := indexCSVColumns(rows[0])
+			id, ok := cols["x_tollarch_request_id"]
+			if !ok {
+				t.Fatal("CSV missing x_tollarch_request_id")
+			}
+			if gotID := rows[1][id]; gotID != wantID {
+				t.Fatalf("CSV request_id for %s = %q, want %q", state, gotID, wantID)
+			}
+		})
+	}
+}
+
+func TestUsageExportCSVUsesRouterClock(t *testing.T) {
+	e := limitsFixture(t)
+	// 2025-03-14 22:30:00 UTC-5 == 2025-03-15 03:30:00 UTC.
+	fixed := time.Date(2025, 3, 14, 22, 30, 0, 0, time.FixedZone("UTC-5", -5*3600))
+	e.g.SetRouterClock(func() time.Time { return fixed })
+	wantDisposition := `attachment; filename="tollarch-focus-usage-20250315.csv"`
+
+	t.Run("empty export", func(t *testing.T) {
+		w := limitsRequest(t, e, http.MethodGet, "/admin/api/usage/export.csv?month=2025-03", "alice", "", "", http.StatusOK)
+		if got := w.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+	})
+
+	t.Run("populated export", func(t *testing.T) {
+		if err := e.g.Ledger.Record(meter.Row{
+			Time:       time.Date(2025, 3, 15, 1, 0, 0, 0, time.UTC),
+			RequestID:  "req-focus-clock",
+			User:       "bob",
+			Key:        "k-bob",
+			Capability: "model:chat",
+			Status:     "ok",
+			Dims:       []meter.Dim{{Dim: "input_tokens", Quantity: 10, Currency: "USD", Cost: 0.01}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		w := limitsRequest(t, e, http.MethodGet, "/admin/api/usage/export.csv?month=2025-03", "alice", "", "", http.StatusOK)
+		if got := w.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+		records, err := csv.NewReader(w.Body).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols := indexCSVColumns(records[0])
+		if len(records) != 2 || records[1][cols["x_tollarch_request_id"]] != "req-focus-clock" {
+			t.Fatalf("expected req-focus-clock row, got %v", records)
+		}
+		if got := records[1][cols["ChargePeriodStart"]]; got != "2025-03-15T01:00:00Z" {
+			t.Fatalf("non-zero CreatedAt altered: ChargePeriodStart = %q, want 2025-03-15T01:00:00Z", got)
+		}
+	})
+
+	t.Run("zero CreatedAt fallback uses router clock over HTTP and preserves formatFOCUSRow", func(t *testing.T) {
+		if _, err := e.g.Access.SQLiteStore().DB().Exec(
+			`INSERT INTO ledger_events (id, request_id, status, microdollars, currency, price_source, created_at, settled_at) VALUES ('ev-zero-created', 'r-zero-http', 'succeeded', 0, 'USD', 'rate_card', '', NULL)`,
+		); err != nil {
+			t.Fatal(err)
+		}
+		w := limitsRequest(t, e, http.MethodGet, "/admin/api/usage/export.csv", "alice", "", "", http.StatusOK)
+		if got := w.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+		records, err := csv.NewReader(w.Body).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols := indexCSVColumns(records[0])
+		var found []string
+		for _, rec := range records[1:] {
+			if rec[cols["x_tollarch_request_id"]] == "r-zero-http" {
+				found = rec
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("zero-CreatedAt row r-zero-http missing from CSV: %v", records)
+		}
+		if got := found[cols["BillingPeriodStart"]]; got != "2025-03-01T00:00:00Z" {
+			t.Fatalf("BillingPeriodStart = %q, want 2025-03-01T00:00:00Z", got)
+		}
+		if got := found[cols["BillingPeriodEnd"]]; got != "2025-04-01T00:00:00Z" {
+			t.Fatalf("BillingPeriodEnd = %q, want 2025-04-01T00:00:00Z", got)
+		}
+		if got := found[cols["ChargePeriodStart"]]; got != "2025-03-15T03:30:00Z" {
+			t.Fatalf("ChargePeriodStart = %q, want 2025-03-15T03:30:00Z", got)
+		}
+		if got := found[cols["ChargePeriodEnd"]]; got != "2025-03-15T03:30:00Z" {
+			t.Fatalf("ChargePeriodEnd = %q, want 2025-03-15T03:30:00Z", got)
+		}
+
+		// formatFOCUSRow stays compatible with wall-clock fallback when no clock is supplied.
+		before := time.Now().UTC().Add(-time.Second)
+		row := formatFOCUSRow(meter.LedgerEvent{RequestID: "r-zero", Status: "ok"})
+		after := time.Now().UTC().Add(time.Second)
+		ts, err := time.Parse(time.RFC3339Nano, row[cols["ChargePeriodStart"]])
+		if err != nil {
+			t.Fatalf("parse ChargePeriodStart %q: %v", row[cols["ChargePeriodStart"]], err)
+		}
+		if ts.Before(before) || ts.After(after) {
+			t.Fatalf("formatFOCUSRow fallback timestamp %s outside [%s, %s]", ts, before, after)
+		}
+	})
 }

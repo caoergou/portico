@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // One reply costs 2 + 4 = 6 units at the prices of currencyRoute.
@@ -187,14 +187,14 @@ func TestExportShowsOriginalAndSettledCurrency(t *testing.T) {
 	}
 	cols := indexCSVColumns(records[0])
 	for id, want := range map[string][5]string{
-		unconverted.Header().Get("X-Portico-Request-Id"): {"6.000000", "CNY", "6.000000", "CNY", "1.0000"},
-		cny.Header().Get("X-Portico-Request-Id"):         {"0.840000", "USD", "6.000000", "CNY", "0.1400"},
-		usd.Header().Get("X-Portico-Request-Id"):         {"6.000000", "USD", "6.000000", "USD", "1.0000"},
+		unconverted.Header().Get("X-Tollarch-Request-Id"): {"6.000000", "CNY", "6.000000", "CNY", "1.0000"},
+		cny.Header().Get("X-Tollarch-Request-Id"):         {"0.840000", "USD", "6.000000", "CNY", "0.1400"},
+		usd.Header().Get("X-Tollarch-Request-Id"):         {"6.000000", "USD", "6.000000", "USD", "1.0000"},
 	} {
 		var got [5]string
 		for _, r := range records[1:] {
-			if r[cols["x_portico_request_id"]] == id {
-				got = [5]string{r[cols["BilledCost"]], r[cols["BillingCurrency"]], r[cols["x_portico_native_cost"]], r[cols["x_portico_native_currency"]], r[cols["x_portico_fx_rate"]]}
+			if r[cols["x_tollarch_request_id"]] == id {
+				got = [5]string{r[cols["BilledCost"]], r[cols["BillingCurrency"]], r[cols["x_tollarch_native_cost"]], r[cols["x_tollarch_native_currency"]], r[cols["x_tollarch_fx_rate"]]}
 			}
 		}
 		if got != want {
@@ -219,7 +219,7 @@ func TestDisplayCurrencySetting(t *testing.T) {
 	}
 	limitsRequest(t, e, "PUT", limitsSettings, "alice", "", `{"revision":0,"settings":{"timezone":"UTC","exchange_rates":{},"display_currency":"CNY"}}`, 400)
 	saved := limitsRequest(t, e, "PUT", limitsSettings, "alice", "", `{"revision":0,"settings":{"timezone":"UTC","exchange_rates":{"CNY":0.14},"display_currency":"CNY"}}`, 200)
-	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: saved.Header().Get("X-Portico-Request-Id")})
+	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: saved.Header().Get("X-Tollarch-Request-Id")})
 	if err != nil || len(events) != 1 || !reflect.DeepEqual(events[0].Changes, []access.AuditChange{
 		{Field: "exchange_rates", To: "CNY 0.14"}, {Field: "display_currency", From: "USD", To: "CNY"}}) {
 		t.Fatalf("audit: %+v %v", events, err)
@@ -362,10 +362,10 @@ func TestFullPortalCNYDisplayCurrencyAcceptance(t *testing.T) {
 	// 1. Configure a provider account whose default rate_card uses CNY, with a route inheriting it (no per-route RateCard).
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, millionTokens) }))
 	t.Cleanup(up.Close)
-	t.Setenv("PORTICO_CHANNEL_KEY_QWEN_CN", "sk-test-cny-123456")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_QWEN_CN", "sk-test-cny-123456")
 	makeConn := func(rev, depRev int, enabled bool) string {
 		return fmt.Sprintf(`{
-			"id":"qwen-cn","revision":%d,"name":"Qwen CN","provider":"custom","base_url":%q,"credential_env":"PORTICO_CHANNEL_KEY_QWEN_CN",
+			"id":"qwen-cn","revision":%d,"name":"Qwen CN","provider":"custom","base_url":%q,"credential_env":"TOLLARCH_CHANNEL_KEY_QWEN_CN",
 			"default_groups":["eng"],"weight":1,
 			"rate_card":{"currency":"CNY","input_microdollars_per_1m":2000000,"output_microdollars_per_1m":8000000},
 			"deployments":[{"id":"qwen-plus-chat","revision":%d,"name":"Qwen Plus","protocol":"openai-chat","public_model":"qwen-plus","upstream_model":"qwen-plus","priority":10,"enabled":%t}]

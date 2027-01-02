@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestUseStoreRejectsInvalidState(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "portico.db")
+	dbPath := filepath.Join(dir, "tollarch.db")
 	path := filepath.Join(dir, "state.json")
 	svc := New(&config.Config{})
 	for _, contents := range []string{`{"users":{},`, "null"} {
@@ -362,8 +362,8 @@ func TestClassifyKeyClientAndStorage(t *testing.T) {
 	t.Cleanup(func() { _ = svc.Close() })
 
 	// 核验加性建表不改动 user_version 也不改动 api_keys 表结构。
-	if ver, err := svc.SQLiteStore().SchemaVersion(); err != nil || ver != 2 {
-		t.Fatalf("SchemaVersion = %d err=%v, want 2", ver, err)
+	if ver, err := svc.SQLiteStore().SchemaVersion(); err != nil || ver != TargetSchemaVersion() {
+		t.Fatalf("SchemaVersion = %d err=%v, want %d", ver, err, TargetSchemaVersion())
 	}
 	var hasLastClientCol bool
 	if err := svc.SQLiteStore().DB().QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('api_keys') WHERE name='last_client')`).Scan(&hasLastClientCol); err != nil {
@@ -437,9 +437,12 @@ func TestClassifyKeyClientAndStorage(t *testing.T) {
 			t.Fatalf("管理员响应泄露敏感或原始 UA 内容 %q: %s", needle, adminJSON)
 		}
 	}
-	// 强制 checkpoint 后扫描整个 SQLite 文件和 state.json，确保原始 User-Agent 零落盘。
+	// 强制刷写并 checkpoint 后扫描整个 SQLite 文件和 state.json，确保原始 User-Agent 零落盘。
+	if err := svc.FlushKeyUse(context.Background()); err != nil {
+		t.Fatalf("FlushKeyUse: %v", err)
+	}
 	_, _ = svc.SQLiteStore().DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-	for _, file := range []string{filepath.Join(dir, "portico.db"), filepath.Join(dir, "portico.db-wal"), statePath} {
+	for _, file := range []string{filepath.Join(dir, "tollarch.db"), filepath.Join(dir, "tollarch.db-wal"), statePath} {
 		data, readErr := os.ReadFile(file)
 		if readErr != nil {
 			continue
@@ -712,6 +715,9 @@ func TestDisabledPrincipalAuthDoesNotRecordLastUsedOrLastClient(t *testing.T) {
 	if _, err := svc.AuthenticateRequest(reqUsed); err != nil {
 		t.Fatal(err)
 	}
+	if err := svc.FlushKeyUse(ctx); err != nil {
+		t.Fatalf("FlushKeyUse before disable: %v", err)
+	}
 	var beforeUsedAt sql.NullString
 	if err := svc.SQLiteStore().DB().QueryRow(`SELECT last_used_at FROM api_keys WHERE id = ?`, saUsedMeta.ID).Scan(&beforeUsedAt); err != nil || !beforeUsedAt.Valid {
 		t.Fatalf("读取停用前 last_used_at 失败: %v %+v", err, beforeUsedAt)
@@ -738,6 +744,9 @@ func TestDisabledPrincipalAuthDoesNotRecordLastUsedOrLastClient(t *testing.T) {
 		}
 	}
 
+	if err := svc.FlushKeyUse(ctx); err != nil {
+		t.Fatalf("FlushKeyUse after disabled SA: %v", err)
+	}
 	var afterUsedAt, afterUsedClient sql.NullString
 	if err := svc.SQLiteStore().DB().QueryRow(`SELECT k.last_used_at, c.last_client FROM api_keys k LEFT JOIN api_key_clients c ON c.key_id = k.id WHERE k.id = ?`, saUsedMeta.ID).Scan(&afterUsedAt, &afterUsedClient); err != nil {
 		t.Fatal(err)
@@ -771,6 +780,9 @@ func TestDisabledPrincipalAuthDoesNotRecordLastUsedOrLastClient(t *testing.T) {
 	bobReq.Header.Set("User-Agent", "cursor/0.45")
 	if _, err := svc.AuthenticateRequest(bobReq); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("已停用成员 key 应返回 ErrUnauthenticated，实际=%v", err)
+	}
+	if err := svc.FlushKeyUse(ctx); err != nil {
+		t.Fatalf("FlushKeyUse after disabled member: %v", err)
 	}
 	var bobUsedAt, bobClient sql.NullString
 	if err := svc.SQLiteStore().DB().QueryRow(`SELECT k.last_used_at, c.last_client FROM api_keys k LEFT JOIN api_key_clients c ON c.key_id = k.id WHERE k.id = ?`, bobMeta.ID).Scan(&bobUsedAt, &bobClient); err != nil {

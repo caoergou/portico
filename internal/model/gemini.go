@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 const geminiStreamError = "data: {\"error\":{\"code\":502,\"message\":\"upstream stream interrupted\",\"status\":\"UNAVAILABLE\"}}\n\n"
@@ -185,8 +185,10 @@ func ProxyGemini(ctx context.Context, m *manifest.Manifest, upstreamModel string
 		if err != nil {
 			return nil, resp.StatusCode, err
 		}
+		searchReport(ctx).observeGeminiSearch(raw)
 		usage, err := geminiCompletionUsage(raw)
 		if err != nil {
+			searchReport(ctx).markSearchIncomplete()
 			return usage, resp.StatusCode, err
 		}
 		w.Header().Set("Content-Type", firstNonEmpty(resp.Header.Get("Content-Type"), "application/json"))
@@ -195,7 +197,7 @@ func ProxyGemini(ctx context.Context, m *manifest.Manifest, upstreamModel string
 		_, err = w.Write(raw)
 		return usage, resp.StatusCode, err
 	}
-	usage, err := relayGemini(resp.Body, w, resp.StatusCode, resp.Header)
+	usage, err := relayGemini(resp.Body, w, resp.StatusCode, resp.Header, searchReport(ctx))
 	return usage, resp.StatusCode, err
 }
 
@@ -307,7 +309,7 @@ func (t *geminiSSETracker) Read(p []byte) (int, error) {
 // relayGemini 透传 Gemini SSE 流并按帧单调累加 usageMetadata。
 // 仅当收到带非空 finishReason 的完整帧、底层明确返回 io.EOF 且无未闭合尾帧字节时视为成功；
 // 若已向客户端写出流数据后发生错误、截断或断连，则补写标准 Gemini SSE 错误帧。
-func relayGemini(r io.Reader, w http.ResponseWriter, statusCode int, srcHeader http.Header) (pricing.Usage, error) {
+func relayGemini(r io.Reader, w http.ResponseWriter, statusCode int, srcHeader http.Header, report *Exchange) (pricing.Usage, error) {
 	fl, _ := w.(http.Flusher)
 	var usage geminiUsage
 	var wroteClient bool
@@ -332,6 +334,7 @@ func relayGemini(r io.Reader, w http.ResponseWriter, statusCode int, srcHeader h
 		return err
 	}
 	err := readSSE(tracker, 32<<20, func(data, frame []byte) (bool, error) {
+		report.observeStreamReceipt(ProtocolGemini, data)
 		if len(data) == 0 {
 			// 首字节前不透传空注释帧，确保首帧前断流不提前向客户端提交 200 状态码。
 			if !wroteClient {
@@ -341,10 +344,13 @@ func relayGemini(r io.Reader, w http.ResponseWriter, statusCode int, srcHeader h
 		}
 		trimmed := bytes.TrimSpace(data)
 		if !bytes.HasPrefix(trimmed, []byte("{")) {
+			report.markSearchIncomplete()
 			return false, errors.New("invalid JSON in Gemini stream")
 		}
+		report.observeGeminiSearch(trimmed)
 		var chunk geminiResponse
 		if err := json.Unmarshal(trimmed, &chunk); err != nil {
+			report.markSearchIncomplete()
 			return false, errors.New("invalid JSON in Gemini stream")
 		}
 		usage.update(chunk.UsageMetadata)
@@ -362,7 +368,11 @@ func relayGemini(r io.Reader, w http.ResponseWriter, statusCode int, srcHeader h
 		}
 		return false, nil
 	})
-	if errors.Is(err, io.ErrUnexpectedEOF) && sawFinishReason && tracker.cleanEOF && !tracker.inFrame {
+	completeStream := errors.Is(err, io.ErrUnexpectedEOF) && sawFinishReason && tracker.cleanEOF && !tracker.inFrame && !tracker.pendingCR
+	if !completeStream {
+		report.markSearchIncomplete()
+	}
+	if completeStream {
 		err = nil
 	}
 	if err != nil && wroteClient {

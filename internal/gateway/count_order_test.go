@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 // countFormats has the answers of a provider in both formats of token counting.
@@ -44,7 +44,7 @@ func TestCountAfterAProviderWithoutCounting(t *testing.T) {
 				_, first := addPoolDeployment(t, e, "without", f.api, 20, answer(404, `{"error":{"message":"unsupported"}}`))
 				_, second := addPoolDeployment(t, e, "second", f.api, 10, answer(200, tc.reply, "Retry-After", "7"))
 				_, third := addPoolDeployment(t, e, "third", f.api, 0, answer(200, f.valid))
-				w := actionableRequest(e.g.Handler(), f.path, "kb", "en", f.body)
+				w := actionableRequest(e.requestHandler(), f.path, "kb", "en", f.body)
 				if first.Load() != 1 || second.Load() != 1 || third.Load() != 0 {
 					t.Errorf("calls %d/%d/%d, want 1/1/0: an accepted request goes to nobody else", first.Load(), second.Load(), third.Load())
 				}
@@ -78,7 +78,7 @@ func TestCountChecksThePolicyBeforeTheRoute(t *testing.T) {
 			}
 			finish(http.StatusTooManyRequests, errors.New("busy"), "60", false)
 			send := func() *httptest.ResponseRecorder {
-				return actionableRequest(e.g.Handler(), call.path, "kb", "en", call.body)
+				return actionableRequest(e.requestHandler(), call.path, "kb", "en", call.body)
 			}
 			readActionable(t, send(), http.StatusServiceUnavailable, "rate_limited")
 			damagePolicy(t, e, `{"action":"block"`)
@@ -102,7 +102,7 @@ func TestSQLiteCountEstimateIsNotCheckedAgain(t *testing.T) {
 		answer(404, `{}`)(w, r)
 	})
 	send := func() *httptest.ResponseRecorder {
-		return actionableRequest(e.g.Handler(), "/v1/messages/count_tokens", "kb", "en", `{"model":"pool","messages":[{"role":"user","content":"`+kindOff+`"}]}`)
+		return actionableRequest(e.requestHandler(), "/v1/messages/count_tokens", "kb", "en", `{"model":"pool","messages":[{"role":"user","content":"`+kindOff+`"}]}`)
 	}
 	if w := send(); w.Code != 200 || w.Header().Get(tokenCountSourceHeader) != "estimate" || hits.Load() != 1 {
 		t.Fatalf("HTTP %d %v %s after %d calls, want an estimate after one", w.Code, w.Header(), w.Body, hits.Load())

@@ -14,10 +14,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const maxGeminiJSONDepth = 128
@@ -195,7 +195,7 @@ func (g *Gateway) handleGeminiModels(w http.ResponseWriter, r *http.Request) {
 			"supportedGenerationMethods": []string{"generateContent", "countTokens"},
 		})
 	}
-	w.Header().Set("X-Portico-Request-Id", newID())
+	w.Header().Set("X-Tollarch-Request-Id", newID())
 	writeJSON(w, http.StatusOK, map[string]any{"models": models})
 }
 
@@ -282,7 +282,7 @@ func (g *Gateway) readGeminiBody(w http.ResponseWriter, r *http.Request, capabil
 }
 
 func (g *Gateway) handleGeminiGenerate(w http.ResponseWriter, r *http.Request, asked string, stream, show bool) {
-	ctx, err := g.withBillingGroup(r.Context(), principalFrom(r.Context()))
+	ctx, err := g.withHeaderAttribution(r)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -316,13 +316,13 @@ func (g *Gateway) handleGeminiCountTokens(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	compPol, compErr := g.effectiveRequestCompliancePolicy(r)
+	compPol, compErr := effectiveRequestCompliancePolicy(r)
 	if compErr != nil {
 		writeErr(w, compErr)
 		return
 	}
 	if compliancePolicyActive(compPol) {
-		zdrCands, zdrErr := g.filterCompliantCandidates(cands, compPol)
+		zdrCands, zdrErr := filterCompliantCandidates(cands, compPol)
 		if zdrErr != nil || len(zdrCands) == 0 {
 			if accessErr := g.recheckModelAccess(r, cands[0].id, asked); accessErr != nil {
 				writeErr(w, accessErr)
@@ -379,7 +379,7 @@ func (g *Gateway) dispatchGeminiCountTokens(w http.ResponseWriter, r *http.Reque
 	selfhost := g.Cfg.Profile == "selfhost"
 	managed := cands[0].revision != 0
 	reqID := newID()
-	w.Header().Set("X-Portico-Request-Id", reqID)
+	w.Header().Set("X-Tollarch-Request-Id", reqID)
 	if err := g.recheckModelAccess(r, cands[0].id, asked); err != nil {
 		writeErr(w, err)
 		return
@@ -458,7 +458,7 @@ func (g *Gateway) dispatchGeminiCountTokens(w http.ResponseWriter, r *http.Reque
 			}
 			a = newAttempt(w)
 			a.hideProviders = !showProviders
-			a.Header().Set("X-Portico-Request-Id", reqID)
+			a.Header().Set("X-Tollarch-Request-Id", reqID)
 			providerID := c.memberProviderID()
 			setSupplierResponseHeaders(a.Header(), showProviders, providerID, tried)
 			var usage pricing.Usage
@@ -482,7 +482,7 @@ func (g *Gateway) dispatchGeminiCountTokens(w http.ResponseWriter, r *http.Reque
 				err = model.ErrAcceptanceUnknown
 			}
 			if err != nil {
-				advice.failed(g, c, status, err, usage, a.Header())
+				advice.failed(c, status, err, usage, a.Header())
 			}
 			if !c.maySwitchAccount() || !mayFailoverAttempt(allowFallback, managed, false, a.committed, a.firstByteMS != nil, usage, status, err, ctx.Err()) {
 				stop = true

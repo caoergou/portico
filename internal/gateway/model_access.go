@@ -6,9 +6,9 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 type modelGroupSelection struct {
@@ -33,7 +33,7 @@ func (g *Gateway) handleModelAccess(w http.ResponseWriter, r *http.Request) {
 	var event access.AuditEvent
 	if selection != nil {
 		actor := g.auditActor(w, r)
-		event = access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod}
+		event = access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod, CreatedAt: actor.eventTime()}
 	}
 	stopGroups, err := g.subscriptionStopGroups(r.Context(), name)
 	if err != nil {

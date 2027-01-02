@@ -4,10 +4,20 @@ import type { ProviderHealth } from "../status/health"
 
 export class SetupError extends PortalError {
   readonly origin: boolean
-  constructor(status: number, id: string, origin = false) {
+  readonly retryAfter?: number
+  constructor(status: number, id: string, origin = false, retryAfter?: number) {
     super(status, id)
     this.origin = origin
+    this.retryAfter = retryAfter
   }
+}
+
+function parseRetryAfterSeconds(raw: string | null) {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!/^[1-9]\d*$/.test(trimmed)) return undefined
+  const seconds = Number(trimmed)
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
 }
 
 function post(path: string, body: unknown, signal: AbortSignal) {
@@ -23,16 +33,17 @@ export async function createAdmin(fields: FormData, signal: AbortSignal) {
     email: fields.get("email"), password: fields.get("password"), name: fields.get("name") || "",
   }, signal)
   const body = await response.json().catch(() => null)
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!response.ok || typeof body?.backup_available !== "boolean") {
-    throw new SetupError(response.status, id, body?.error?.type === "invalid_origin")
+    const retryAfter = response.status === 429 ? parseRetryAfterSeconds(response.headers.get("Retry-After")) : undefined
+    throw new SetupError(response.status, id, body?.error?.type === "invalid_origin", retryAfter)
   }
   return body.backup_available as boolean
 }
 
 export async function backupFile(signal: AbortSignal) {
   const response = await post("/setup/backup", {}, signal)
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!response.ok || response.headers.get("Content-Type") !== "application/octet-stream") throw responseError(response)
   const blob = await response.blob().catch(() => null)
   if (!blob?.size) throw new PortalError(response.status, id)
@@ -44,16 +55,16 @@ export function setupMessage(error: Error) {
     if (error.status === 400) return "setup.invalid"
     if (error.status === 403) return error.origin ? "setup.origin" : "setup.code"
     if (error.status === 410) return "setup.expired"
-    if (error.status === 429) return "signin.wait"
+    if (error.status === 429) return error.retryAfter !== undefined ? "setup.wait" : "signin.wait"
     if (error.status === 404) return "setup.closed"
   }
   return "setup.failed"
 }
 
 export const setupCommands = {
-  docker: "docker exec portico portico-server setup-token",
-  compose: "docker compose exec portico portico-server setup-token",
-  binary: "portico-server setup-token",
+  docker: "docker exec tollarch tollarch-server setup-token",
+  compose: "docker compose exec tollarch tollarch-server setup-token",
+  binary: "tollarch-server setup-token",
 } as const
 
 // The metadata is absent on an unlocked instance. An invalid locked setting
@@ -163,7 +174,7 @@ function requestStep(first?: FirstRequest): Step {
 }
 
 // A navigation hint for the return from Add provider. It never opens the guide.
-const startupKey = "portico-first-request"
+const startupKey = "tollarch-first-request"
 export function markStartup(active: boolean) {
   writePref(startupKey, active ? "active" : "")
 }

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func TestManagedProxyPersistenceAndFailClosedReload(t *testing.T) {

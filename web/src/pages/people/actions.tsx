@@ -2,7 +2,7 @@ import * as React from "react"
 import { usePageLeave } from "@/lib/use-page-leave"
 import { useDraft } from "./use-draft"
 
-import { useCopyFeedback } from "@/components/copy-id"
+import { copyText, useCopyFeedback } from "@/components/copy-id"
 import { PanelFooter } from "@/components/side-panel"
 import { Heading } from "@/components/heading"
 import { focusWriteError, PortalErrorView, PortalLoading } from "@/components/portal"
@@ -16,10 +16,11 @@ import { displayCurrency, formatMoney, inDisplay, money } from "@/lib/currency"
 import { PortalError, portalJSON, useDebounced, usePortal } from "@/lib/portal"
 import { deriveGroupId, formatPeopleGroupLabel } from "./service-writes"
 import {
-  amountsWrite, decimal, formPeriods, hasZeroAmountInput, limitsInDisplay, poolInDisplay, linkURL, poolWrite, sameLimits, presetsForCurrency, validBudgetPool, validBudgetPoolPreview, validHolds, validLimitEffect, validPausable,
+  amountsWrite, decimal, formPeriods, hasZeroAmountInput, limitsInDisplay, poolInDisplay, linkURL, poolWrite, sameLimits, presetForMonthly, presetsForCurrency, validBudgetPool, validBudgetPoolPreview, validHolds, validLimitEffect, validPausable,
   type BudgetPool, type BudgetPoolPreview, type BudgetPoolWrite, type BudgetPreset, type Group, type Hold, type LimitEffect, type ListedHold, type PausableQuota, type Period, type Quota,
 } from "./data"
-import { EffectText, LimitClockAndCurrency, LimitConfirmDialog, useFocusBack, useNewest } from "./limit-shared"
+import { EachMember, EffectText, LimitClockAndCurrency, LimitConfirmDialog, useFocusBack, useNewest } from "./limit-shared"
+import { laterModels } from "./group-models"
 
 type Write<T> = {
   path: string; label: string; /** Its full name, where a list has several with the same label. */ name?: string; prompt?: string; method?: "POST" | "PUT" | "DELETE"; body?: unknown
@@ -35,12 +36,50 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
   const [error, setError] = React.useState<unknown>()
   const [saved, setSaved] = React.useState(false)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
+  // A reload can remove the row after the dialog has already returned focus to its button.
+  const afterClose = React.useRef<(() => void) | null>(null)
+  React.useEffect(() => {
+    function clear(event: FocusEvent) {
+      if (event.target !== triggerRef.current) afterClose.current = null
+    }
+    document.addEventListener("focusin", clear, true)
+    return () => document.removeEventListener("focusin", clear, true)
+  }, [])
+  React.useEffect(() => () => {
+    const fallback = afterClose.current
+    afterClose.current = null
+    if (fallback && (document.activeElement === document.body || !document.activeElement)) fallback()
+  }, [])
   usePageLeave(path.startsWith("/portal/") ? "account" : "people", busy && confirm ? go => {
     if (window.confirm(t("people.leaveSaving"))) go()
   } : undefined, "dialog")
   const blocked409 = error instanceof PortalError && error.status === 409 && !!reload
+  function focusFallback() {
+    const panel = document.querySelector<HTMLElement>('[data-slot="sheet-content"][data-state="open"]')
+    if (panel?.isConnected) {
+      const control = panel.querySelector<HTMLElement>(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )
+      ;(control ?? panel).focus({ preventScroll: true })
+      return
+    }
+    document.getElementById("main")?.focus({ preventScroll: true })
+  }
+  function returnAfterClose() {
+    const active = document.activeElement as HTMLElement | null
+    const free = !active || active === document.body || !active.isConnected
+    const trigger = triggerRef.current
+    if (trigger?.isConnected) {
+      if (!free && active !== trigger) return
+      afterClose.current = focusFallback
+      trigger.focus()
+      return
+    }
+    if (free) focusFallback()
+  }
   function openConfirm() {
     if (busy) return
+    afterClose.current = null
     setSaved(false)
     setError(undefined)
     ask(true)
@@ -75,9 +114,8 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
           showCloseButton={!busy}
           closeLabel={t("keys.close")}
           onCloseAutoFocus={(e) => {
-            if (!triggerRef.current?.isConnected) return
             e.preventDefault()
-            triggerRef.current.focus()
+            returnAfterClose()
           }}
         >
           <DialogHeader>
@@ -115,7 +153,42 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
   </>
 }
 
-export const LIMITS_CHANGED = "portico:limits-changed"
+export const LIMITS_CHANGED = "tollarch:limits-changed"
+
+/** Shortcuts that set the monthly limit only, marked when the form matches one. */
+function presetButtons({
+  t, currency, monthly, busy, onSelect,
+}: {
+  t: ReturnType<typeof useI18n>["t"]
+  currency: string
+  /** The current monthly value, or null when it is unknown. */
+  monthly: string | null
+  busy: boolean
+  onSelect: (preset: BudgetPreset) => void
+}) {
+  const presets = presetsForCurrency(currency)
+  const chosen = monthly === null ? undefined : presetForMonthly(presets, monthly)
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label={t("people.presetsLabel")}>
+      <span className="text-xs text-muted-foreground">{t("people.presetsLabel")}</span>
+      {presets.map((preset) => (
+        <Button
+          key={preset.id}
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-pressed={chosen?.id === preset.id}
+          className="aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary dark:aria-pressed:border-primary dark:aria-pressed:bg-primary/10"
+          data-testid={`budget-preset-${preset.id}`}
+          disabled={busy}
+          onClick={() => onSelect(preset)}
+        >
+          {preset.monthlyUSD !== null ? t("people.presetMonthly", preset.label ?? `$${preset.monthlyUSD}`) : t("people.presetUnlimited")}
+        </Button>
+      ))}
+    </div>
+  )
+}
 
 /** The default of a group for each of its members. */
 export function Limits({ path, limitsZone, updated, onDirtyChange }: { path: string; group: Group; limitsZone?: string; updated?: () => void; onDirtyChange?: (dirty: boolean) => void }) {
@@ -209,21 +282,19 @@ function LimitsEditor({
   function change(period: Period, value: string) {
     const key = period + currency
     const savedVal = savedAmount(period)
-    const next = { ...edits, [key]: value }
-    if (value === savedVal) delete next[key]
+    const trimmed = value.trim()
+    const next = { ...edits, [key]: trimmed }
+    if (trimmed === savedVal) delete next[key]
     edit(next)
     setConfirming(undefined)
     setError(undefined)
     setStatus(undefined)
   }
   function applyPreset(preset: BudgetPreset) {
-    const values: Record<Period, string> = { daily: preset.daily, weekly: preset.weekly, monthly: preset.monthly }
-    const next: Record<string, string> = {}
-    for (const period of formPeriods) {
-      const key = `${period}${currency}`
-      const savedVal = savedAmount(period, currency)
-      if (values[period] !== savedVal) next[key] = values[period]
-    }
+    const key = "monthly" + currency
+    const next = { ...edits }
+    if (preset.monthly === savedAmount("monthly")) delete next[key]
+    else next[key] = preset.monthly
     edit(next)
     setConfirming(undefined)
     setError(undefined)
@@ -297,22 +368,11 @@ function LimitsEditor({
           />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5" aria-label={t("people.presetsLabel")}>
-        <span className="text-xs text-muted-foreground">{t("people.presetsLabel")}</span>
-        {presetsForCurrency(currency).map((preset) => (
-          <Button
-            key={preset.id}
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid={`budget-preset-${preset.id}`}
-            disabled={busy}
-            onClick={() => applyPreset(preset)}
-          >
-            {preset.monthlyUSD !== null ? t("people.presetMonthly", preset.label ?? `$${preset.monthlyUSD}`) : t("people.presetUnlimited")}
-          </Button>
-        ))}
-      </div>
+      {presetButtons({
+        t, currency, busy,
+        monthly: edits["monthly" + currency] ?? (unknown ? null : savedAmount("monthly")),
+        onSelect: applyPreset,
+      })}
       {saved.paused && (
         <p role="status" className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
           {t(unknown ? "people.pausedUnknown" : "people.pausedHint")}
@@ -382,6 +442,16 @@ function LimitsEditor({
   )
 }
 
+type PoolConfirm = {
+  body: BudgetPoolWrite
+  lines: string[]
+  title: string
+  description: string
+  confirmLabel?: string
+  /** Extra sentence when a blocking change also removes a limit. */
+  removal?: string
+}
+
 export function SharedPoolLimits({
   group,
   displayName,
@@ -423,7 +493,7 @@ export function SharedPoolLimits({
   const conflict = revision === stale
   const [saveError, setSaveError] = React.useState<unknown>()
   const form = React.useRef<HTMLFormElement>(null)
-  const [confirming, setConfirming] = React.useState<{ body: BudgetPoolWrite; lines: string[] }>()
+  const [confirming, setConfirming] = React.useState<PoolConfirm>()
   const focusBack = useFocusBack(form, busy, !!confirming, !!loading || !!error)
   const body = poolWrite(pool?.name || displayName, enabled, edits, shown, currency)
   const hasEdits = enabled !== savedEnabled || Object.keys(edits).length > 0
@@ -460,23 +530,61 @@ export function SharedPoolLimits({
     if (spent === undefined || held === undefined) return [{ period, state: "unknown", text: t("people.poolPeriodUnknown", label, limit) }]
     return [{ period, state, text: t(state === "reached" ? "people.poolPeriodBlocked" : "people.poolPeriodOk", label, formatMoney((spent + held) / 1_000_000, currency), limit) }]
   })
+  // Turning the limit off, clearing a period or emptying its field removes what was saved.
+  const savedCaps: Record<Period, number> = {
+    daily: shown?.shared_pool_daily_micros ?? 0,
+    weekly: shown?.shared_pool_weekly_micros ?? 0,
+    monthly: shown?.shared_pool_monthly_micros ?? 0,
+  }
+  const proposedCaps: Record<Period, number> = {
+    daily: body?.shared_pool_daily_micros ?? 0,
+    weekly: body?.shared_pool_weekly_micros ?? 0,
+    monthly: body?.shared_pool_monthly_micros ?? 0,
+  }
+  const removedPeriods = formPeriods.filter((period) => savedCaps[period] > 0 && proposedCaps[period] === 0)
+  const turningOff = savedEnabled && !enabled && formPeriods.some((period) => savedCaps[period] > 0)
+  const removal = !body ? null
+    : turningOff ? {
+      title: t("people.confirmPoolOffTitle"),
+      description: t("people.confirmPoolOff"),
+      action: t("people.confirmPoolOffAction"),
+    }
+      : !removedPeriods.length ? null
+        : !formPeriods.some((period) => proposedCaps[period] > 0) ? {
+          title: t("people.confirmPoolRemoveTitle"),
+          description: t("people.confirmPoolRemove"),
+          action: t("people.confirmPoolRemoveAction"),
+        }
+          : removedPeriods.length === 1 ? {
+            title: t("people.confirmPoolRemoveOneTitle", t(`people.${removedPeriods[0]}`)),
+            description: t("people.confirmPoolRemoveOne", t(`people.${removedPeriods[0]}`)),
+            action: t("people.confirmPoolRemovePartialAction"),
+          }
+            : {
+              title: t("people.confirmPoolRemoveManyTitle"),
+              description: t("people.confirmPoolRemoveMany"),
+              action: t("people.confirmPoolRemovePartialAction"),
+            }
+  const saveReason = ready || conflict || status ? ""
+    : busy ? t("people.poolSaving")
+      : !hasEdits ? t("people.noChanges")
+        : ""
 
   function change(period: Period, value: string) {
     const base = savedFor(period)
-    const next = { ...edits, [period]: value }
-    if (value === base) delete next[period]
+    const trimmed = value.trim()
+    const next = { ...edits, [period]: trimmed }
+    if (trimmed === base) delete next[period]
     setEdits(next)
-    if (value.trim() !== "" && value.trim() !== "0" && !enabled && !savedEnabled) setEnabled(true)
+    if (trimmed !== "" && trimmed !== "0" && !enabled && !savedEnabled) setEnabled(true)
     setConfirming(undefined)
     setSaveError(undefined)
     setStatus(undefined)
   }
   function applyPreset(preset: BudgetPreset) {
-    const values: Record<Period, string> = { daily: preset.daily, weekly: preset.weekly, monthly: preset.monthly }
-    const next: Partial<Record<Period, string>> = {}
-    for (const period of formPeriods) {
-      if (values[period] !== savedFor(period)) next[period] = values[period]
-    }
+    const next = { ...edits }
+    if (preset.monthly === savedFor("monthly")) delete next.monthly
+    else next.monthly = preset.monthly
     setEdits(next)
     if (preset.monthlyUSD !== null) setEnabled(true)
     setConfirming(undefined)
@@ -516,7 +624,18 @@ export function SharedPoolLimits({
     const write = { ...body, revision }
     if (checks && preview.data?.blocks) {
       setSaveError(undefined)
-      setConfirming({ body: write, lines: rows.filter((r) => r.state === "reached").map((r) => r.text) })
+      setConfirming({
+        body: write,
+        lines: rows.filter((r) => r.state === "reached").map((r) => r.text),
+        title: t("people.confirmBlockTitle"),
+        description: t("people.confirmBlockPool"),
+        removal: removal?.description,
+      })
+      return
+    }
+    if (removal) {
+      setSaveError(undefined)
+      setConfirming({ body: write, lines: [], title: removal.title, description: removal.description, confirmLabel: removal.action })
       return
     }
     void saveSnapshot(write)
@@ -542,22 +661,11 @@ export function SharedPoolLimits({
           {t("people.poolEnable")}
         </label>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5" aria-label={t("people.presetsLabel")}>
-        <span className="text-xs text-muted-foreground">{t("people.presetsLabel")}</span>
-        {presetsForCurrency(currency).map((preset) => (
-          <Button
-            key={preset.id}
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid={`budget-preset-${preset.id}`}
-            disabled={busy}
-            onClick={() => applyPreset(preset)}
-          >
-            {preset.monthlyUSD !== null ? t("people.presetMonthly", preset.label ?? `$${preset.monthlyUSD}`) : t("people.presetUnlimited")}
-          </Button>
-        ))}
-      </div>
+      {presetButtons({
+        t, currency, busy,
+        monthly: edits.monthly ?? savedFor("monthly"),
+        onSelect: applyPreset,
+      })}
       <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-3">
         {formPeriods.map((period) => {
           const base = savedFor(period)
@@ -586,6 +694,9 @@ export function SharedPoolLimits({
       ) : !body ? (
         <p role="alert" className="text-xs text-destructive">{t("people.limitHint")}</p>
       ) : null}
+      {removal && !conflict && (
+        <p role="status" className="text-xs text-warning" data-testid="shared-pool-removal">{removal.description}</p>
+      )}
       {conflict ? (
         <div role="alert" className="space-y-2 rounded-lg bg-warning-soft p-3 text-sm" data-testid="shared-pool-conflict">
           <p>{t("people.previewConflict")}</p>
@@ -604,20 +715,27 @@ export function SharedPoolLimits({
         </div>
       )}
       {status && !conflict && <p role="status" className="text-xs text-success">{t(`people.${status}`)}</p>}
+      {saveReason && <p role="status" className="text-xs text-muted-foreground" data-testid="shared-pool-save-reason">{saveReason}</p>}
       {!confirming && saveError != null && <PortalErrorView error={saveError} retry={loadCurrent} />}
       <Button type="submit" disabled={!ready} data-testid="shared-pool-save">
         {t("people.poolSave")}
       </Button>
       <LimitConfirmDialog
         open={!!confirming}
-        title={t("people.confirmBlockTitle")}
-        description={t("people.confirmBlockPool")}
+        title={confirming?.title ?? t("people.confirmBlockTitle")}
+        description={confirming?.description ?? t("people.confirmBlockPool")}
         busy={busy}
         error={saveError}
+        confirmLabel={confirming?.confirmLabel}
         onConfirm={() => { if (confirming) void saveSnapshot(confirming.body) }}
         onCancel={() => { setConfirming(undefined); setSaveError(undefined) }}
       >
-        {confirming?.lines.map((line) => <p key={line} className="font-semibold text-destructive tabular-nums">{line}</p>)}
+        {confirming && (confirming.removal || confirming.lines.length > 0) ? (
+          <>
+            {confirming.removal && <p className="font-semibold text-destructive">{confirming.removal}</p>}
+            {confirming.lines.map((line) => <p key={line} className="font-semibold text-destructive tabular-nums">{line}</p>)}
+          </>
+        ) : null}
       </LimitConfirmDialog>
     </form>
   )
@@ -749,26 +867,34 @@ export function CreateGroupForm({
 type LinkResult = { url: string; expires_at: string }
 export function AccountLink({
   onDirtyChange,
+  confirming,
   groups = [],
   groupNames,
   reset,
   close,
+  limitsZone,
+  reloadAccess,
 }: {
   groups?: Group[]
   groupNames?: ReadonlyMap<string, string>
   /** Creates a password reset link at this address instead of an invitation. */
   reset?: string
+  /** Keep the link in memory, out of the dialog, until the user decides. */
+  confirming?: boolean
   onDirtyChange?: (dirty: boolean | "link" | "saving") => void
   close?: () => void
+  limitsZone?: string
+  reloadAccess?: () => void
 }) {
   const formId = React.useId()
   const Footer = onDirtyChange ? PanelFooter : React.Fragment
   const { t } = useI18n()
   const time = useTime()
   const [link, reveal] = React.useState<LinkResult & { copied?: boolean; recipient?: string }>()
-  const { state: copyFeedback, copy: copyLink, reset: resetCopy } = useCopyFeedback()
+  const { state: copyFeedback, copy: copyLink, markCopied, reset: resetCopy } = useCopyFeedback()
   const state = copyFeedback === "copied" ? "copied" : copyFeedback === "failed" ? "manual" : "copy"
   const [busy, lock] = React.useState(false)
+  const [limitsDirty, setLimitsDirty] = React.useState(false)
   const [error, setError] = React.useState<unknown>()
   const pending = React.useRef<AbortController | null>(null)
   React.useEffect(() => {
@@ -783,17 +909,18 @@ export function AccountLink({
   }, [resetCopy])
   const flow = reset ? "reset" : "accept"
   const valid = (value: LinkResult) => !!linkURL(value?.url, flow) && Number.isFinite(Date.parse(value?.expires_at))
-  const show = (value: LinkResult & { recipient?: string }) => {
+  const show = (value: LinkResult & { copied?: boolean; recipient?: string }) => {
     if (document.hidden) return
     setFields({ email: "", name: "" })
     setGroup("")
+    setLimitsDirty(false)
     reveal(value)
   }
   const memberGroups = groups.filter((g) => !g.admin)
   const [chosen, setGroup] = React.useState("")
   const group = chosen || (memberGroups.length === 1 ? memberGroups[0].name : "")
   const [fields, setFields] = React.useState({ email: "", name: "" })
-  const dirty = link ? !link.copied && "link" : !!(fields.email || fields.name || (chosen && memberGroups.length > 1))
+  const dirty = link ? !link.copied && "link" : !!(fields.email || fields.name || (chosen && memberGroups.length > 1) || limitsDirty)
   React.useLayoutEffect(() => { onDirtyChange?.(busy ? "saving" : dirty) }, [busy, dirty, onDirtyChange])
   async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -808,12 +935,21 @@ export function AccountLink({
     try {
       const result = await portalJSON<LinkResult>("/admin/api/invites", { body, method: "POST", validate: valid, signal: controller.signal })
       if (!controller.signal.aborted) {
+        const url = linkURL(result.url, flow)
         const label = formatPeopleGroupLabel(group, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)
-        show({ ...result, recipient: [name, email, label].filter(Boolean).join(" · ") })
+        // Show the single-use link before waiting on clipboard access, so a stalled browser cannot hide it.
+        show({ ...result, copied: false, recipient: [name, email, label].filter(Boolean).join(" · ") })
+        lock(false)
+        const copied = await copyText(url)
+        if (copied && !controller.signal.aborted) {
+          markCopied()
+          reveal(current => current?.url === result.url ? { ...current, copied: true } : current)
+        }
       }
     } catch (err) { if (!controller.signal.aborted) setError(err) }
     finally { lock(false) }
   }
+  if (reset && confirming) return null
   if (link) return <div className="space-y-3" role="status">
     {link.recipient && <p className="font-medium wrap-anywhere">{link.recipient}</p>}
     {link.recipient && <p>{t("people.inviteOnce")}</p>}
@@ -828,25 +964,70 @@ export function AccountLink({
     </div>
   </div>
   if (reset) return <Action cancelOnHideRef={pending} path={reset} label={t("people.reset")} primary validate={valid} done={show} />
-  return <form id={formId} onSubmit={invite}>
-    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
-      <label>{t("people.email")}<Input type="email" name="email" value={fields.email} onChange={(e) => setFields({ ...fields, email: e.currentTarget.value })} maxLength={254} required /></label>
-      <label>{t("people.inviteName")}<Input name="name" value={fields.name} onChange={(e) => setFields({ ...fields, name: e.currentTarget.value })} maxLength={120} placeholder={t("people.inviteNamePlaceholder")} /></label>
-      <label>{t("overview.members.group")}
-        <Select value={group} onValueChange={setGroup} disabled={busy}>
-          <SelectTrigger className="w-full" aria-label={t("overview.members.group")}><SelectValue placeholder={t("people.chooseGroup")} /></SelectTrigger>
-          <SelectContent>
-            {memberGroups.map((g) => <SelectItem key={g.name} value={g.name}>{formatPeopleGroupLabel(g.name, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </label>
-      {error != null && <PortalErrorView ref={focusWriteError} error={error} />}
-    </fieldset>
-    <Footer>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" form={formId} disabled={busy || !group}>{t("people.create")}</Button>
-        {close && <Button type="button" disabled={busy} variant="outline" onClick={close}>{t("overview.pending.cancel")}</Button>}
-      </div>
-    </Footer>
-  </form>
+  const selectedGroup = memberGroups.find((item) => item.name === group)
+  return <>
+    <form id={formId} onSubmit={invite}>
+      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
+        <label>{t("people.email")}<Input type="email" name="email" value={fields.email} onChange={(e) => setFields({ ...fields, email: e.currentTarget.value })} maxLength={254} required /></label>
+        <label>{t("people.inviteName")}<Input name="name" value={fields.name} onChange={(e) => setFields({ ...fields, name: e.currentTarget.value })} maxLength={120} placeholder={t("people.inviteNamePlaceholder")} /></label>
+        <label>{t("overview.members.group")}
+          <Select value={group} onValueChange={(next) => { if (next !== group && !limitsDirty) setGroup(next) }} disabled={busy || limitsDirty}>
+            <SelectTrigger className="w-full" aria-label={t("overview.members.group")}><SelectValue placeholder={t("people.chooseGroup")} /></SelectTrigger>
+            <SelectContent>
+              {memberGroups.map((g) => <SelectItem key={g.name} value={g.name}>{formatPeopleGroupLabel(g.name, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </label>
+        {error != null && <PortalErrorView ref={focusWriteError} error={error} />}
+      </fieldset>
+      <Footer>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" form={formId} disabled={busy || !group || limitsDirty}>{t("people.create")}</Button>
+          {close && <Button type="button" disabled={busy} variant="outline" onClick={close}>{t("overview.pending.cancel")}</Button>}
+        </div>
+      </Footer>
+    </form>
+    {selectedGroup && <InviteGroupAccess key={selectedGroup.name} group={selectedGroup} limitsZone={limitsZone} reloadAccess={reloadAccess} onDirtyChange={setLimitsDirty} />}
+  </>
+}
+
+function InviteGroupAccess({ group, limitsZone, reloadAccess, onDirtyChange }: {
+  group: Group
+  limitsZone?: string
+  reloadAccess?: () => void
+  onDirtyChange?: (dirty: boolean) => void
+}) {
+  const { t } = useI18n()
+  const limitsId = React.useId()
+  const [editing, setEditing] = React.useState(false)
+  const [dirty, setDirty] = React.useState(false)
+  const access = group.access
+  const later = access && !access.all_models ? laterModels(access, t).join(" · ") : ""
+  const models = !access ? t("people.modelsUnread")
+    : access.all_models ? t("people.models")
+      : access.models.length === 1 ? t("people.modelCountOne")
+        : access.models.length ? t("people.modelCount", access.models.length)
+          : later || t("people.noModels")
+  React.useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
+  const changeDirty = React.useCallback((next: boolean) => {
+    setDirty(next)
+    onDirtyChange?.(next)
+  }, [onDirtyChange])
+  return <section className="space-y-2 rounded-lg border p-3 text-sm" data-testid="invite-group-access">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <span className="text-muted-foreground">{t("people.groupModels")}</span>
+      <span data-testid="invite-group-models">{models}</span>
+    </div>
+    {later && !!access?.models.length && <p className="text-xs text-muted-foreground">{t("people.includes", later)}</p>}
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <span className="text-muted-foreground">{t("people.eachMember")}</span>
+      <div data-testid="invite-group-limit" className="text-end"><EachMember limits={group.member_limits} /></div>
+    </div>
+    <Button type="button" variant="outline" size="sm" aria-expanded={editing} aria-controls={editing ? limitsId : undefined} disabled={editing && dirty}
+      onClick={() => setEditing((open) => !open)}>{t(editing ? "people.inviteLimitHide" : "people.inviteLimitEdit")}</Button>
+    {editing && <div id={limitsId} className="border-t pt-2" data-testid="invite-group-limits">
+      <Limits path={"/admin/api/limits/groups/" + encodeURIComponent(group.name)} group={group} limitsZone={limitsZone}
+        updated={reloadAccess} onDirtyChange={changeDirty} />
+    </div>}
+  </section>
 }

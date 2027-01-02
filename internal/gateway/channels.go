@@ -18,15 +18,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 // Channel maps a client-facing model name to one upstream deployment.
@@ -45,6 +45,7 @@ type Channel struct {
 	ownPrice         bool                   // RateCard belongs to the route itself
 	priceOpen        bool                   // see Deployment.priceOpen
 	offWithSupplier  bool                   // see Deployment.offWithSupplier
+	everEnabled      bool                   // see Deployment.EverEnabled
 	ConnectionID     string                 `json:"-"`
 	Proxy            string                 `json:"proxy,omitempty"`
 	ID               string                 `json:"id"`
@@ -62,6 +63,7 @@ type Channel struct {
 	OfficialPrice    *pricing.OfficialLink  `json:"official_price,omitempty"`  // read only; see supplierSettings
 	InputModalities  []string               `json:"input_modalities,omitempty"`
 	Enabled          bool                   `json:"enabled"`
+	DisabledAt       *time.Time             `json:"disabled_at,omitempty"`
 	Revision         uint64                 `json:"revision"`
 
 	plan        access.SubscriptionPlan // of the account, for subscriptionGate
@@ -71,7 +73,7 @@ type Channel struct {
 var (
 	channelID               = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	channelModel            = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
-	channelEnv              = regexp.MustCompile(`^PORTICO_CHANNEL_KEY_[A-Z0-9_]+$`)
+	channelEnv              = regexp.MustCompile(`^TOLLARCH_CHANNEL_KEY_[A-Z0-9_]+$`)
 	channelConflict         = errors.New("channel conflict")
 	channelNotFound         = errors.New("channel not found")
 	errChannelModelConflict = errors.New("public_model conflicts with a configured model")
@@ -86,7 +88,7 @@ func connectionFields(id, name, base, credential, proxy string) (*url.URL, error
 	case !model.ValidProxyProfile(proxy):
 		return nil, errors.New("proxy must be system, direct, or an operator-defined profile name")
 	case credential != "" && (len(credential) > 128 || !channelEnv.MatchString(credential)):
-		return nil, errors.New("credential_env must name a PORTICO_CHANNEL_KEY_* environment variable")
+		return nil, errors.New("credential_env must name a TOLLARCH_CHANNEL_KEY_* environment variable")
 	}
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(base, "#") || len(base) > 2048 {
@@ -444,6 +446,10 @@ func (g *Gateway) validatePublicName(name, previous string) error {
 }
 
 func (g *Gateway) validateChannelWrite(c Channel) error {
+	return g.validateChannelWriteWithProxies(c, g.channels.proxies)
+}
+
+func (g *Gateway) validateChannelWriteWithProxies(c Channel, proxies map[string]savedProxy) error {
 	if err := g.validateQualifiedNames([]Channel{c}, g.channels.rows); err != nil {
 		return err
 	}
@@ -454,7 +460,7 @@ func (g *Gateway) validateChannelWrite(c Channel) error {
 		return badRequestCause("Use an endpoint that matches the configured credential.", err)
 	}
 	if c.Enabled {
-		c.proxyURL = g.channels.proxies[c.Proxy].url
+		c.proxyURL = proxies[c.Proxy].url
 		if err := c.checkProxy(); err != nil {
 			return badRequestCause("Select a proxy that is ready to use.", err)
 		}
@@ -556,7 +562,7 @@ func (g *Gateway) channelCandidates(p *access.Principal, id, requestedModel stri
 // candidate is c as a route of the model with the capability id.
 func (c Channel) candidate(id string) candidate {
 	src := c.fundingSource()
-	return candidate{binding: src.SubscriptionID, funding: src, accountName: c.accountName, m: c.manifest(), id: id, egressName: c.proxyLabel, connectionID: c.ConnectionID, deploymentID: c.ID, providerID: c.providerID, upstream: c.UpstreamModel, baseModel: c.BaseModel, inputModalities: c.InputModalities, revision: c.Revision, rateCard: c.RateCard, listed: c.listed, billingPolicy: c.billingPolicy, officialPrice: c.OfficialPrice, priceOpen: c.priceOpen}
+	return candidate{binding: src.SubscriptionID, funding: src, accountName: c.accountName, m: c.manifest(), id: id, egressName: c.proxyLabel, connectionID: c.ConnectionID, deploymentID: c.ID, providerID: c.providerID, upstream: c.UpstreamModel, baseModel: c.BaseModel, inputModalities: c.InputModalities, revision: c.Revision, rateCard: c.RateCard, accountRateCard: c.accountPrice, listed: c.listed, billingPolicy: c.billingPolicy, officialPrice: c.OfficialPrice, priceOpen: c.priceOpen}
 }
 
 func (g *Gateway) channelCapabilities(p *access.Principal) []Capability {
@@ -589,7 +595,7 @@ func (g *Gateway) capabilitiesForRoutes(p *access.Principal, rows []Channel) []C
 		}
 		out = append(out, Capability{ID: id, Kind: "model", Name: clients.Model, Model: c.PublicModel,
 			Plugin: "managed", Provider: "managed", Credential: "org", Available: len(clients.Protocols) != 0,
-			ClientProtocols: clients.Protocols, ClaudeCode: clients.ClaudeCode, Entitled: entitled, ModelProfile: profile, Limits: g.Access.Limits(p, id)})
+			ClientProtocols: clients.Protocols, ClaudeCode: clients.ClaudeCode, CodexWebSearch: clients.CodexWebSearch, Entitled: entitled, ModelProfile: profile, Limits: g.Access.Limits(p, id)})
 	}
 	return out
 }

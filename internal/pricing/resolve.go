@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // ListedPrice is a price that a provider's own model list stated.
@@ -46,8 +46,9 @@ func (l *OfficialLink) Same(o *OfficialLink) bool {
 }
 
 // Resolve is the one rule for which price applies: the administrator's own, then
-// the official price that the administrator chose, then the provider's list, then
-// the public catalog, then the accepted other model. The first source that knows
+// the official price that the administrator chose, then the official price of an
+// account that charges those, then the provider's list, then the public catalog,
+// then the accepted other model. The first source that knows
 // input and output wins. A price is unknown when none does, and when the chosen
 // official price is gone: another price would apply without a choice. A price that
 // depends on the hour is the peak price; At gives the price of one moment.
@@ -60,6 +61,11 @@ func Resolve(r Request) ResolvedRates {
 	}
 	if r.Official != nil {
 		return r.adjust(r.official())
+	}
+	if r.Policy.Official != nil {
+		if r.Official = r.Match(); r.Official != nil {
+			return r.adjust(r.official())
+		}
 	}
 	rates := r.reference(r.Model)
 	if rates.Source == SourceUnknown {
@@ -92,13 +98,17 @@ func planRates(r Request) ResolvedRates {
 }
 
 // official returns the price of the linked entry. A discount outside peak hours
-// is left out: a reseller need not pass it on, and the cost must not be too low.
+// is left out, also for an account that charges the official prices: a reseller
+// need not pass it on, and the cost must not be too low.
 func (r Request) official() ResolvedRates {
 	var card catalog.ModelInfoCard
 	if r.Catalog != nil && r.Official.List != "" {
 		card, _ = r.Catalog.LookupCard(r.Official.List, r.Official.Model)
 	}
 	rates := r.fromCard(card)
+	if r.Policy.Official != nil {
+		rates = r.published(card)
+	}
 	if rates.Source == SourceUnknown {
 		return rates
 	}
@@ -143,7 +153,7 @@ func PrefixLink(r Request) *OfficialLink {
 // sameRates compares the amounts of two prices, not where they come from.
 func sameRates(a, b ResolvedRates) bool {
 	for _, r := range []*ResolvedRates{&a, &b} {
-		r.Source, r.FactoredSource, r.BaseModel, r.ReadAt, r.OffPeak = "", "", "", nil, nil
+		r.Source, r.FactoredSource, r.BaseModel, r.ReadAt, r.OffPeak, r.Charged, r.stated, r.by = "", "", "", nil, nil, nil, nil, share{}
 	}
 	return reflect.DeepEqual(a, b)
 }
@@ -207,7 +217,7 @@ func quoteRates(q catalog.CardCurrencyPrice, card catalog.ModelInfoCard) Resolve
 		offPeak = nil
 	}
 	var readAt *time.Time
-	if at := card.PricedAt; !at.IsZero() && q.Currency == "USD" { // another currency comes from Portico's own list
+	if at := card.PricedAt; !at.IsZero() && q.Currency == "USD" { // another currency comes from Tollarch's own list
 		readAt = &at
 	}
 	return ResolvedRates{
@@ -266,8 +276,12 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 
 // adjust applies the account's factor. With a factor the price is one an
 // administrator set; FactoredSource keeps where it came from. A linked price keeps
-// its source: records must name its list.
+// its source: records must name its list. An account that charges official prices has
+// arithmetic of its own.
 func (r Request) adjust(rates ResolvedRates) ResolvedRates {
+	if r.Policy.Official != nil {
+		return r.Policy.charge(rates)
+	}
 	factor := r.Policy.EffectiveFactorBPS()
 	if factor == DefaultCostFactorBPS || rates.Source == SourceUnknown {
 		return rates
@@ -333,7 +347,9 @@ func ResolveModelRates(own *RateCard, cat *catalog.Catalog, providerID, modelID 
 	if !ValidCurrency(cur) || !validTiers ||
 		own.InputMicrodollarsPer1M == nil || own.OutputMicrodollarsPer1M == nil ||
 		!validMicrodollarPtr(own.InputMicrodollarsPer1M) || !validMicrodollarPtr(own.OutputMicrodollarsPer1M) ||
-		!validMicrodollarPtr(own.CacheReadMicrodollarsPer1M) || !validMicrodollarPtr(own.CacheWriteMicrodollarsPer1M) {
+		!validMicrodollarPtr(own.CacheReadMicrodollarsPer1M) || !validMicrodollarPtr(own.CacheWriteMicrodollarsPer1M) ||
+		!validMicrodollarPtr(own.ExplicitCacheReadMicrodollarsPer1M) || !validMicrodollarPtr(own.CacheWrite1hMicrodollarsPer1M) ||
+		own.ExplicitCacheReadBps < 0 || own.CacheWrite1hBps < 0 {
 		return ResolvedRates{Source: SourceUnknown}
 	}
 	// The context threshold only annotates a complete, explicit quote. It
@@ -343,24 +359,47 @@ func ResolveModelRates(own *RateCard, cat *catalog.Catalog, providerID, modelID 
 		threshold = *p
 	}
 	return ResolvedRates{
-		ContextThresholdTokens:      threshold,
-		Source:                      SourceRateCard,
-		Currency:                    cur,
-		InputMicrodollarsPer1M:      copyInt64Ptr(own.InputMicrodollarsPer1M),
-		OutputMicrodollarsPer1M:     copyInt64Ptr(own.OutputMicrodollarsPer1M),
-		CacheReadMicrodollarsPer1M:  copyInt64Ptr(own.CacheReadMicrodollarsPer1M),
-		CacheWriteMicrodollarsPer1M: copyInt64Ptr(own.CacheWriteMicrodollarsPer1M),
-		Tiers:                       tiers,
+		ContextThresholdTokens:             threshold,
+		Source:                             SourceRateCard,
+		Currency:                           cur,
+		InputMicrodollarsPer1M:             copyInt64Ptr(own.InputMicrodollarsPer1M),
+		OutputMicrodollarsPer1M:            copyInt64Ptr(own.OutputMicrodollarsPer1M),
+		CacheReadMicrodollarsPer1M:         copyInt64Ptr(own.CacheReadMicrodollarsPer1M),
+		CacheWriteMicrodollarsPer1M:        copyInt64Ptr(own.CacheWriteMicrodollarsPer1M),
+		Tiers:                              tiers,
+		ExplicitCacheReadBps:               own.ExplicitCacheReadBps,
+		CacheWrite1hBps:                    own.CacheWrite1hBps,
+		ExplicitCacheReadMicrodollarsPer1M: copyInt64Ptr(own.ExplicitCacheReadMicrodollarsPer1M),
+		CacheWrite1hMicrodollarsPer1M:      copyInt64Ptr(own.CacheWrite1hMicrodollarsPer1M),
 	}
 }
 
-// stated reports whether an administrator entered any price. A partial one is
-// not replaced by another source.
-func (c *RateCard) stated() bool {
-	return c != nil && (strings.TrimSpace(c.Currency) != "" ||
-		c.InputMicrodollarsPer1M != nil ||
+// HasOwnTokenPrice reports whether the rate card declares or attempts to declare
+// token pricing. A search-only override (SearchPerCallMicrodollars without any
+// token rate or tier) returns false so token resolution continues to inherit
+// account, official, listed, or catalog prices while a currency-only card still
+// fails closed as unknown (INV-03).
+func (c *RateCard) HasOwnTokenPrice() bool {
+	if c == nil {
+		return false
+	}
+	if c.InputMicrodollarsPer1M != nil ||
 		c.OutputMicrodollarsPer1M != nil ||
 		c.CacheReadMicrodollarsPer1M != nil ||
 		c.CacheWriteMicrodollarsPer1M != nil ||
-		len(c.Tiers) > 0)
+		c.ExplicitCacheReadBps != 0 || c.CacheWrite1hBps != 0 ||
+		c.ExplicitCacheReadMicrodollarsPer1M != nil || c.CacheWrite1hMicrodollarsPer1M != nil ||
+		len(c.Tiers) > 0 {
+		return true
+	}
+	if c.SearchPerCallMicrodollars != nil {
+		return false
+	}
+	return strings.TrimSpace(c.Currency) != ""
+}
+
+// stated reports whether an administrator entered any token price. A partial
+// one is not replaced by another source.
+func (c *RateCard) stated() bool {
+	return c.HasOwnTokenPrice()
 }

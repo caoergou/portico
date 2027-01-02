@@ -44,6 +44,7 @@ vi.mock("@/components/ui/dialog", () => ({
 }))
 
 afterEach(() => {
+  vi.useRealTimers()
   setDisplayCurrency(undefined)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -57,7 +58,7 @@ const CNY_FIXTURES: Record<string, unknown> = {
   "/portal/api/me": {
     principal: { user: "alice", name: "Alice Chen", admin: true },
     can_administer: true,
-    public_url: "https://portico.example.test",
+    public_url: "https://tollarch.example.test",
     currency: { display: "CNY", rates: { CNY: 0.125 } },
     capabilities: [
       {
@@ -307,7 +308,7 @@ const CNY_FIXTURES: Record<string, unknown> = {
         name: "Qwen CN",
         provider: "custom",
         base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        credential_env: "PORTICO_CHANNEL_KEY_QWEN",
+        credential_env: "TOLLARCH_CHANNEL_KEY_QWEN",
         has_secret: false,
         default_groups: ["eng"],
         weight: 1,
@@ -443,6 +444,7 @@ function assertNoUSDLeak(html: string, context: string, allowExchangeRateLabel =
 
 describe("full-portal CNY display currency acceptance", () => {
   it("walks every admin and member page in PAGES with CNY display currency and emits zero USD amounts or USD-default inputs", () => {
+    vi.useFakeTimers({ now: new Date(`${TODAY}T12:00:00Z`), toFake: ["Date"] })
     setDisplayCurrency({ display: "CNY", rates: { CNY: 0.125 } })
 
     vi.spyOn(portal, "usePortal").mockImplementation((path: string | null) => {
@@ -655,6 +657,7 @@ describe("full-portal CNY display currency acceptance", () => {
           suggestedName: "laptop-2026-12-18",
           pending: false,
           error: null,
+          user: "bob",
           returnFocus: { current: null },
           onClose: () => {},
           onCreate: () => {},

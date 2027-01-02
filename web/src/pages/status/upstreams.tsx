@@ -40,7 +40,7 @@ export function ProviderHealth({ verdict }: { verdict?: HealthVerdict }) {
             <TableHead className="hidden text-end sm:table-cell sm:w-2/12">{t("status.providers.col_requests")}</TableHead>
             <TableHead className="w-1/4 text-end max-sm:pr-0 sm:w-2/12">{t("status.providers.col_failed")}</TableHead>
             <TableHead className="hidden text-end lg:table-cell lg:w-2/12">{t("status.providers.col_latency")}</TableHead>
-            <TableHead className="hidden w-10 sm:table-cell" />
+            <TableHead className="hidden w-10 sm:table-cell"><span className="sr-only">{t("status.providers.col_records")}</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -60,7 +60,7 @@ export function ProviderHealth({ verdict }: { verdict?: HealthVerdict }) {
               <TableRow key={p.connection} data-testid="status-upstream-row" data-state={p.state}
                 className="tabular-nums" onClick={page ? (e) => { if (!plainClick(e) || !opensRow(e)) return; navigate(page) } : undefined}>
                 <TableCell className="py-2.5 whitespace-normal wrap-anywhere">
-                  {page ? <a href={page} data-row-main="" data-row-title="" className="block w-fit font-semibold text-foreground underline-offset-4 hover:underline"
+                  {page ? <a href={page} data-row-main="" data-row-title="" className="block w-fit font-semibold text-foreground underline-offset-4 hover:underline max-sm:min-h-0!"
                     onClick={(e) => {
                       e.stopPropagation()
                       if (!plainClick(e)) return

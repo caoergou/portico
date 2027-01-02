@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { I18nProvider } from "@/i18n"
 import { microInput } from "../models/validation"
 import { describe, expect, it } from "vitest"
-import { accountRates, accountWrite, credentialAllowed, credentialKind, canPick, catalogRate, editRate, formatRatePair, priceBeforeSaving, resolvedRate, catalogQuery, endpoint, expandEndpoint, knownCredential, matchingPreset, modelRef, normalizeModel, parsePaste, rates, suggested, validKey } from "./account"
+import { accountRates, accountWrite, credentialAllowed, credentialKind, canPick, catalogRate, editRate, formatRatePair, priceBeforeSaving, resolvedRate, catalogQuery, endpoint, expandEndpoint, knownCredential, matchingPreset, modelRef, normalizeModel, parsePaste, rates, suggested, suggestedRate, validKey } from "./account"
 import { AccountDetail } from "./detail"
 import { AccountOptions } from "./options"
 import { PriceEditor } from "./price"
@@ -38,8 +38,8 @@ describe("account and model settings", () => {
   })
 
   it("uses account-free staging for new public names and an explicit env credential when chosen", () => {
-    const created = accountWrite(undefined, { ...draft, credential_env: "PORTICO_CHANNEL_KEY_TEST" }, "", false)
-    expect(created).toMatchObject({ revision: 0, deployments: [], credential_env: "PORTICO_CHANNEL_KEY_TEST" })
+    const created = accountWrite(undefined, { ...draft, credential_env: "TOLLARCH_CHANNEL_KEY_TEST" }, "", false)
+    expect(created).toMatchObject({ revision: 0, deployments: [], credential_env: "TOLLARCH_CHANNEL_KEY_TEST" })
     expect(created.id).toMatch(/^[a-z0-9]+$/)
     expect(created).not.toHaveProperty("api_key")
   })
@@ -389,6 +389,26 @@ describe("inline pricing", () => {
     const card = resolvedRate({ ...current, cache_read: 0, cache_write: null })
     expect(card.cache_read_microdollars_per_1m).toBe(0)
     expect(card.cache_write_microdollars_per_1m).toBeUndefined()
+  })
+
+  it("keeps catalog tiers and cache lifetime rules through suggestions, edits and account defaults", () => {
+    const tiers = [{ above_tokens: 200_000, input_microdollars_per_1m: 6_000_000,
+      output_microdollars_per_1m: 30_000_000, cache_read_microdollars_per_1m: 600_000 }]
+    const rate = { currency: "USD", input_microdollars_per_1m: 3_000_000, output_microdollars_per_1m: 15_000_000,
+      cache_read_microdollars_per_1m: 300_000, cache_write_microdollars_per_1m: 3_750_000,
+      explicit_cache_read_microdollars_per_1m: 450_000, cache_write_1h_microdollars_per_1m: 7_500_000,
+      explicit_cache_read_bps: 1_000, cache_write_1h_bps: 20_000, tiers }
+    expect(suggestedRate({ id: "m", suggested_rate_card: { source: "catalog", ...rate } })).toEqual(rate)
+    expect(suggestedRate({ id: "bad", suggested_rate_card: { ...rate, tiers: [{ above_tokens: 0, input_microdollars_per_1m: 1, output_microdollars_per_1m: 2 }] } })).toBeUndefined()
+    expect(suggestedRate({ id: "bad", suggested_rate_card: { ...rate, cache_write_1h_bps: -1 } })).toBeUndefined()
+    expect(editRate(rate, "4", "20")).toMatchObject({ input_microdollars_per_1m: 4_000_000, output_microdollars_per_1m: 20_000_000,
+      cache_write_1h_bps: 20_000, explicit_cache_read_bps: 1_000, tiers })
+    expect(editRate(rate, "4", "20", "CNY")).toEqual({ currency: "CNY", input_microdollars_per_1m: 4_000_000,
+      output_microdollars_per_1m: 20_000_000, explicit_cache_read_bps: 1_000, cache_write_1h_bps: 20_000 })
+    const effective = accountRates(new Map([["m", rate]]), { currency: "USD", cache_read_microdollars_per_1m: 0 }).get("m")
+    expect(effective).toEqual({ currency: "USD", input_microdollars_per_1m: 3_000_000, output_microdollars_per_1m: 15_000_000,
+      cache_read_microdollars_per_1m: 0, explicit_cache_read_microdollars_per_1m: 450_000,
+      cache_write_1h_microdollars_per_1m: 7_500_000, explicit_cache_read_bps: 1_000, cache_write_1h_bps: 20_000, tiers })
   })
 })
 

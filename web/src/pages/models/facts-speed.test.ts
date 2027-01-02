@@ -63,7 +63,7 @@ describe.each(["en", "zh-CN"])("speed explanations in %s", locale => {
 
   it("labels a non-streaming rate and keeps first token separate", () => {
     const html = render({ speed_status: "no_stream", requests: 800, total_p50_ms: 600, non_stream_tps_p50: 138.1 }, locale)
-    expect(html).toContain(zh ? "总耗时" : "Total time")
+    expect(html).toContain(zh ? "耗时" : "Duration")
     expect(html).toContain(zh ? "600 毫秒" : "600 ms")
     expect(html).toContain(zh ? "无流式请求" : "No streaming requests")
     expect(html).toContain(zh ? "约 138 Token/秒 · 含等待" : "About 138 tokens/s · includes waiting")
@@ -83,7 +83,7 @@ describe.each(["en", "zh-CN"])("speed explanations in %s", locale => {
     const html = render({ requests: 0, successful: 0 }, locale)
     expect(html).not.toMatch(/无流式请求|No streaming requests|没有成功的请求|No successful requests/)
     expect(html).toContain('data-speed="none"')
-    const timing = html.slice(html.indexOf(zh ? "总耗时" : "Total time"))
+    const timing = html.slice(html.indexOf(zh ? "耗时" : "Duration"))
     expect(timing.match(/>—<\/dd>/g)).toHaveLength(3)
   })
 })

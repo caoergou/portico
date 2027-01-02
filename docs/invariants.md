@@ -2,7 +2,7 @@
 
 Status: v1, 2026-12-02.
 
-Twenty rules that hold in every package. A task card names the ones it touches by ID; a pull request lists them under "Invariants touched".
+Contributors use these twenty rules to review changes in every package. A task card names the affected rules by ID. A pull request lists them under "Invariants touched".
 
 Each entry has four fields:
 
@@ -21,7 +21,7 @@ Rules for this file:
 ## INV-01 PIPELINE-ORDER
 
 - **Statement:** Every capability call runs identify, authorize, reserve, route and attempt, settle, record, in that order, through one shared pipeline. A refused call still reaches record.
-- **Guard:** `TestManagedChannelAuditBeforeSelectingUpstream` (`internal/gateway/channels_test.go`), `TestManagedDeniedModelIsTraceable`, `TestManagedFirstDispatchRechecksChannel` (`internal/gateway/model_failover_test.go`), `TestW2C_PreIntentSyncSettlementAndRestartRehydrate` (`internal/meter/meter_test.go`), `TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics` (`internal/gateway/wave2_integration_test.go`). known gap — D4 (reserve is check-then-count today), X0 (tools, MCP and skills on the same pipeline).
+- **Guard:** `TestManagedChannelAuditBeforeSelectingUpstream` (`internal/gateway/channels_test.go`), `TestManagedDeniedModelIsTraceable`, `TestManagedFirstDispatchRechecksChannel` (`internal/gateway/model_failover_test.go`), `TestW2C_PreIntentSyncSettlementAndRestartRehydrate` (`internal/meter/meter_test.go`), `TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics` (`internal/gateway/failover_settlement_and_recovery_test.go`). known gap — D4 (reserve is check-then-count today), X0 (tools, MCP and skills on the same pipeline).
 - **Applies to:** `internal/gateway` (`beginCall`, `dispatchModel`, `finish`), `internal/hooks`, `internal/meter`.
 - **Why:** A skipped or reordered step sends a call out unauthorized, unreserved or unrecorded.
 
@@ -35,7 +35,9 @@ Rules for this file:
 ## INV-03 UNKNOWN-IS-NOT-ZERO
 
 - **Statement:** A failed read, a failed parse, a missing price and missing usage are "unknown". Unknown is never zero, empty or success. When data that guards access cannot be read, the request is refused.
-- **Guard:** `TestMissingPriceIsDistinctFromAnExplicitFreeRate`, `TestManifestTokenPricesPreserveMissingAndExplicitZero` (`internal/pricing/pricing_test.go`); `TestLegacyManagedPriceAndKnownFreeRemainDistinct`, `TestLedgerReportsDamagedStorage` (`internal/meter/meter_test.go`); `TestInvalidProviderCountsNeverReduceBillableDimensions` (`internal/model/token_usage_test.go`); `TestProviderRecordedGoldenFixtures` (`internal/model/provider_golden_test.go`); `TestProviderUsageAndCacheSettlement` (`internal/gateway/provider_usage_settlement_test.go`); `TestErrorReceiptBoundsAndUnknownUsage` (`internal/model/completion_errors_test.go`); `TestUseStoreRejectsInvalidState` (`internal/access/store_test.go`); `TestUnreadableStoreIsNotAnInvalidKey` (`internal/access/unreadable_store_test.go`); `TestUnreadableStoreDoesNotEndKeysOrSessions` (`internal/gateway/unreadable_store_520_test.go`); `TestUnreadableToolVersionsRefuseCalls`, `TestUnsavedToolChangeRefusesCalls`, `TestOlderListDoesNotUndoAToolChange` (`internal/gateway/tool_drift_read_test.go`). known gap — H2a (pricing golden: missing, explicit zero, partial dimensions).
+- **Interrupted stream exception:** For an interrupted stream with measurable output already forwarded to the caller, retain every reported quantity. Estimate only missing input or output tokens when the missing quantity can be measured locally and the result priced. Store a settled estimate with `cost_estimated`, include it once in spend and applicable limits, and distinguish it from a reported charge in totals and exports. Without output, usable measurements or a price, never invent an amount. The request remains interrupted. No replay or historical backfill.
+- **Stream checks:** `TestInterruptedUsageAcrossProtocols`, `TestInterruptedUsageReceipts`, `TestInterruptedEstimateCountsAgainstLimits` in `internal/gateway`.
+- **Guard:** `TestMissingPriceIsDistinctFromAnExplicitFreeRate`, `TestManifestTokenPricesPreserveMissingAndExplicitZero` (`internal/pricing/pricing_test.go`); `TestLegacyManagedPriceAndKnownFreeRemainDistinct`, `TestLedgerReportsDamagedStorage` (`internal/meter/meter_test.go`); `TestInvalidProviderCountsNeverReduceBillableDimensions` (`internal/model/token_usage_test.go`); `TestProviderRecordedGoldenFixtures` (`internal/model/provider_golden_test.go`); `TestProviderUsageAndCacheSettlement` (`internal/gateway/provider_usage_settlement_test.go`); `TestErrorReceiptBoundsAndUnknownUsage` (`internal/model/completion_errors_test.go`); `TestUseStoreRejectsInvalidState` (`internal/access/store_test.go`); `TestUnreadableStoreIsNotAnInvalidKey` (`internal/access/unreadable_store_test.go`); `TestUnreadableStoreDoesNotEndKeysOrSessions` (`internal/gateway/authentication_during_store_outage_test.go`); `TestUnreadableToolVersionsRefuseCalls`, `TestUnsavedToolChangeRefusesCalls`, `TestOlderListDoesNotUndoAToolChange` (`internal/gateway/tool_drift_read_test.go`). known gap — H2a (pricing golden: missing, explicit zero, partial dimensions).
 - **Applies to:** `internal/pricing`, `internal/meter`, `internal/model`, `internal/access`, every reader of state files.
 - **Why:** Go zero values turned "not provided" into "free" and "not verified" into "healthy".
 
@@ -48,7 +50,7 @@ Rules for this file:
 
 ## INV-05 REQUEST-ID
 
-- **Statement:** Every response, refusals included, carries a request ID (`X-Portico-Request-Id`) that the trace page can look up.
+- **Statement:** Every response, refusals included, carries a request ID (`X-Tollarch-Request-Id`) that the trace page can look up.
 - **Guard:** `TestManagedDeniedModelIsTraceable` (`internal/gateway/model_failover_test.go`), `TestSelfhostModelFailuresUseGatewayDiagnostics` (`internal/gateway/model_failure_test.go`), `TestManagedChannelAuditBeforeSelectingUpstream` (`internal/gateway/channels_test.go`). known gap — K2b (every registered route, including 401, 403, portal and admin responses).
 - **Applies to:** every HTTP handler and error writer.
 - **Why:** Refusals and admin probes could not be traced.
@@ -87,7 +89,7 @@ Rules for this file:
 - **Guard:** `TestSelfhostKeysRequireOIDCSession` (`internal/gateway/auth_test.go`), `TestChannelConfigurationBoundaries` (`internal/gateway/channels_test.go`), `TestPlaneSplitCredentialMatrix`, `TestCookieCSRFAndJSONEnforcement` (`internal/gateway/security_test.go`), `TestSetupGate` and `TestSetupINV10AfterSetup` (`internal/gateway/setup_test.go`). known gap — H2c (matrix of today's behavior).
 - **Applies to:** `internal/gateway/gateway.go` (`admin`), `channel_handlers.go` (`channelAdmin`), `auth_handlers.go` (`keyManagement`).
 - **Why:** A leaked personal key of an admin-group member must not be an admin credential.
-- **Operator socket:** `portico-server keys` reaches key create, list and revoke through a 0600 Unix socket inside the container, not through `/admin/api`. Opening it already requires running as the server's user, which can read the data volume; it accepts no network connection, and every write is audited as `operator-cli`. `portico-server requests` reads request records through the same socket; they never hold what a member sent or received. Guard: `TestOperatorSocketCreatesUsableAuditedKey`, `TestOperatorSocketPathHandling` (`internal/gateway/operator_socket_test.go`), `TestOperatorRequests` (`internal/gateway/upload_test.go`).
+- **Operator socket:** `tollarch-server keys` reaches key create, list and revoke through a 0600 Unix socket inside the container, not through `/admin/api`. Opening it already requires running as the server's user, which can read the data volume; it accepts no network connection, and every write is audited as `operator-cli`. `tollarch-server requests` reads request records through the same socket; they never hold what a member sent or received. Guard: `TestOperatorSocketCreatesUsableAuditedKey`, `TestOperatorSocketPathHandling` (`internal/gateway/operator_socket_test.go`), `TestOperatorRequests` (`internal/gateway/upload_test.go`).
 
 ## INV-11 MEMBER-DTO
 
@@ -127,8 +129,8 @@ Rules for this file:
 ## INV-16 EXT-RESTRICT-ONLY
 
 - **Statement:** An extension can only narrow authorization. Every extension point declares what happens when it fails.
-- **Guard:** `TestAuthzNarrowCannotElevateCoreDenial`, `TestFailClosedPanicAndTimeoutContainment`, `TestInputGuardCopyOnWritePreservesExactBytes`, `TestRouteNarrowDropsInjectedUnentitledCandidates`, `TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects`, `TestOTLPMeterSinkExportsContentFreeJSON` (`internal/ext/ext_test.go`), `TestGatewayExtAuthzAndFailClosedGuards`, `TestGatewayExtInputGuardCopyOnWriteAndRouteNarrow`, `TestGatewayExtMeterDispatcher` (`internal/gateway/ext_wiring_test.go`). (Closes known gap X3.)
-- **Applies to:** `internal/ext`, `internal/gateway/ext_wiring.go`, legacy `internal/hooks`.
+- **Guard:** The runners and adapters, called directly: `TestAuthzNarrowCannotElevateCoreDenial`, `TestFailClosedPanicAndTimeoutContainment`, `TestInputGuardCopyOnWritePreservesExactBytes`, `TestRouteNarrowDropsInjectedUnentitledCandidates`, `TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects`, `TestOTLPMeterSinkExportsContentFreeJSON` (`internal/ext/ext_test.go`). The meter event, on real requests: `TestMeterSinkFailureStaysOutOfTheRequest` (`internal/gateway/meter_event_isolation_test.go`). known gap — X3 (no request runs `AuthzNarrow`, `InputGuard` or `RouteNarrow` yet; `internal/gateway/ext_wiring_test.go` only calls their wiring functions directly).
+- **Applies to:** `internal/ext`, `internal/gateway/ext_wiring.go`. Of the extension stages, only the meter event is connected ([plugin model](plugin-model.md)). Core authorization and quota run on `internal/hooks`.
 - **Why:** An extension that can grant access, or that fails open on a security check, bypasses the one decision of INV-09.
 
 ## INV-17 CREDENTIAL-BOUND
@@ -150,11 +152,11 @@ Rules for this file:
 - **Statement:** A create form has at most 3 required fields and at most 7 fields visible by default. The interface shows no internal concept.
 - **Guard:** `admin_3field_minimal_surface` in `scripts/admin-accounts.cjs` runs through `scripts/test_admin_onboarding.cjs`. `single token source enforces DESIGN.md tokens without duplicate overrides` in `scripts/member-design.cjs` runs through `scripts/test_portal_onboarding.cjs`. `web/src/test/guards.test.ts` checks visible copy. known gap — DS1 (automated screenshot baseline).
 - **Applies to:** `web/`, every admin create form.
-- **Why:** Configuration that needs explaining is the product failure Portico exists to avoid.
+- **Why:** Configuration that needs explaining is the product failure Tollarch exists to avoid.
 
 ## INV-20 CLEAN-ROOM
 
-- **Statement:** New API is AGPL. Portico borrows its design only and never copies or line-by-line adapts its code.
+- **Statement:** New API is AGPL. Tollarch borrows its design only and never copies or line-by-line adapts its code.
 - **Guard:** known gap — H1 (review only: the pull request checklist; no automated guard).
 - **Applies to:** the whole repository, including tests, fixtures and comments.
-- **Why:** Portico is Apache-2.0; copied AGPL code would change the license obligations of everyone who ships it.
+- **Why:** Tollarch is Apache-2.0; copied AGPL code would change the license obligations of everyone who ships it.

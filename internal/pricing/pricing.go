@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // Usage is what an adapter reports: dimension -> quantity. Models report
@@ -339,13 +339,19 @@ type PriceTier struct {
 // RateCard specifies deployment-level per-1M-token rates in integer millionths
 // of Currency. The field names predate prices in other currencies.
 type RateCard struct {
-	ContextThresholdTokens      *int64      `json:"context_threshold_tokens,omitempty"`
-	Currency                    string      `json:"currency,omitempty"`
-	InputMicrodollarsPer1M      *int64      `json:"input_microdollars_per_1m,omitempty"`
-	OutputMicrodollarsPer1M     *int64      `json:"output_microdollars_per_1m,omitempty"`
-	CacheReadMicrodollarsPer1M  *int64      `json:"cache_read_microdollars_per_1m,omitempty"`
-	CacheWriteMicrodollarsPer1M *int64      `json:"cache_write_microdollars_per_1m,omitempty"`
-	Tiers                       []PriceTier `json:"tiers,omitempty"`
+	ContextThresholdTokens      *int64 `json:"context_threshold_tokens,omitempty"`
+	Currency                    string `json:"currency,omitempty"`
+	InputMicrodollarsPer1M      *int64 `json:"input_microdollars_per_1m,omitempty"`
+	OutputMicrodollarsPer1M     *int64 `json:"output_microdollars_per_1m,omitempty"`
+	CacheReadMicrodollarsPer1M  *int64 `json:"cache_read_microdollars_per_1m,omitempty"`
+	CacheWriteMicrodollarsPer1M *int64 `json:"cache_write_microdollars_per_1m,omitempty"`
+	// Cache lifetime rules, kept when a catalog price is saved as an own price.
+	ExplicitCacheReadBps               int64       `json:"explicit_cache_read_bps,omitempty"`
+	CacheWrite1hBps                    int64       `json:"cache_write_1h_bps,omitempty"`
+	ExplicitCacheReadMicrodollarsPer1M *int64      `json:"explicit_cache_read_microdollars_per_1m,omitempty"`
+	CacheWrite1hMicrodollarsPer1M      *int64      `json:"cache_write_1h_microdollars_per_1m,omitempty"`
+	SearchPerCallMicrodollars          *int64      `json:"search_per_call_microdollars,omitempty"`
+	Tiers                              []PriceTier `json:"tiers,omitempty"`
 }
 
 // ResolvedRates holds integer rates per 1M tokens, in millionths of Currency,
@@ -382,6 +388,13 @@ type ResolvedRates struct {
 	// factor, which makes Source rate_card, except for an official price. It is
 	// empty without a factor.
 	FactoredSource PriceSource `json:"-"`
+	// Charged is set when the amounts are an official price at the terms of the
+	// account.
+	Charged *OfficialCharge `json:"-"`
+	// stated is the price before the terms of an account that charges official prices,
+	// and by is what it was multiplied by. Every price of such an account has them.
+	stated *ResolvedRates
+	by     share
 	// OffPeak is the discount outside peak hours that the rates do not contain yet; see At.
 	OffPeak *catalog.OffPeakSchedule `json:"-"`
 }
@@ -392,6 +405,15 @@ type ResolvedRates struct {
 // when a breakpoint asks for a one-hour lifetime. Reported durations take
 // precedence. Direct Anthropic also reserves enough for tool breakpoints.
 func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
+	// Preserve the charged five-minute rates before either projection. A
+	// provider can report both lifetimes even when the request asked for one.
+	if oneHour && r.defaultWrites == nil && r.hasHourlyWrite() {
+		baseRates := r
+		r.defaultWrites = &baseRates
+	}
+	if r.stated != nil {
+		return r.chargedExplicitCache(marked, oneHour)
+	}
 	base := r.InputMicrodollarsPer1M
 	special := func(input, exact *int64, bps int64) *int64 {
 		switch {
@@ -411,10 +433,6 @@ func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
 		if p := special(input, r.CacheWrite1hMicrodollarsPer1M, r.CacheWrite1hBps); oneHour && p != nil {
 			*write = p
 		}
-	}
-	if oneHour && r.defaultWrites == nil && (r.CacheWrite1hBps > 0 || r.CacheWrite1hMicrodollarsPer1M != nil) {
-		baseRates := r
-		r.defaultWrites = &baseRates
 	}
 	reprice(r.InputMicrodollarsPer1M, &r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M)
 	r.Tiers = slices.Clone(r.Tiers)

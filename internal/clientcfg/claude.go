@@ -7,10 +7,11 @@ import (
 )
 
 type Model struct {
-	ID         string   `json:"id"`
-	Protocols  []string `json:"protocols"`
-	ClaudeCode bool     `json:"claude_code"`
-	Fixed      bool     `json:"-"` // a name that the administrator points at a model
+	ID             string   `json:"id"`
+	Protocols      []string `json:"protocols"`
+	ClaudeCode     bool     `json:"claude_code"`
+	CodexWebSearch bool     `json:"codex_web_search,omitempty"`
+	Fixed          bool     `json:"-"` // a name that the administrator points at a model
 }
 
 type Config struct {
@@ -65,7 +66,7 @@ func ClaudeWithSlots(base string, models []Model, slots ClaudeSlots) Config {
 	}
 	env := map[string]string{
 		"ANTHROPIC_BASE_URL":   base,
-		"ANTHROPIC_AUTH_TOKEN": "<PORTICO_API_KEY>",
+		"ANTHROPIC_AUTH_TOKEN": "<TOLLARCH_API_KEY>",
 		"ANTHROPIC_MODEL":      compatible[0].ID,
 	}
 	for _, slot := range []struct{ key, family string }{

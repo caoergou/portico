@@ -1,6 +1,6 @@
 # Architecture
 
-Portico is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.
+This guide helps contributors trace a request through the gateway and find the code that handles each step. Tollarch is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.
 
 This page describes the source tree. For release scope see the [roadmap](roadmap.md). Start with one instance and SQLite, or read [Multiple replicas on PostgreSQL](guide/multi-replica.md) and [Known limitations](known-limitations.md) before running several PostgreSQL-backed replicas. Search requires a configured vendor and a grant. Image generation and MCP require the experimental capability hub, disabled by default. Shared skills are served to callers that hold a grant.
 
@@ -20,23 +20,23 @@ For new integrations, keep provider adaptation, task recognition and export form
 For a model call, follow the request ID from authentication to settlement. An OIDC sign-in establishes a console session. The client uses a gateway key for model requests. The review order comes from [INV-01](invariants.md#inv-01-pipeline-order).
 
 1. Identify the person or service account and authorize the requested model.
-2. Check the applicable limits and reserve funds before contacting a provider.
-3. Select a compatible route and recheck access before each attempt. A request can have multiple attempts only when safe to retry.
+2. Check the daily quota of the caller. The candidate routes can be looked up before this check, and a request without one ends there.
+3. Select a compatible route and recheck access before each attempt. Generation, embeddings and rerank calls reserve against applicable spending limits before each attempt. Audio calls check the budget once without placing a hold. A request can have multiple attempts only when safe to retry.
 4. Settle known usage and record the outcome. Keep missing usage or prices visible. A refusal must also be traceable.
 
-Typical responses include `401` for an unknown caller, `403` for a missing entitlement, `400` for unsupported fields, `402 budget_exhausted` for a spending limit and `429` for rate limiting. Use `X-Portico-Request-Id` to distinguish a local refusal from a provider failure.
+Typical responses include `401` for an unknown caller, `403` for a missing entitlement, `400` for unsupported fields, `402 budget_exhausted` for a spending limit and `429` for rate limiting. Use `X-Tollarch-Request-Id` to distinguish a local refusal from a provider failure.
 
 ## Symmetric `2N + 1` Canonical IR Data-Plane Hub
 
-Instead of maintaining $O(N^2)$ pairwise protocol translators or bypassing governance with raw byte passthrough, Portico converges all four generation dialects—**OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini**—plus **`POST /v1/decisions`** (`boolean`, `choice`, and weighted `rubric` evaluations) onto one superset intermediate representation (`CanonicalRequest`, `CanonicalResponse`, `CanonicalStreamEvent`):
+Instead of maintaining $O(N^2)$ pairwise protocol translators or bypassing governance with raw byte passthrough, Tollarch converges all four generation dialects—**OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini**—plus **`POST /v1/decisions`** (`boolean`, `choice`, and weighted `rubric` evaluations) onto one superset intermediate representation (`CanonicalRequest`, `CanonicalResponse`, `CanonicalStreamEvent`):
 
-- **Lossless same-dialect fidelity (`DialectExt` + `RawFrame`)**: When client and upstream share a protocol, `DialectExt` preserves vendor-specific fields and `RawFrame` projects single-emission SSE frames without structural loss—while still enforcing S7 shared-credential blocks, `GUARD1b` reversible secret redaction, `portico:rs1:` HMAC reasoning-envelope verification, and monotonic `pricing.Usage` accounting at the IR hub.
-- **Deterministic 4×4 cross-dialect translation**: Cross-protocol routes (such as Codex CLI `/v1/responses` on Anthropic `/v1/messages`, or `/v1/decisions` failing over from Claude to OpenAI Responses) translate tool schemas, namespace flattening, streaming content blocks, and sealed `portico:rs1:` reasoning envelopes symmetrically, failing closed (`400`) before egress on `StrictFields` that the target dialect cannot represent.
-- **Hot-reloadable `WireConstraints`**: Declarative per-model `allowed_params`, `vendor_only_params`, and `disabled_params` let administrators admit newly launched stateless vendor parameters on Day 0 without upgrading the gateway binary or weakening S7 isolation, recording cross-vendor parameter stripping transparently in `X-Portico-Compat-Warnings`.
+- **Lossless same-dialect fidelity (`DialectExt` + `RawFrame`)**: When client and upstream share a protocol, `DialectExt` preserves vendor-specific fields and `RawFrame` projects single-emission SSE frames without structural loss—while still enforcing S7 shared-credential blocks, `GUARD1b` reversible secret redaction, `tollarch:rs1:` HMAC reasoning-envelope verification, and monotonic `pricing.Usage` accounting at the IR hub.
+- **Deterministic 4×4 cross-dialect translation**: Cross-protocol routes (such as Codex CLI `/v1/responses` on Anthropic `/v1/messages`, or `/v1/decisions` failing over from Claude to OpenAI Responses) translate tool schemas, namespace flattening, streaming content blocks, and sealed `tollarch:rs1:` reasoning envelopes symmetrically, failing closed (`400`) before egress on `StrictFields` that the target dialect cannot represent.
+- **Hot-reloadable `WireConstraints`**: Declarative per-model `allowed_params`, `vendor_only_params`, and `disabled_params` let administrators admit newly launched stateless vendor parameters on Day 0 without upgrading the gateway binary or weakening S7 isolation, recording cross-vendor parameter stripping transparently in `X-Tollarch-Compat-Warnings`.
 
 ## Modular monolith and storage topology
 
-Portico is organized into five internal dependency layers (`L0`–`L4`):
+Tollarch is organized into five internal dependency layers (`L0`–`L4`):
 
 | Layer | Responsibility | Key packages |
 |---|---|---|
@@ -59,21 +59,23 @@ Setup, invitations and password resets use the same bundle under a separate no-s
 
 ## Identity
 
-Portico is an OIDC relying party. A dedicated provider client signs people into the portal. Portico checks its local identity and key records for each authenticated call. Disabling access at the provider controls future sign-ins. Automatic deactivation of issued gateway keys based on provider events is planned.
+Tollarch is an OIDC relying party. A dedicated provider client signs people into the portal. Tollarch checks its local identity and key records for each authenticated call. Disabling access at the provider controls future sign-ins. Automatic deactivation of issued gateway keys based on provider events is planned.
 
 ## Plugins
 
-A plugin is a manifest plus, when needed, an adapter. See [plugin-manifest.md](plugin-manifest.md) for the manifest and [plugin-model.md](plugin-model.md) for trust tiers, hooks and service seams.
+A plugin is a manifest plus, when needed, an adapter. See [plugin-manifest.md](plugin-manifest.md) for the manifest and [plugin-model.md](plugin-model.md) for trust rings, extension stages and which of them are connected.
+
+Of the extension stages only the meter event is connected. The builtin ledger listener sends one event for each request record whose write the ledger acknowledged; the seeded records of the demo have none. When the write that creates a record is not acknowledged, the gateway sends no event and logs the request ID. When only the outcome of the settlement is unknown, it tries to read the record back: when it finds the row, the event describes it, and otherwise the gateway sends no event and logs the request ID. A normal HTTP shutdown tries to deliver the queued events for at most ten seconds and drops the rest. The sinks and the extensions together delay the exit by at most eleven seconds, also when a sink ignores cancellation or an extension does not finish its cleanup. The gateway's own log writes about them come on top.
 
 | Kind of plugin | When | Where it runs |
 |---|---|---|
 | Manifest only | Upstream already speaks a standard protocol: OpenAI-compatible models, remote MCP servers, static skill packs | No new process |
 | Adapter | Upstream is a proprietary API; the adapter implements a category interface as a small MCP or HTTP service | Out of process |
-| Built-in hook | Quota, metering, routing strategy, audit | In process, maintained by the core team |
+| Built-in hook | Entitlement, quota, metering (`internal/hooks`) | In process, maintained by the core team |
 
 ## Categories
 
-A category is a versioned standard interface, such as `web-search@1` or `image-generation@1`. A plugin that declares a category is one interchangeable vendor behind it. The data plane picks a vendor by the admin's order and by price. Search skips vendors that cannot meet a spending limit. After sending a search, Portico can switch only after a confirmed uncharged refusal. A lost reply stops the search and leaves the hold in place.
+A category is a versioned standard interface, such as `web-search@1` or `image-generation@1`. A plugin that declares a category is one interchangeable vendor behind it. The data plane picks a vendor by the admin's order and by price. Search skips vendors that cannot meet a spending limit. After sending a search, Tollarch can switch only after a confirmed uncharged refusal. A lost reply stops the search and leaves the hold in place.
 
 | Category | Input | Output |
 |---|---|---|
@@ -89,7 +91,7 @@ One MCP endpoint aggregates every MCP server a person is entitled to.
 - Tools are named `<server>__<tool>`.
 - Past a threshold of tools, the endpoint offers `find_tools` and `call_tool` instead of listing everything, so agents without their own tool search don't fill their context.
 - Read and write tools are granted separately.
-- For servers that act as the employee, Portico injects the employee's own OAuth token from the vault on each call, in whatever form the upstream expects.
+- For servers that act as the employee, Tollarch injects the employee's own OAuth token from the vault on each call, in whatever form the upstream expects.
 - Tool annotations are treated as untrusted hints; admins own the read/write classification.
 - Tool descriptions are hashed at listing time; a changed description pulls the tool until reviewed.
 
@@ -105,11 +107,11 @@ A meter row records: time, person, gateway key, capability, plugin, and one or m
 
 ## Sandboxes (planned)
 
-A sandbox is a capability whose unit is time. Each session runs in an isolated runtime. Its outbound traffic to models and tools goes back through Portico, so the session holds a short-lived token and never a vendor key.
+A sandbox is a capability whose unit is time. Each session runs in an isolated runtime. Its outbound traffic to models and tools goes back through Tollarch, so the session holds a short-lived token and never a vendor key.
 
 ## Multi-role execution & storage seams
 
-The single `portico-server` binary supports three roles via `--role` / `PORTICO_ROLE`:
+The single `tollarch-server` binary supports three roles via `--role` / `TOLLARCH_ROLE`:
 
 - **`all` (default)**: mounts data-plane and control-plane routes in one process (`15s` default drain timeout).
 - **`proxy`**: mounts only `/healthz`, `/readyz`, `/metrics`, `/.well-known/*`, `/v1/*`, `/v1beta/*`, and `/mcp`; disables admin/portal/setup/UI routes and background writers; runs `RevisionPoller` (`1.5s` watermark poll, zero Redis) to refresh control-plane caches; defaults to `180s` graceful drain timeout for active SSE streams.

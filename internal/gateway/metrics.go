@@ -229,21 +229,21 @@ func (m *metrics) recordChannelCooldown(channelID, deploymentID, level, reason s
 	m.cooldowns[label("channel", channelID, "deployment", deploymentID, "level", level, "reason", reason)]++
 }
 
-// RecordSoftBudgetAlert increments portico_soft_budget_alerts_total for soft monthly budget notifications.
+// RecordSoftBudgetAlert increments tollarch_soft_budget_alerts_total for soft monthly budget notifications.
 func (g *Gateway) RecordSoftBudgetAlert(scope, state, currency string) {
 	if g != nil && g.metrics != nil {
 		g.metrics.recordSoftBudgetAlert(scope, state, currency)
 	}
 }
 
-// RecordChannelCooldown increments portico_channel_cooldowns_total when a channel or deployment enters cooldown.
+// RecordChannelCooldown increments tollarch_channel_cooldowns_total when a channel or deployment enters cooldown.
 func (g *Gateway) RecordChannelCooldown(channelID, deploymentID, level, reason string) {
 	if g != nil && g.metrics != nil {
 		g.metrics.recordChannelCooldown(channelID, deploymentID, level, reason)
 	}
 }
 
-// RecordGuardrailAction increments portico_guardrail_actions_total with low-cardinality action and outcome labels.
+// RecordGuardrailAction increments tollarch_guardrail_actions_total with low-cardinality action and outcome labels.
 func (g *Gateway) RecordGuardrailAction(action, outcome string) {
 	if g == nil || g.metrics == nil {
 		return
@@ -259,7 +259,7 @@ func (g *Gateway) RecordGuardrailAction(action, outcome string) {
 	g.metrics.mu.Unlock()
 }
 
-// RecordPromptCacheEvent increments portico_prompt_cache_events_total with low-cardinality status and reason labels.
+// RecordPromptCacheEvent increments tollarch_prompt_cache_events_total with low-cardinality status and reason labels.
 func (g *Gateway) RecordPromptCacheEvent(cacheStatus, reason string) {
 	if g == nil || g.metrics == nil {
 		return
@@ -275,7 +275,7 @@ func (g *Gateway) RecordPromptCacheEvent(cacheStatus, reason string) {
 	g.metrics.mu.Unlock()
 }
 
-// RecordTrafficAdmission increments portico_traffic_admissions_total with low-cardinality traffic_class and outcome labels.
+// RecordTrafficAdmission increments tollarch_traffic_admissions_total with low-cardinality traffic_class and outcome labels.
 func (g *Gateway) RecordTrafficAdmission(trafficClass, outcome string) {
 	if g == nil || g.metrics == nil {
 		return
@@ -327,19 +327,19 @@ func (m *metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	fmt.Fprintf(w, "# HELP portico_build_info Build information.\n# TYPE portico_build_info gauge\nportico_build_info{version=%q} 1\n", Version)
-	fmt.Fprintf(w, "# HELP portico_uptime_seconds Seconds since the process started.\n# TYPE portico_uptime_seconds gauge\nportico_uptime_seconds %g\n", time.Since(m.started).Seconds())
-	writeCounter(w, "portico_model_attempts_total", "Actual outbound model attempts, by channel and adapter outcome.", m.attempts)
-	writeCounter(w, "portico_model_fallback_attempts_total", "Standby attempts for managed model requests.", m.fallbacks)
-	writeCounter(w, "portico_requests_total", "Calls to a capability, by outcome (ok, error, denied, unknown).", m.requests)
-	writeCounter(w, "portico_gen_ai_tokens_total", "Model tokens, labelled with OpenTelemetry GenAI attribute names.", m.tokens)
-	writeCounter(w, "portico_cost_total", "Priced cost of calls, by currency.", m.cost)
-	writeCounter(w, "portico_soft_budget_alerts_total", "Soft monthly budget warning and exceeded threshold events.", m.softBudgetAlerts)
-	writeCounter(w, "portico_channel_cooldowns_total", "Upstream channel and deployment cooldown transitions.", m.cooldowns)
-	writeCounter(w, "portico_guardrail_actions_total", "Egress guardrail policy evaluations with matches or blocks.", m.guardrailActions)
-	writeCounter(w, "portico_prompt_cache_events_total", "Prompt cache hit, cold-start, and cache-break telemetry events.", m.promptCacheEvents)
-	writeCounter(w, "portico_traffic_admissions_total", "Traffic shaping, bulkhead, and batch reserve events.", m.trafficAdmissions)
+	fmt.Fprintf(w, "# HELP tollarch_build_info Build information.\n# TYPE tollarch_build_info gauge\ntollarch_build_info{version=%q} 1\n", Version)
+	fmt.Fprintf(w, "# HELP tollarch_uptime_seconds Seconds since the process started.\n# TYPE tollarch_uptime_seconds gauge\ntollarch_uptime_seconds %g\n", time.Since(m.started).Seconds())
+	writeCounter(w, "tollarch_model_attempts_total", "Actual outbound model attempts, by channel and adapter outcome.", m.attempts)
+	writeCounter(w, "tollarch_model_fallback_attempts_total", "Standby attempts for managed model requests.", m.fallbacks)
+	writeCounter(w, "tollarch_requests_total", "Calls to a capability, by outcome (ok, error, denied, unknown).", m.requests)
+	writeCounter(w, "tollarch_gen_ai_tokens_total", "Model tokens, labelled with OpenTelemetry GenAI attribute names.", m.tokens)
+	writeCounter(w, "tollarch_cost_total", "Priced cost of calls, by currency.", m.cost)
+	writeCounter(w, "tollarch_soft_budget_alerts_total", "Soft monthly budget warning and exceeded threshold events.", m.softBudgetAlerts)
+	writeCounter(w, "tollarch_channel_cooldowns_total", "Upstream channel and deployment cooldown transitions.", m.cooldowns)
+	writeCounter(w, "tollarch_guardrail_actions_total", "Egress guardrail policy evaluations with matches or blocks.", m.guardrailActions)
+	writeCounter(w, "tollarch_prompt_cache_events_total", "Prompt cache hit, cold-start, and cache-break telemetry events.", m.promptCacheEvents)
+	writeCounter(w, "tollarch_traffic_admissions_total", "Traffic shaping, bulkhead, and batch reserve events.", m.trafficAdmissions)
 	writeCounter(w, "gen_ai_client_token_usage", "OpenTelemetry GenAI v0.1.0 client token usage by system, operation, model, and token type.", m.otelTokens)
-	writeHistogram(w, "portico_request_duration_seconds", "Time from entitlement check to the last byte, by capability kind.", latencyBuckets, m.latency, false)
+	writeHistogram(w, "tollarch_request_duration_seconds", "Time from entitlement check to the last byte, by capability kind.", latencyBuckets, m.latency, false)
 	writeHistogram(w, "gen_ai_client_operation_duration_seconds", "OpenTelemetry GenAI v0.1.0 client operation duration in seconds.", otelGenAIDurationBuckets, m.otelDuration, true)
 }

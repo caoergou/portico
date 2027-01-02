@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const upstreamMarker = "marker-upstream at http://10.9.8.7:9999"
@@ -295,7 +295,7 @@ func TestToolAnswersOfTheEndpointHideTheServer(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kb")
 		r.Header.Set("Accept-Language", language)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		for _, secret := range []string{where.Host, vendor.URL, "marker-upstream", "private-search"} {
 			if strings.Contains(w.Body.String(), secret) {

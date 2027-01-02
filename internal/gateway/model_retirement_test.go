@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const archivedCap = "model:managed/model-a"

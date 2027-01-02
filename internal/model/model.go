@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // channelRequest 指向统一出站函数，仅允许包内单测替换以断言对官方外部地址构造的请求头。
@@ -121,7 +121,7 @@ func Proxy(ctx context.Context, m *manifest.Manifest, upstreamModel string, body
 		return usage, resp.StatusCode, err
 	}
 	w.WriteHeader(resp.StatusCode)
-	usage, err := relayWithHooks(resp.Body, w, m, "openai-chat", upstreamModel)
+	usage, err := relayWithHooks(searchReport(ctx), resp.Body, w, m, "openai-chat", upstreamModel)
 	if err != nil {
 		_, _ = io.WriteString(w, chatStreamError)
 	}
@@ -225,6 +225,7 @@ type failureReceipt[T failureCounts] struct {
 
 	// Nested and repeated usage objects belong to the same receipt.
 	damagedReadInEnvelope bool
+	requireKnownUnits     bool
 }
 
 // Visit every member in wire order. Decoding straight into a map would
@@ -274,6 +275,7 @@ func mergeReceiptCount(slot **float64, n *float64) {
 // Decode one counter at a time using the adapter's JSON tags. Keep the
 // frame separate so a larger prior prompt cannot hide an impossible split.
 func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Value) (found, nonempty, badDetails bool) {
+	var aggregate *float64
 	r.object(raw, func(name string, value json.RawMessage) {
 		nonempty = true
 		for i := 0; i < frame.NumField(); i++ {
@@ -322,7 +324,21 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 			mergeReceiptCount(total.Field(i).Addr().Interface().(**float64), n)
 			return
 		}
+		if r.requireKnownUnits {
+			// Only a top-level receipt may carry an aggregate. It is a
+			// consistency check, never a replacement for a missing count.
+			if !streamTotalKey(frame.Addr().Interface(), name) || json.Unmarshal(value, &aggregate) != nil || !validCount(aggregate) {
+				r.unknown = true
+			}
+		}
 	})
+	if aggregate != nil {
+		// Check this snapshot, not the cumulative counts from other frames.
+		known := r.quantities(frame.Addr().Interface().(*T))
+		if known["input_tokens"]+known["cache_read_tokens"]+known["cache_write_tokens"]+known["output_tokens"] > *aggregate {
+			r.unknown = true
+		}
+	}
 	return found, nonempty, badDetails
 }
 
@@ -420,6 +436,8 @@ func (r *failureReceipt[T]) envelope(raw []byte, depth int) bool {
 			r.search.observeResponsesSearch(raw)
 		case *anthropicUsage:
 			r.search.observeMessagesSearch(raw)
+		case *geminiUsage:
+			r.search.observeGeminiSearch(raw)
 		}
 	}
 	var sawError bool
@@ -545,6 +563,9 @@ func providerFailureField[T failureCounts](resp *http.Response, w http.ResponseW
 		body = bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n"))
 		r.stream(bytes.ReplaceAll(body, []byte("\r"), []byte("\n")))
 	}
+	if _, ok := any(&r.total).(*geminiUsage); ok {
+		r.search.markSearchIncomplete()
+	}
 	var err error
 	var empty T
 	if r.unknown || (r.total != empty && len(r.usage) == 0) {
@@ -588,13 +609,14 @@ const chatStreamError = "data: {\"error\":{\"type\":\"upstream_error\",\"message
 
 // relay copies an SSE stream and captures the usage object from any chunk.
 func relay(r io.Reader, w http.ResponseWriter) (pricing.Usage, error) {
-	return relayWithHooks(r, w, nil, "", "")
+	return relayWithHooks(nil, r, w, nil, "", "")
 }
 
-func relayWithHooks(r io.Reader, w http.ResponseWriter, m *manifest.Manifest, protocol, upstreamModel string) (pricing.Usage, error) {
+func relayWithHooks(report *Exchange, r io.Reader, w http.ResponseWriter, m *manifest.Manifest, protocol, upstreamModel string) (pricing.Usage, error) {
 	fl, _ := w.(http.Flusher)
 	var usage openAIUsage
 	err := readSSE(r, 4<<20, func(data, frame []byte) (bool, error) {
+		report.observeStreamReceipt(ProtocolChat, data)
 		done := bytes.Equal(bytes.TrimSpace(data), []byte("[DONE]"))
 		if len(data) > 0 && !done {
 			normData, normFrame, hookErr := ApplySupplierStreamFrameHooks(m, protocol, upstreamModel, data, frame)

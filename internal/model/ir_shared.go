@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // ErrRequestTranslation 表示请求在触达上游前因跨协议语义不兼容而被拒绝。

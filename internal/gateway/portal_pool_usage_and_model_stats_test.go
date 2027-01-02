@@ -8,21 +8,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestUXWave1PortalSharedPoolPauseUsageAndRedirect(t *testing.T) {
 	e := limitsFixture(t)
-	now := time.Now().UTC()
-	e.g.SetRouterClock(func() time.Time { return now })
+	now := midMonth(e)
 
 	// 1. 验证 /portal 与 /portal/ 302 重定向到 /，且 /portal/api/* 仍受路由保护。
 	for _, p := range []string{"/portal", "/portal/"} {
 		req := httptest.NewRequest(http.MethodGet, p, nil)
 		rec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(rec, req)
+		e.requestHandler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
 			t.Fatalf("GET %s: got %d loc=%q", p, rec.Code, rec.Header().Get("Location"))
 		}

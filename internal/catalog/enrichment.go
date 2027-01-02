@@ -27,7 +27,7 @@ const (
 	ModelTypeAudio     = "audio"
 
 	ProtocolGemini   = "gemini"
-	ProtocolDecision = "portico-decision"
+	ProtocolDecision = "tollarch-decision"
 )
 
 // CardCurrencyPrice carries native integer micro-units (1e6 per 1.00 currency unit)
@@ -193,6 +193,7 @@ type OverlayRules struct {
 	WireRules              []overlayWireRule            `json:"wire_rules,omitempty"`
 	DescriptionRules       []overlayDescriptionRule     `json:"description_rules,omitempty"`
 	CachePriceRules        []overlayCachePriceRule      `json:"cache_price_rules,omitempty"`
+	HostedSearchRules      []HostedSearchRule           `json:"hosted_search_rules,omitempty"`
 	CurrencyPriceOverrides map[string]CardCurrencyPrice `json:"currency_price_overrides,omitempty"`
 	Holidays               map[string]holidayCalendar   `json:"holidays,omitempty"`
 }

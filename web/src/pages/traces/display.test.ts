@@ -162,7 +162,7 @@ describe("the list of requests and its chart", () => {
     expect(rows.map((row) => row.notes)).toEqual(["",
       "|2 attempts, switched to a backup| #1 the account · HTTP 429 · 200 ms → #2 the account · HTTP 200 · 950 ms|".replaceAll("the account", en["status.account"]),
       "|Failed: Provider overloaded| · |2 attempts, same provider| #1 OpenAI · HTTP 502 · 800 ms → #2 OpenAI · HTTP 502 · 900 ms|",
-      "|Denied: Limit reached| · Not sent to a provider", "2 redacted", "", "", "|Unconfirmed|",
+      "|Refused: Limit reached| · Not sent to a provider", "2 redacted", "", "", "|Unconfirmed|",
       "|Canceled by the client|", "|In progress|"])
     // Success is a dot with a name for a screen reader. A canceled request has no alarming color.
     expect(rows[0].tr).toMatch(/bg-success"><\/span><span class="sr-only">Succeeded</)
@@ -244,6 +244,13 @@ describe("the list of requests and its chart", () => {
     }
   })
 
+  it("labels estimated charges for the full selection and the individual time bucket", () => {
+    const buckets = [{ ...summary.buckets[0], estimated_requests: 1 }, { ...summary.buckets[1], estimated_requests: 1 }]
+    const html = render(createElement(Volume, { summary: { ...summary, estimated_requests: 2, buckets } }))
+    expect(html).toContain("Includes 2 estimated charges")
+    expect(html).toContain("Includes 1 estimated charge")
+  })
+
   it("renders interactive Volume histogram bars with peak/granularity label, legend, and active window clear control", () => {
     const html = render(
       createElement(Volume, {
@@ -256,13 +263,26 @@ describe("the list of requests and its chart", () => {
     expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('aria-pressed="false"')
     expect(html).toContain("Peak ")
-    expect(html).toContain("buckets")
+    expect(html).toContain("each bar is 1 hour")
+    expect(html).not.toContain("buckets")
+    const oneDay = render(createElement(Volume, { summary: { ...summary, buckets: [{ ...summary.buckets[0], end: "2026-12-19T01:00:00Z" }] } }))
+    expect(oneDay).toMatch(/each bar is 1 day(?!s)/)
     expect(html).toContain("Clear window")
     expect(html).toContain("Succeeded")
     expect(html).toContain("</span>Failed<")
     // A color that no bar has is not explained.
     expect(html).not.toContain("Canceled / refused")
     expect(render(createElement(Volume, { summary: { ...summary, failed: 0, stopped: 2 } }))).toContain("</span>Canceled / refused<")
+  })
+
+  it("keeps a week of daily bars on a phone without a horizontal scrollbar", () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day)).toISOString()
+    const buckets = Array.from({ length: 7 }, (_, i) => ({ time: at(1 + i), end: at(2 + i), calls: i + 1, failed: 0, unknown: 0 }))
+    const html = render(createElement(Volume, { summary: { calls: 28, failed: 0, unknown: 0, buckets } }))
+    const row = html.match(/<div class="flex w-full justify-between[^"]*"/)?.[0] ?? ""
+    expect(row).toContain("max-sm:w-max")
+    // Seven 44px bars and six 2px gaps fit the 329px content width left by the page padding at 375px.
+    expect(row).toContain("max-sm:gap-0.5")
   })
 
   it("uses the same opaque colors for each request outcome and its legend", () => {
@@ -305,7 +325,8 @@ describe("the list of requests and its chart", () => {
     expect(html).toContain("2 次尝试，切换到备用")
     expect(html).toContain("2 次尝试，同一供应商")
     expect(html).toContain("峰值 ")
-    expect(html).toContain("分桶")
+    expect(html).toContain("每根柱代表 1 小时")
+    expect(html).not.toContain("分桶")
     expect(html).toContain("清除时段")
   })
 })

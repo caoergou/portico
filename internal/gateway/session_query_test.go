@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSessionQueryScopesAndCharges(t *testing.T) {
 	e := limitsFixture(t)
 	slotRoute(t, e, "secret-route", 1_000_000, poolReply(chatAPI))
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"secret-route","revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"secret-route","revision":0}`, 200)
 	const member = "/portal/api/sessions"
 	const admin = "/admin/api/sessions"
 	for _, url := range []string{member, admin} {
@@ -31,15 +31,15 @@ func TestSessionQueryScopesAndCharges(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(slotChat))
 		r.Header.Set("Authorization", "Bearer kb")
-		r.Header.Set("X-Portico-Session-Id", "internal-task-key")
+		r.Header.Set("X-Tollarch-Session-Id", "internal-task-key")
 		r.Header.Set("User-Agent", "codex/1")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != 200 {
 			t.Fatalf("inference %d %s", w.Code, w.Body)
 		}
-		ids = append(ids, w.Header().Get("X-Portico-Request-Id"))
+		ids = append(ids, w.Header().Get("X-Tollarch-Request-Id"))
 	}
 	get := func(path string) string {
 		t.Helper()
@@ -66,7 +66,7 @@ func TestSessionQueryScopesAndCharges(t *testing.T) {
 		t.Fatalf("list %s", body)
 	}
 	s := list.Sessions[0]
-	if len(s.ID) != 64 || s.Source != "header" || s.Model != "portico/coding" || s.Client != "codex" || s.Requests != 3 || s.Costs["USD"] != 54 {
+	if len(s.ID) != 64 || s.Source != "header" || s.Model != "tollarch/coding" || s.Client != "codex" || s.Requests != 3 || s.Costs["USD"] != 54 {
 		t.Fatalf("summary %s", body)
 	}
 	detail := get(member + "/" + s.ID + "?limit=1&offset=1")
@@ -191,7 +191,7 @@ func TestSessionTimelineProjectsUsageAndActivity(t *testing.T) {
 	path := "/portal/api/sessions/" + hash + "?from=" + start.Add(-time.Hour).Format(time.DateOnly) + "&to=" + now.Format(time.DateOnly)
 	for i := range 6 {
 		row := meter.Row{RequestID: string(rune('a' + i)), Time: start.Add(time.Duration(i) * time.Minute), User: "bob",
-			Capability: "model:managed/private-target", RequestedModel: "portico/coding", SlotRevision: 1,
+			Capability: "model:managed/private-target", RequestedModel: "tollarch/coding", SlotRevision: 1,
 			SessionKeyHash: hash, SessionSource: "header", Status: "ok", Plugin: "private-provider"}
 		if i > 0 {
 			row.Dims = []meter.Dim{{Dim: "input_tokens", Quantity: 100}, {Dim: "output_tokens", Quantity: 11}, {Dim: "cache_read_tokens", Quantity: 0}}
@@ -227,9 +227,9 @@ func TestSessionTimelineProjectsUsageAndActivity(t *testing.T) {
 		}
 	}
 	check(false)
-	seedPendingSlot(t, e, "portico/coding")
+	seedPendingSlot(t, e, "tollarch/coding")
 	_, err := e.g.Ledger.BeginAttempt(t.Context(), meter.AttemptIntent{RequestID: "still-running", UserID: "bob", CreatedAt: start.Add(30 * time.Minute),
-		Capability: "model:managed/private-target", RequestedModel: "portico/coding", SlotRevision: 1, SessionKeyHash: hash, SessionSource: "header"})
+		Capability: "model:managed/private-target", RequestedModel: "tollarch/coding", SlotRevision: 1, SessionKeyHash: hash, SessionSource: "header"})
 	if err != nil {
 		t.Fatal(err)
 	}

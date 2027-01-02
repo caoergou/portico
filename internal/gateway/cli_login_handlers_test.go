@@ -14,7 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func cliLoginCall(h http.Handler, path, peer, body string, edit func(*http.Request)) *httptest.ResponseRecorder {
@@ -38,7 +38,7 @@ type cliLoginReply struct {
 func cliLoginOK(t *testing.T, w *httptest.ResponseRecorder, status int) cliLoginReply {
 	t.Helper()
 	var out cliLoginReply
-	if w.Code != status || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != status || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("status = %d headers = %v body = %s, want %d", w.Code, w.Header(), w.Body, status)
 	}
 	if w.Body.Len() > 0 {
@@ -78,7 +78,7 @@ func TestCLILoginNeedsADeliberateSameOriginMemberDecision(t *testing.T) {
 		real := cliLoginCall(h, path, "192.0.2.11", codeBody(login.Code), nil)
 		fake := cliLoginCall(h, path, "192.0.2.11", codeBody("ZZZZ-ZZZZ"), nil)
 		body := func(w *httptest.ResponseRecorder) string {
-			return strings.ReplaceAll(w.Body.String(), w.Header().Get("X-Portico-Request-Id"), "")
+			return strings.ReplaceAll(w.Body.String(), w.Header().Get("X-Tollarch-Request-Id"), "")
 		}
 		if real.Code != 401 || fake.Code != 401 || body(real) != body(fake) {
 			t.Fatalf("%s tells an anonymous caller which codes exist: %d %d", action, real.Code, fake.Code)
@@ -134,7 +134,7 @@ func TestCLILoginDeliversTheKeyOnceAndNeverLogsIt(t *testing.T) {
 		t.Fatalf("second decision = %d, want 404", w.Code)
 	}
 	got := cliLoginOK(t, poll(login.Secret), 201)
-	if !strings.HasPrefix(got.Key, "ptc_") || got.Account != "Bob" {
+	if !strings.HasPrefix(got.Key, "tla_") || got.Account != "Bob" {
 		t.Fatalf("unexpected collection for %q", got.Account)
 	}
 	if again := cliLoginOK(t, poll(login.Secret), 200); again.Status != "used" || again.Key != "" {
@@ -152,8 +152,59 @@ func TestCLILoginDeliversTheKeyOnceAndNeverLogsIt(t *testing.T) {
 			t.Fatal("logs contain a sign-in secret")
 		}
 	}
-	if keys := g.Access.ListKeys("bob"); len(keys) != 1 || keys[0].Name != "erin-dev-portico" {
+	if keys := g.Access.ListKeys("bob"); len(keys) != 1 || keys[0].Name != "erin-dev-tollarch" {
 		t.Fatalf("keys = %+v", keys)
+	}
+}
+
+func TestCLILoginApprovalIdentifiesOnlyItsOwnKey(t *testing.T) {
+	g, h, alice, bob := newSelfhostSecurityEnv(t, connectTestURL)
+	t.Cleanup(func() { _ = g.Access.Close() })
+	const header = "X-Tollarch-Cli-Key-Id"
+	first := startCLILoginForTest(t, h, "192.0.2.20")
+	second := startCLILoginForTest(t, h, "192.0.2.20")
+	decide := func(login cliLoginReply, action string, cookie *http.Cookie, status int) string {
+		t.Helper()
+		w := cliLoginCall(h, "/portal/api/cli-login/"+action, "192.0.2.21", codeBody(login.Code), asSession(cookie))
+		cliLoginOK(t, w, status)
+		id := w.Header().Get(header)
+		if status == 204 && action == "allow" {
+			if w.Body.Len() != 0 || len(id) != 32 || strings.Trim(id, "0123456789abcdef") != "" {
+				t.Fatal("approval must return only an opaque key ID in its header")
+			}
+		} else if id != "" {
+			t.Fatal("only a successful approval may reveal the key ID")
+		}
+		return id
+	}
+	decide(first, "lookup", bob, 200)
+	a := decide(first, "allow", bob, 204)
+	b := decide(second, "allow", bob, 204)
+	if a == b || len(g.Access.ListKeys("bob")) != 0 {
+		t.Fatal("overlapping approvals must reserve distinct IDs without issuing keys")
+	}
+	decide(first, "allow", alice, 404)
+	decide(first, "lookup", alice, 404)
+	decide(startCLILoginForTest(t, h, "192.0.2.20"), "deny", bob, 204)
+	collect := func(login cliLoginReply, want string) {
+		t.Helper()
+		poll := cliLoginCall(h, "/connect/login/poll", "192.0.2.20", `{"secret":"`+login.Secret+`"}`, nil)
+		got := cliLoginOK(t, poll, 201)
+		member, err := g.Access.Authenticate(got.Key)
+		if err != nil || member.User != "bob" || member.KeyID != want || poll.Header().Get(header) != "" {
+			t.Fatal("the terminal received a key unrelated to its own approval")
+		}
+		if _, err := g.Access.Authenticate(want); err == nil {
+			t.Fatal("the approval ID must not authenticate a request")
+		}
+	}
+	collect(second, b)
+	if keys := g.Access.ListKeys("bob"); len(keys) != 1 || keys[0].ID != b {
+		t.Fatal("only the second terminal has collected its key")
+	}
+	collect(first, a)
+	if keys := g.Access.ListKeys("bob"); len(keys) != 2 || keys[0].Name != keys[1].Name {
+		t.Fatal("both terminals should be signed in with the same name")
 	}
 }
 
@@ -188,7 +239,7 @@ func TestKeyListCountsComputersThatSignedIn(t *testing.T) {
 	}
 	want(bob, 0)
 	// 自己起的名字不算登录；同一台电脑登录两次算一台。
-	if _, _, err := g.Access.CreateKey("bob", "fake-portico"); err != nil {
+	if _, _, err := g.Access.CreateKey("bob", "fake-tollarch"); err != nil {
 		t.Fatal(err)
 	}
 	want(bob, 0)
@@ -199,7 +250,7 @@ func TestKeyListCountsComputersThatSignedIn(t *testing.T) {
 	want(bob, 2)
 	want(alice, 0)
 	for _, k := range g.Access.ListKeys("bob") {
-		if k.Name == "desktop-portico" {
+		if k.Name == "desktop-tollarch" {
 			if ok, err := g.Access.RevokeKey("bob", k.ID); err != nil || !ok {
 				t.Fatal(err)
 			}
@@ -407,7 +458,8 @@ func TestPostgresCLILoginAcrossReplicas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.g.Access.DecideCLILogin(ctx, code, "bob", true, "allow"); err != nil {
+	wantID, err := b.g.Access.DecideCLILoginWithKeyID(ctx, code, "bob", true, "allow")
+	if err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -427,8 +479,8 @@ func TestPostgresCLILoginAcrossReplicas(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if issued != 1 || len(b.g.Access.ListKeys("bob")) != 1 {
-		t.Fatalf("issued %d keys, want 1", issued)
+	if keys := b.g.Access.ListKeys("bob"); issued != 1 || len(keys) != 1 || keys[0].ID != wantID {
+		t.Fatalf("issued %d keys, want one with the ID promised by the other replica", issued)
 	}
 	limited := 0
 	for i := range 40 {

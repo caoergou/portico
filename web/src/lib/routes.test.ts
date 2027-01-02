@@ -90,7 +90,7 @@ describe("paths", () => {
     expect(pageForPath("/vendors/new")?.id).toBe("vendors")
     expect(pageForPath("/vendors/conn-1")?.id).toBe("vendors")
     expect(pageForPath("/models/gpt-4.1")?.id).toBe("models")
-    expect(pageForPath("/models/portico/coding")?.id).toBe("models")
+    expect(pageForPath("/models/tollarch/coding")?.id).toBe("models")
     expect(pageForPath("/people/bob%40example.com")?.id).toBe("people")
     expect(pageForPath("/cli/login")).toBeNull()
     expect(isCliLogin("/cli/login/")).toBe(true)

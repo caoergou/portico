@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,23 +48,23 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Request handling, process roles, and storage.">
-  <title>Architecture — Portico Docs</title>
-  <link rel="canonical" href="https://eric.run.place/portico/site-docs/architecture.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
+  <title>Architecture — Tollarch Docs</title>
+  <link rel="canonical" href="https://tollarch.itseric.dev/site-docs/architecture.html">
+  <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../architecture.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/architecture.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -75,7 +75,7 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
           <li><a href="shared-budget.html">Check a shared budget</a></li>
@@ -85,6 +85,8 @@
         <p class="nav-group-title">Operations</p>
         <ul class="nav-list">
           <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="coding-budget.html">Claude Code and Codex budgets</a></li>
+          <li><a href="agent-budget.html">Stop repeated charges</a></li>
           <li><a href="inspect-request.html">Investigate a request</a></li>
           <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
           <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
@@ -94,7 +96,11 @@
         <p class="nav-group-title">Evaluate</p>
         <ul class="nav-list">
           <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="facts.html">Tollarch at a glance</a></li>
+          <li><a href="faq.html">Frequently asked questions</a></li>
           <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="litellm-alternative.html">A LiteLLM migration trial</a></li>
+          <li><a href="gateway-trial.html">Compare four gateways</a></li>
           <li><a href="roadmap.html">Roadmap</a></li>
           <li><a href="known-limitations.html">Known limitations</a></li>
         </ul>
@@ -109,9 +115,9 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">Reference · <a href="https://github.com/caoergou/portico/blob/main/docs/architecture.md">docs/architecture.md</a></div>
+      <div class="docs-breadcrumb">Reference · <a href="https://github.com/caoergou/tollarch/blob/main/docs/architecture.md">docs/architecture.md</a></div>
       <h1 id="architecture">Architecture</h1>
-<p>Portico is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.</p>
+<p>This guide helps contributors trace a request through the gateway and find the code that handles each step. Tollarch is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.</p>
 <p>This page describes the source tree. For release scope see the <a href="roadmap.html">roadmap</a>. Start with one instance and SQLite, or read <a href="multi-replica.html">Multiple replicas on PostgreSQL</a> and <a href="known-limitations.html">Known limitations</a> before running several PostgreSQL-backed replicas. Search requires a configured vendor and a grant. Image generation and MCP require the experimental capability hub, disabled by default. Shared skills are served to callers that hold a grant.</p>
 <h2 id="what-each-identifier-answers">What each identifier answers</h2>
 <table>
@@ -150,20 +156,20 @@
 <p>For a model call, follow the request ID from authentication to settlement. An OIDC sign-in establishes a console session. The client uses a gateway key for model requests. The review order comes from <a href="invariants.html#inv-01-pipeline-order">INV-01</a>.</p>
 <ol>
 <li>Identify the person or service account and authorize the requested model.</li>
-<li>Check the applicable limits and reserve funds before contacting a provider.</li>
-<li>Select a compatible route and recheck access before each attempt. A request can have multiple attempts only when safe to retry.</li>
+<li>Check the daily quota of the caller. The candidate routes can be looked up before this check, and a request without one ends there.</li>
+<li>Select a compatible route and recheck access before each attempt. Generation, embeddings and rerank calls reserve against applicable spending limits before each attempt. Audio calls check the budget once without placing a hold. A request can have multiple attempts only when safe to retry.</li>
 <li>Settle known usage and record the outcome. Keep missing usage or prices visible. A refusal must also be traceable.</li>
 </ol>
-<p>Typical responses include <code>401</code> for an unknown caller, <code>403</code> for a missing entitlement, <code>400</code> for unsupported fields, <code>402 budget_exhausted</code> for a spending limit and <code>429</code> for rate limiting. Use <code>X-Portico-Request-Id</code> to distinguish a local refusal from a provider failure.</p>
+<p>Typical responses include <code>401</code> for an unknown caller, <code>403</code> for a missing entitlement, <code>400</code> for unsupported fields, <code>402 budget_exhausted</code> for a spending limit and <code>429</code> for rate limiting. Use <code>X-Tollarch-Request-Id</code> to distinguish a local refusal from a provider failure.</p>
 <h2 id="symmetric-2n-1-canonical-ir-data-plane-hub">Symmetric <code>2N + 1</code> Canonical IR Data-Plane Hub</h2>
-<p>Instead of maintaining $O(N^2)$ pairwise protocol translators or bypassing governance with raw byte passthrough, Portico converges all four generation dialects—<strong>OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini</strong>—plus <strong><code>POST /v1/decisions</code></strong> (<code>boolean</code>, <code>choice</code>, and weighted <code>rubric</code> evaluations) onto one superset intermediate representation (<code>CanonicalRequest</code>, <code>CanonicalResponse</code>, <code>CanonicalStreamEvent</code>):</p>
+<p>Instead of maintaining $O(N^2)$ pairwise protocol translators or bypassing governance with raw byte passthrough, Tollarch converges all four generation dialects—<strong>OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini</strong>—plus <strong><code>POST /v1/decisions</code></strong> (<code>boolean</code>, <code>choice</code>, and weighted <code>rubric</code> evaluations) onto one superset intermediate representation (<code>CanonicalRequest</code>, <code>CanonicalResponse</code>, <code>CanonicalStreamEvent</code>):</p>
 <ul>
-<li><strong>Lossless same-dialect fidelity (<code>DialectExt</code> + <code>RawFrame</code>)</strong>: When client and upstream share a protocol, <code>DialectExt</code> preserves vendor-specific fields and <code>RawFrame</code> projects single-emission SSE frames without structural loss—while still enforcing S7 shared-credential blocks, <code>GUARD1b</code> reversible secret redaction, <code>portico:rs1:</code> HMAC reasoning-envelope verification, and monotonic <code>pricing.Usage</code> accounting at the IR hub.</li>
-<li><strong>Deterministic 4×4 cross-dialect translation</strong>: Cross-protocol routes (such as Codex CLI <code>/v1/responses</code> on Anthropic <code>/v1/messages</code>, or <code>/v1/decisions</code> failing over from Claude to OpenAI Responses) translate tool schemas, namespace flattening, streaming content blocks, and sealed <code>portico:rs1:</code> reasoning envelopes symmetrically, failing closed (<code>400</code>) before egress on <code>StrictFields</code> that the target dialect cannot represent.</li>
-<li><strong>Hot-reloadable <code>WireConstraints</code></strong>: Declarative per-model <code>allowed_params</code>, <code>vendor_only_params</code>, and <code>disabled_params</code> let administrators admit newly launched stateless vendor parameters on Day 0 without upgrading the gateway binary or weakening S7 isolation, recording cross-vendor parameter stripping transparently in <code>X-Portico-Compat-Warnings</code>.</li>
+<li><strong>Lossless same-dialect fidelity (<code>DialectExt</code> + <code>RawFrame</code>)</strong>: When client and upstream share a protocol, <code>DialectExt</code> preserves vendor-specific fields and <code>RawFrame</code> projects single-emission SSE frames without structural loss—while still enforcing S7 shared-credential blocks, <code>GUARD1b</code> reversible secret redaction, <code>tollarch:rs1:</code> HMAC reasoning-envelope verification, and monotonic <code>pricing.Usage</code> accounting at the IR hub.</li>
+<li><strong>Deterministic 4×4 cross-dialect translation</strong>: Cross-protocol routes (such as Codex CLI <code>/v1/responses</code> on Anthropic <code>/v1/messages</code>, or <code>/v1/decisions</code> failing over from Claude to OpenAI Responses) translate tool schemas, namespace flattening, streaming content blocks, and sealed <code>tollarch:rs1:</code> reasoning envelopes symmetrically, failing closed (<code>400</code>) before egress on <code>StrictFields</code> that the target dialect cannot represent.</li>
+<li><strong>Hot-reloadable <code>WireConstraints</code></strong>: Declarative per-model <code>allowed_params</code>, <code>vendor_only_params</code>, and <code>disabled_params</code> let administrators admit newly launched stateless vendor parameters on Day 0 without upgrading the gateway binary or weakening S7 isolation, recording cross-vendor parameter stripping transparently in <code>X-Tollarch-Compat-Warnings</code>.</li>
 </ul>
 <h2 id="modular-monolith-and-storage-topology">Modular monolith and storage topology</h2>
-<p>Portico is organized into five internal dependency layers (<code>L0</code>–<code>L4</code>):</p>
+<p>Tollarch is organized into five internal dependency layers (<code>L0</code>–<code>L4</code>):</p>
 <table>
 <thead>
 <tr>
@@ -209,9 +215,10 @@
 <p>The gateway serves the shell on page reloads. It marks the shell and unversioned artwork for revalidation and gives content-hashed bundles immutable caching. Old <code>/legacy</code> and <code>/legacy/</code> bookmarks redirect to <code>/</code> with the query discarded. The browser retains the fragment for the shell to resolve. Retired resources return 404.</p>
 <p>Setup, invitations and password resets use the same bundle under a separate no-store policy with framing disabled. Before installation the gateway allows the exact scripts, styles and branding needed by setup and blocks API access. Invitation and reset tokens are removed from the browser address before rendering.</p>
 <h2 id="identity">Identity</h2>
-<p>Portico is an OIDC relying party. A dedicated provider client signs people into the portal. Portico checks its local identity and key records for each authenticated call. Disabling access at the provider controls future sign-ins. Automatic deactivation of issued gateway keys based on provider events is planned.</p>
+<p>Tollarch is an OIDC relying party. A dedicated provider client signs people into the portal. Tollarch checks its local identity and key records for each authenticated call. Disabling access at the provider controls future sign-ins. Automatic deactivation of issued gateway keys based on provider events is planned.</p>
 <h2 id="plugins">Plugins</h2>
-<p>A plugin is a manifest plus, when needed, an adapter. See <a href="https://github.com/caoergou/portico/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> for the manifest and <a href="https://github.com/caoergou/portico/blob/main/docs/plugin-model.md">plugin-model.md</a> for trust tiers, hooks and service seams.</p>
+<p>A plugin is a manifest plus, when needed, an adapter. See <a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> for the manifest and <a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-model.md">plugin-model.md</a> for trust rings, extension stages and which of them are connected.</p>
+<p>Of the extension stages only the meter event is connected. The builtin ledger listener sends one event for each request record whose write the ledger acknowledged; the seeded records of the demo have none. When the write that creates a record is not acknowledged, the gateway sends no event and logs the request ID. When only the outcome of the settlement is unknown, it tries to read the record back: when it finds the row, the event describes it, and otherwise the gateway sends no event and logs the request ID. A normal HTTP shutdown tries to deliver the queued events for at most ten seconds and drops the rest. The sinks and the extensions together delay the exit by at most eleven seconds, also when a sink ignores cancellation or an extension does not finish its cleanup. The gateway's own log writes about them come on top.</p>
 <table>
 <thead>
 <tr>
@@ -233,13 +240,13 @@
 </tr>
 <tr>
 <td>Built-in hook</td>
-<td>Quota, metering, routing strategy, audit</td>
+<td>Entitlement, quota, metering (<code>internal/hooks</code>)</td>
 <td>In process, maintained by the core team</td>
 </tr>
 </tbody>
 </table>
 <h2 id="categories">Categories</h2>
-<p>A category is a versioned standard interface, such as <code>web-search@1</code> or <code>image-generation@1</code>. A plugin that declares a category is one interchangeable vendor behind it. The data plane picks a vendor by the admin's order and by price. Search skips vendors that cannot meet a spending limit. After sending a search, Portico can switch only after a confirmed uncharged refusal. A lost reply stops the search and leaves the hold in place.</p>
+<p>A category is a versioned standard interface, such as <code>web-search@1</code> or <code>image-generation@1</code>. A plugin that declares a category is one interchangeable vendor behind it. The data plane picks a vendor by the admin's order and by price. Search skips vendors that cannot meet a spending limit. After sending a search, Tollarch can switch only after a confirmed uncharged refusal. A lost reply stops the search and leaves the hold in place.</p>
 <table>
 <thead>
 <tr>
@@ -268,19 +275,19 @@
 <li>Tools are named <code>&lt;server&gt;__&lt;tool&gt;</code>.</li>
 <li>Past a threshold of tools, the endpoint offers <code>find_tools</code> and <code>call_tool</code> instead of listing everything, so agents without their own tool search don't fill their context.</li>
 <li>Read and write tools are granted separately.</li>
-<li>For servers that act as the employee, Portico injects the employee's own OAuth token from the vault on each call, in whatever form the upstream expects.</li>
+<li>For servers that act as the employee, Tollarch injects the employee's own OAuth token from the vault on each call, in whatever form the upstream expects.</li>
 <li>Tool annotations are treated as untrusted hints; admins own the read/write classification.</li>
 <li>Tool descriptions are hashed at listing time; a changed description pulls the tool until reviewed.</li>
 </ul>
-<p>Section 3 of <a href="api.html">api.md</a> describes the endpoint, and <a href="https://github.com/caoergou/portico/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> the manifest of a server.</p>
+<p>Section 3 of <a href="api.html">api.md</a> describes the endpoint, and <a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> the manifest of a server.</p>
 <h2 id="skills">Skills</h2>
 <p>Skills follow the Agent Skills format. The catalog lists each skill's name and description. Agents read the full skill only when a task fits it. Clients without a local copy can fetch skills through the MCP endpoint or pull them as an archive.</p>
 <h2 id="metering">Metering</h2>
 <p>A meter row records: time, person, gateway key, capability, plugin, and one or more <code>{dimension, quantity, unit_price, currency}</code> entries. Quantities come from the request (images sent), the response (credits used, images returned) or a simple count. Prices can be flat or tiered. Chargeback is a group-by over this one table.</p>
 <h2 id="sandboxes-planned">Sandboxes (planned)</h2>
-<p>A sandbox is a capability whose unit is time. Each session runs in an isolated runtime. Its outbound traffic to models and tools goes back through Portico, so the session holds a short-lived token and never a vendor key.</p>
+<p>A sandbox is a capability whose unit is time. Each session runs in an isolated runtime. Its outbound traffic to models and tools goes back through Tollarch, so the session holds a short-lived token and never a vendor key.</p>
 <h2 id="multi-role-execution-storage-seams">Multi-role execution &amp; storage seams</h2>
-<p>The single <code>portico-server</code> binary supports three roles via <code>--role</code> / <code>PORTICO_ROLE</code>:</p>
+<p>The single <code>tollarch-server</code> binary supports three roles via <code>--role</code> / <code>TOLLARCH_ROLE</code>:</p>
 <ul>
 <li><strong><code>all</code> (default)</strong>: mounts data-plane and control-plane routes in one process (<code>15s</code> default drain timeout).</li>
 <li><strong><code>proxy</code></strong>: mounts only <code>/healthz</code>, <code>/readyz</code>, <code>/metrics</code>, <code>/.well-known/*</code>, <code>/v1/*</code>, <code>/v1beta/*</code>, and <code>/mcp</code>; disables admin/portal/setup/UI routes and background writers; runs <code>RevisionPoller</code> (<code>1.5s</code> watermark poll, zero Redis) to refresh control-plane caches; defaults to <code>180s</code> graceful drain timeout for active SSE streams.</li>
@@ -315,15 +322,15 @@
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
       <a href="../sitemap.xml">Sitemap</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
 )
 
 const signOutOthers = "/portal/api/session/sign-out-others"
@@ -210,7 +210,7 @@ func TestEndingSessionsNeedsTheRecord(t *testing.T) {
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 		w := browse(e, "POST", path, asks)
 		slog.SetDefault(old)
-		request, status, message, logged := w.Header().Get("X-Portico-Request-Id"), 500, "session could not be ended", "end a session"
+		request, status, message, logged := w.Header().Get("X-Tollarch-Request-Id"), 500, "session could not be ended", "end a session"
 		if path == "/auth/logout" { // the browser forgets the cookie all the same
 			status, message, logged = 503, "session_not_ended", "without ending its session"
 		}
@@ -502,7 +502,7 @@ func TestSignOutWithOlderCookieOfRenewedSession(t *testing.T) {
 		crossOrigin.Header.Set("Origin", "https://other.example")
 		crossOrigin.AddCookie(older)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, crossOrigin)
+		e.requestHandler().ServeHTTP(w, crossOrigin)
 		if w.Code != 403 || len(w.Result().Cookies()) != 0 {
 			t.Fatalf("cross-origin logout with older cookie = %d cookies=%v %s", w.Code, w.Result().Cookies(), w.Body)
 		}
@@ -511,7 +511,7 @@ func TestSignOutWithOlderCookieOfRenewedSession(t *testing.T) {
 		badType.Header.Set("Content-Type", "text/plain")
 		badType.AddCookie(older)
 		w = httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, badType)
+		e.requestHandler().ServeHTTP(w, badType)
 		if w.Code != 415 || len(w.Result().Cookies()) != 0 {
 			t.Fatalf("non-JSON logout with older cookie = %d cookies=%v %s", w.Code, w.Result().Cookies(), w.Body)
 		}
@@ -635,7 +635,7 @@ func TestReadRequestDoesNotWaitForSessionActivityWriteLock(t *testing.T) {
 					r := fromBrowser("GET", ownSignIns, "198.51.100.9", chromeOnWindows)
 					r.AddCookie(bobCookie)
 					w := httptest.NewRecorder()
-					e.g.Handler().ServeHTTP(w, r)
+					e.requestHandler().ServeHTTP(w, r)
 					statusCh <- w.Code
 				}()
 			}
@@ -643,7 +643,7 @@ func TestReadRequestDoesNotWaitForSessionActivityWriteLock(t *testing.T) {
 				r := fromBrowser("GET", ownSignIns, "10.0.0.2", chromeOnWindows)
 				r.AddCookie(aliceCookie)
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				statusCh <- w.Code
 			}()
 			for i := range n + 1 {

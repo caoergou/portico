@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func searchVendor(id string, priority int) *manifest.Manifest {
@@ -123,7 +124,7 @@ func TestGenerateFallsBackAndAttributesUsage(t *testing.T) {
 }
 
 func TestVendorsExcludesUnregisteredAdapterAndOpenAIImageHandlesB64JSON(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	r := NewRouter()
 	unregistered := &manifest.Manifest{
 		ID: "broken-no-adapter", Kind: manifest.KindTool, Category: "image-generation@1",
@@ -184,22 +185,126 @@ func TestCategoryVendorsBlockLoopbackByDefaultAndRejectRedirects(t *testing.T) {
 	defer redirectOrigin.Close()
 
 	// 1. Default production posture blocks loopback SSRF before connecting.
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "")
 	m := &manifest.Manifest{
 		ID: "search-tavily", Kind: manifest.KindTool, Category: "web-search@1",
 		Adapter: "tavily", Priority: 1,
 		Upstream: manifest.Upstream{URL: redirectOrigin.URL},
 	}
 	if _, _, err := NewRouter().Search(t.Context(), []*manifest.Manifest{m}, SearchRequest{Query: "ssrf"}); err == nil {
-		t.Fatal("expected loopback category upstream to be blocked when PORTICO_ALLOW_LOOPBACK_EGRESS is unset")
+		t.Fatal("expected loopback category upstream to be blocked when TOLLARCH_ALLOW_LOOPBACK_EGRESS is unset")
 	}
 
 	// 2. Even when loopback is allowed for local testing, HTTP redirects are never followed.
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	if _, _, err := NewRouter().Search(t.Context(), []*manifest.Manifest{m}, SearchRequest{Query: "redirect"}); err == nil {
 		t.Fatal("expected 302 redirect from category upstream to fail closed without following")
 	}
 	if got := redirectTargetHits.Load(); got != 0 {
 		t.Fatalf("redirect target received %d requests; expected 0", got)
+	}
+}
+
+func TestTavilyRejectsInvalidInputBeforeEgress(t *testing.T) {
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[],"usage":{"credits":1}}`))
+	}))
+	t.Cleanup(srv.Close)
+	m := &manifest.Manifest{
+		ID: "search-tavily", Kind: manifest.KindTool, Category: "web-search@1",
+		Adapter: "tavily", Priority: 1,
+		Upstream: manifest.Upstream{URL: srv.URL},
+	}
+	r := NewRouter()
+	for _, req := range []SearchRequest{
+		{Query: "   "},
+		{Query: "q", MaxResults: -1},
+		{Query: "q", MaxResults: 21},
+		{Query: "q", Depth: "deep"},
+		{Query: "q", TimeRange: "all"},
+	} {
+		if _, _, err := r.Search(t.Context(), []*manifest.Manifest{m}, req); !errors.Is(err, ErrSearchInput) || !errors.Is(err, model.ErrProviderNotReached) {
+			t.Errorf("invalid Tavily options %+v: got %v, want ErrSearchInput + ErrProviderNotReached", req, err)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Errorf("unexpected egress for invalid Tavily input: %d requests", hits.Load())
+	}
+	reply, at, err := r.Search(t.Context(), []*manifest.Manifest{m}, SearchRequest{Query: "valid", MaxResults: 5, Depth: "basic", TimeRange: "week"})
+	checkVendor(t, m.ID, reply.Vendor, at, err)
+	if hits.Load() != 1 {
+		t.Errorf("valid follow-up after invalid input: hits=%d, want 1", hits.Load())
+	}
+}
+
+func TestSearchBackupInputErrorPreservesPrimaryFailure(t *testing.T) {
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_EXA_API_KEY", "fixture-marker")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_BOCHA_API_KEY", "fixture-marker")
+	exaM, err := manifest.LoadFile("../../plugins/tool/exa.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bochaM, err := manifest.LoadFile("../../plugins/tool/bocha.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exaM.Priority, exaM.ProxyProfile = 1, "direct"
+	bochaM.Priority, bochaM.ProxyProfile = 2, "direct"
+
+	var exaHits, bochaHits, tavilyHits atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Host {
+		case "api.exa.ai":
+			exaHits.Add(1)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, `{"requestId":"r1","error":"overloaded","tag":"SERVICE_OVERLOADED"}`)
+		case "api.bocha.cn":
+			bochaHits.Add(1)
+			fmt.Fprint(w, `{"code":200,"log_id":"l1","msg":null,"data":{"webPages":{"value":[]}}}`)
+		default:
+			t.Errorf("unexpected host %s", r.Host)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	cfg := srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	cfg.ServerName = "example.com"
+	t.Cleanup(model.RedirectDirectEgressForTest(srv.Listener.Addr().String(), cfg))
+
+	// 1. Primary Exa 503 + backup Bocha (rejects depth=advanced) preserves ErrSearchRefused without resting Bocha.
+	r := NewRouter()
+	_, _, err = r.Search(t.Context(), []*manifest.Manifest{exaM, bochaM}, SearchRequest{Query: "q", Depth: "advanced"})
+	if !errors.Is(err, ErrSearchRefused) || errors.Is(err, ErrSearchInput) {
+		t.Fatalf("got %v, want ErrSearchRefused (not ErrSearchInput)", err)
+	}
+	if exaHits.Load() != 1 || bochaHits.Load() != 0 {
+		t.Fatalf("hits exa=%d bocha=%d, want 1/0", exaHits.Load(), bochaHits.Load())
+	}
+	reply, at, err := r.Search(t.Context(), []*manifest.Manifest{exaM, bochaM}, SearchRequest{Query: "q", Depth: "basic"})
+	checkVendor(t, bochaM.ID, reply.Vendor, at, err)
+	if bochaHits.Load() != 1 {
+		t.Fatalf("bocha should not be rested: hits=%d", bochaHits.Load())
+	}
+
+	// 2. Primary Exa 503 + incompatible Bocha + compatible Tavily skips Bocha and succeeds on Tavily.
+	tavilySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		tavilyHits.Add(1)
+		fmt.Fprint(w, `{"results":[],"usage":{"credits":2}}`)
+	}))
+	t.Cleanup(tavilySrv.Close)
+	tavilyM := &manifest.Manifest{
+		ID: "search-tavily", Kind: manifest.KindTool, Category: "web-search@1",
+		Adapter: "tavily", Priority: 3, Upstream: manifest.Upstream{URL: tavilySrv.URL},
+	}
+	r2 := NewRouter()
+	bochaHits.Store(0)
+	reply, at, err = r2.Search(t.Context(), []*manifest.Manifest{exaM, bochaM, tavilyM}, SearchRequest{Query: "q", Depth: "advanced"})
+	checkVendor(t, tavilyM.ID, reply.Vendor, at, err)
+	if bochaHits.Load() != 0 || tavilyHits.Load() != 1 {
+		t.Fatalf("hits bocha=%d tavily=%d, want 0/1", bochaHits.Load(), tavilyHits.Load())
 	}
 }

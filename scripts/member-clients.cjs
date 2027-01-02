@@ -14,14 +14,14 @@ const config = { client: 'gemini-cli', protocol: 'gemini', model: hostile, base,
 // The gateway's download list for the setup tool.
 const manifest = { available: true, targets: ['linux/amd64', 'windows/amd64'].map(target => {
   const [os, arch] = target.split('/');
-  return { os, arch, filename: `portico-${os}-${arch}${os === 'windows' ? '.exe' : ''}`, url: '/connect/bin/' + target };
+  return { os, arch, filename: `tollarch-${os}-${arch}${os === 'windows' ? '.exe' : ''}`, url: '/connect/bin/' + target };
 }) };
 
 // Run the exact copyable snippets in isolation. Only shell builtins and the
 // recording functions are available; no real client or network is involved.
 function shell(source, HOME = '') {
   const result = spawnSync('bash', ['-c', 'PATH=\n' + source], {
-    env: { PORTICO_API_KEY: "test'$value", HOME }, encoding: 'utf8', timeout: 5000,
+    env: { TOLLARCH_API_KEY: "test'$value", HOME }, encoding: 'utf8', timeout: 5000,
   });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);
@@ -30,7 +30,7 @@ function shell(source, HOME = '') {
 
 test('the copied key command saves any key as text and leaves the caller shell running', async t => {
   const { keyCommand, manual } = await load('pages/tools/presets.ts');
-  const home = mkdtempSync(join(tmpdir(), 'portico-key-'));
+  const home = mkdtempSync(join(tmpdir(), 'tollarch-key-'));
   t.after(() => rmSync(home, { recursive: true }));
   mkdirSync(join(home, '.gemini'));
   const script = ['mkdir() { :; }; touch() { :; }; chmod() { :; }', keyCommand(config, "test'$value"),
@@ -54,37 +54,37 @@ test('Gemini payload, URL and API key survive hostile model names without shell 
   const sdk = example(base, 'gemini', hostile, 'python', prompt);
   for (const part of ['from google import genai', '"api_version": "v1beta"', '"base_url": "' + base + '"',
     'model=' + JSON.stringify(hostile), 'contents=' + JSON.stringify(prompt), '"max_output_tokens": 256',
-    'os.environ["PORTICO_API_KEY"]']) assert.ok(sdk.includes(part), part);
+    'os.environ["TOLLARCH_API_KEY"]']) assert.ok(sdk.includes(part), part);
 });
 
 test('assistant prompts use only the guide and client while manual setup follows the system and locale', async () => {
   const { Setup } = await load('pages/tools/manual.tsx');
   const { setPortalKey } = await load('lib/portal.ts');
   const render = (client, protocol, locale, platform = 'unix', path = 'agent') => markup(Setup, {
-    config: { ...config, client, protocol, model: 'team/model', platform, os: platform === 'windows' ? 'windows' : 'linux' }, prefs: { path }, issued: { keys: {}, ids: {} }, manifest: { data: manifest },
+    config: { ...config, client, protocol, model: 'team/model', platform, os: platform === 'windows' ? 'windows' : 'linux' }, prefs: { path }, issued: { keyFor: () => undefined }, manifest: { data: manifest },
   }, locale);
   const en = render('codex', 'openai-responses', 'en', 'unix', 'manual');
   for (const part of ['https://gateway.test/v1', 'model = &quot;team/model&quot;', 'save these settings as a new file',
-    '~/.codex/portico.config.toml', 'export PORTICO_API_KEY=', 'YOUR_PORTICO_API_KEY', 'name = &quot;Portico&quot;']) assert.ok(en.includes(part), part);
+    '~/.codex/tollarch.config.toml', 'export TOLLARCH_API_KEY=', 'YOUR_TOLLARCH_API_KEY', 'name = &quot;Tollarch&quot;']) assert.ok(en.includes(part), part);
   assert.doesNotMatch(en, /%USERPROFILE%|\$env:/);
   assert.match(en, /Command line.*Ask an assistant.*Manual setup/s);
   const windows = render('codex', 'openai-responses', 'en', 'windows', 'manual');
-  for (const part of ['%USERPROFILE%\\.codex\\portico.config.toml', 'Set-Content &quot;$HOME\\.codex\\portico.env&quot;']) assert.ok(windows.includes(part), part);
-  assert.doesNotMatch(windows, /~\/\.codex|export PORTICO_API_KEY/);
+  for (const part of ['%USERPROFILE%\\.codex\\tollarch.config.toml', 'Set-Content &quot;$HOME\\.codex\\tollarch.env&quot;']) assert.ok(windows.includes(part), part);
+  assert.doesNotMatch(windows, /~\/\.codex|export TOLLARCH_API_KEY/);
   const zh = render('claude', 'anthropic', 'zh-CN', 'unix', 'manual');
-  for (const part of ['team/model', '~/.claude/settings.json', '保留其他设置', 'YOUR_PORTICO_API_KEY']) assert.ok(zh.includes(part), part);
+  for (const part of ['team/model', '~/.claude/settings.json', '保留其他设置', 'YOUR_TOLLARCH_API_KEY']) assert.ok(zh.includes(part), part);
   assert.doesNotMatch(zh, /%USERPROFILE%/);
   try {
     setPortalKey('private-marker');
     const guide = base + '/connect/agent.md';
     const assistant = render('codex', 'openai-responses', 'en');
-    assert.ok(assistant.includes('Follow ' + guide + ' to set up Codex with Portico.'));
-    assert.ok(assistant.includes('Follow ' + guide + ' to remove Portico from Codex.'));
+    assert.ok(assistant.includes('Follow ' + guide + ' to set up Codex with Tollarch.'));
+    assert.ok(assistant.includes('Follow ' + guide + ' to remove Tollarch from Codex.'));
     const chinese = render('claude', 'anthropic', 'zh-CN');
-    assert.ok(chinese.includes('请按 ' + guide + ' 的说明，为 Claude Code 配置 Portico。'));
-    assert.ok(chinese.includes('请按 ' + guide + ' 的说明，从 Claude Code 移除 Portico 并恢复原有设置。'));
+    assert.ok(chinese.includes('请按 ' + guide + ' 的说明，为 Claude Code 配置 Tollarch。'));
+    assert.ok(chinese.includes('请按 ' + guide + ' 的说明，从 Claude Code 移除 Tollarch 并恢复原有设置。'));
     for (const text of [assistant, chinese]) {
-      assert.doesNotMatch(text, /private-marker|\/keys|YOUR_PORTICO_API_KEY|ANTHROPIC_AUTH_TOKEN|config\.toml|settings\.json/);
+      assert.doesNotMatch(text, /private-marker|\/keys|YOUR_TOLLARCH_API_KEY|ANTHROPIC_AUTH_TOKEN|config\.toml|settings\.json/);
     }
     const manual = render('claude', 'anthropic', 'en', 'unix', 'manual');
     assert.match(manual, /Merge.*ANTHROPIC_BASE_URL.*ANTHROPIC_MODEL/s);
@@ -121,7 +121,7 @@ test('manual setup explains the existing key and how to start and stop verificat
   const timers = new Set();
   ui.win.setTimeout = (_, delay) => { timers.add(delay); return delay; };
   ui.win.clearTimeout = delay => timers.delete(delay);
-  assert.match(ui.el.textContent, /Replace YOUR_PORTICO_API_KEY with your saved key.*ANTHROPIC_AUTH_TOKEN/s);
+  assert.match(ui.el.textContent, /Replace YOUR_TOLLARCH_API_KEY with your saved key.*ANTHROPIC_AUTH_TOKEN/s);
   assert.doesNotMatch(ui.el.textContent, /already have a ready key/);
   const intro = /Start checking, then send a message from Claude Code using code.*within seconds/;
   assert.match(ui.el.textContent, intro);
@@ -161,16 +161,16 @@ test('manual Codex setup keeps the same key through a failed copy, and copies TO
           await ui.click('Retry copy');
         }
         assert.equal(ui.copies.length, 1);
-        assert.match(ui.copies[0], existing ? /Set-Content "\$HOME\\\.codex\\portico\.env" 'manual-marker'$/ : /'manual-marker' > ~\/\.codex\/portico\.env/);
+        assert.match(ui.copies[0], existing ? /Set-Content "\$HOME\\\.codex\\tollarch\.env" 'manual-marker'$/ : /'manual-marker' > ~\/\.codex\/tollarch\.env/);
         assert.equal(ui.calls.filter(c => c.method === 'POST').length, 1);
         assert.equal(checking(), false);
         assert.doesNotMatch(ui.el.textContent, /could not copy/i);
-        await ui.click(existing ? 'Copy %USERPROFILE%\\.codex\\portico.config.toml' : 'Copy ~/.codex/portico.config.toml');
-        assert.match(ui.copies[1], /^model = "code"\n.*\[model_providers\.portico\.auth\]/s);
+        await ui.click(existing ? 'Copy %USERPROFILE%\\.codex\\tollarch.config.toml' : 'Copy ~/.codex/tollarch.config.toml');
+        assert.match(ui.copies[1], /^model = "code"\n.*\[model_providers\.tollarch\.auth\]/s);
         assert.doesNotMatch(ui.copies[1], /manual-marker|export |\$env:/);
         assert.equal(checking(), true);
         assert.ok(!JSON.stringify([ui.writes, ui.calls, ui.win.location.href, ui.el.all(() => true).map(n => [...n.attrs])]).includes(marker));
-        if (clipboard === 'granted') await ui.click('Clear shown key');
+        if (clipboard === 'granted') await ui.click('I saved it, hide the key');
         if (clipboard === 'denied') await ui.click('Ask an assistant');
         if (clipboard === 'unavailable') await act(async () => ui.win.dispatchEvent(new Event('pagehide')));
         assert.ok(!ui.el.textContent.includes(marker));
@@ -196,7 +196,7 @@ test('manual setup ignores late issuance and can clear the reveal while the clip
   navigator.clipboard.writeText = () => pending.promise;
   await create().click();
   assert.ok(ui.el.textContent.includes('late-marker'));
-  await ui.click('Clear shown key');
+  await ui.click('I saved it, hide the key');
   await act(async () => pending.resolve());
   assert.ok(!ui.el.textContent.includes('late-marker'));
   assert.doesNotMatch(ui.el.textContent, /copied/i);
@@ -215,11 +215,13 @@ test('manual setup retries inline credentials without replacing the key or verif
   assert.equal(JSON.parse(ui.copies[0]).env.ANTHROPIC_AUTH_TOKEN, 'manual-marker');
   assert.equal(ui.calls.filter(c => c.method === 'POST').length, 1);
   assert.ok(ui.calls.some(c => c.url.endsWith('/usage?n=20')));
+  // Another system keeps the key, so the next copy has it as well.
   await ui.click('Windows');
-  assert.ok(!ui.el.textContent.includes('manual-marker'));
+  await ui.click('Copy %USERPROFILE%\\.claude\\settings.json');
+  assert.equal(JSON.parse(ui.copies.at(-1)).env.ANTHROPIC_AUTH_TOKEN, 'manual-marker');
 });
 
-test('a key that was not copied survives another system, model, way and client', async t => {
+test('a new key, copied or not, survives another system, model, way and client', async t => {
   const ui = await manualSetup(t, { client: 'claude', ids: ['one', 'two'] });
   const granted = navigator.clipboard;
   delete navigator.clipboard;
@@ -247,9 +249,9 @@ test('a key that was not copied survives another system, model, way and client',
   const { env } = JSON.parse(ui.copies[0]);
   assert.deepEqual([env.ANTHROPIC_AUTH_TOKEN, env.ANTHROPIC_MODEL], ['manual-marker', 'two']);
   assert.equal(ui.calls.filter(c => c.method === 'POST').length, 1);
-  // Once it is copied, a change hides it as before.
+  // A copied key stays too: the template without it would replace it on the clipboard.
   await ui.click('Linux');
-  assert.ok(!ui.el.textContent.includes('manual-marker'));
+  kept('system after the copy');
 });
 
 test('a key that could not be created is reported for the client that asked', async t => {
@@ -301,7 +303,7 @@ test('tool status uses successful client calls and never displays key data', asy
   // Without the shell each reader fetches its own profile; in the shell the session cache answers them all.
   assert.deepEqual([...new Set(ui.calls.map(c => c.url.split('.invalid')[1]))].sort(), Object.keys(answers).sort());
   assert.match(ui.el.textContent, /Choose a client.*Set up Claude Code.*https:\/\/gateway.test/s);
-  assert.doesNotMatch(ui.el.textContent, /Personal keyReady|Replace YOUR_PORTICO_API_KEY/);
+  assert.doesNotMatch(ui.el.textContent, /Personal keyReady|Replace YOUR_TOLLARCH_API_KEY/);
   assert.doesNotMatch(ui.el.textContent, /private-|broken/);
   const client = id => ui.el.by('data-client-pick', id);
   // Only a client with a successful call is marked; a denied call does not count.
@@ -315,8 +317,8 @@ test('tool status uses successful client calls and never displays key data', asy
   await client('codex').click();
   assert.match(ui.el.textContent, /Set up Codex/);
   // The tool comes first: one command, and a link to install it. Nothing else about the tool is repeated here.
-  assert.match(ui.el.textContent, /portico setup codex --base 'https:\/\/gateway\.test' --model 'code'.*not installed yet\? Install it first/s);
-  assert.doesNotMatch(ui.el.textContent, /connect\.sh|--install-only|portico (status|update|usage)|connect code/i);
+  assert.match(ui.el.textContent, /tollarch setup codex --base 'https:\/\/gateway\.test' --model 'code'.*not installed yet\? Install it first/s);
+  assert.doesNotMatch(ui.el.textContent, /connect\.sh|--install-only|tollarch (status|update|usage)|connect code/i);
   assert.equal(ui.find('a', n => n.textContent === 'Install it first').getAttribute('href'), '/cli?client=codex&model=code&os=linux');
   assert.equal(ui.el.tags('a').filter(n => n.getAttribute('href') === '/usage').length, 1);
 });
@@ -332,7 +334,7 @@ test('switching clients preserves each compatible model and platform independent
   const ui = await mount(t, h(Tools, { hash: '#connect-tools?client=gemini-cli' }), { api: path => Response.json(answers[path]) });
   const pick = id => ui.el.by('data-client-pick', id).click();
   const change = (field, value) => choose(ui, field, value);
-  assert.match(ui.el.textContent, /portico setup gemini-cli --base 'https:\/\/gateway\.test' --model 'one'/);
+  assert.match(ui.el.textContent, /tollarch setup gemini-cli --base 'https:\/\/gateway\.test' --model 'one'/);
   await ui.click('Manual setup');
   assert.match(ui.el.textContent, /"name": "one"/);
   assert.deepEqual(options(ui, 'Default model').map(n => n.getAttribute('data-option')), ['one', 'two']);
@@ -357,7 +359,7 @@ test('switching clients preserves each compatible model and platform independent
 test('client setup preserves fixed names and never substitutes for a missing or incompatible explicit model', async () => {
   const { settings, manual } = await load('pages/tools/presets.ts');
   const models = [{ id: 'native', protocols: ['anthropic'], claude: true }];
-  const prefs = { model: 'portico/coding' };
+  const prefs = { model: 'tollarch/coding' };
   assert.equal(settings('claude', models, prefs, 'unix', base), null);
   const backup = { id: prefs.model, protocols: ['anthropic'], claude: false };
   const choices = [...models, backup, { id: 'code', protocols: ['openai-responses'], claude: false }];
@@ -381,7 +383,7 @@ test('reordered model snapshots retain manual selections and require a new choic
   await ui.click('Windows');
   await ui.el.by('data-client-pick', 'cursor').click();
   assert.equal(ui.el.by('data-option', 'chat').getAttribute('aria-selected'), 'true');
-  assert.equal(ui.el.all(n => n.textContent === 'Ask an assistant').length, 0); // portico cannot write its settings
+  assert.equal(ui.el.all(n => n.textContent === 'Ask an assistant').length, 0); // tollarch cannot write its settings
   await ui.el.by('data-client-pick', 'opencode').click();
   assert.equal(ui.el.by('data-option', 'chat').getAttribute('aria-selected'), 'true');
   await ui.click('Manual setup');
@@ -389,8 +391,8 @@ test('reordered model snapshots retain manual selections and require a new choic
   await ui.click('Ask an assistant');
   assert.equal(ui.el.by('aria-label', 'System'), undefined);
   const guide = base + '/connect/agent.md';
-  const setup = 'Follow ' + guide + ' to set up OpenCode with Portico. Use these options with portico setup: --model chat';
-  const undo = 'Follow ' + guide + ' to remove Portico from OpenCode.';
+  const setup = 'Follow ' + guide + ' to set up OpenCode with Tollarch. Use these options with tollarch setup: --model chat';
+  const undo = 'Follow ' + guide + ' to remove Tollarch from OpenCode.';
   await ui.click('Copy Instructions (no key included)');
   await ui.click('Copy To undo it later');
   assert.deepEqual(ui.copies, [setup, undo]);
@@ -442,7 +444,7 @@ test('installing and coming back keeps the client, model, tiers and system', asy
   await choose(ui, 'Default model', 'two');
   await choose(ui, 'Opus (reasoning)', 'three');
   await ui.click('Windows');
-  const command = ui.find('code', n => n.textContent.startsWith('portico setup')).textContent;
+  const command = ui.find('code', n => n.textContent.startsWith('tollarch setup')).textContent;
   assert.match(command, /--model 'two'.*--opus-model 'three'/s);
   const saved = [];
   window.history = { replaceState: (_state, _title, path) => saved.push(path) };
@@ -455,10 +457,10 @@ test('installing and coming back keeps the client, model, tiers and system', asy
   assert.match(ui.el.textContent, /irm https:\/\/gateway\.test\/install\.ps1 \| iex/);
   const back = ui.find('a', n => n.textContent === 'Back to Client setup').getAttribute('href');
   await ui.render(h(Tools, { hash: '#member-connect' + back.slice('/connect/tools'.length), key: 'back' }));
-  assert.equal(ui.find('code', n => n.textContent.startsWith('portico setup')).textContent, command);
+  assert.equal(ui.find('code', n => n.textContent.startsWith('tollarch setup')).textContent, command);
 });
 
-test('the command line page says what portico is and installs it with one line', async t => {
+test('the command line page says what tollarch is and installs it with one line', async t => {
   const { default: Cli } = await load('pages/cli.tsx');
   const { default: Tools } = await load('pages/tools.tsx');
   let list = { ...manifest, version: 'v1.2.3' };
@@ -485,26 +487,26 @@ test('the command line page says what portico is and installs it with one line',
 
   // A selected command shows its example.
   const terminal = () => ui.el.by('data-testid', 'cli-terminal').textContent;
-  assert.match(terminal(), /portico status.*Gateway: http:\/\/gateway\.test\n/s);
+  assert.match(terminal(), /tollarch status.*Gateway: http:\/\/gateway\.test\n/s);
   assert.deepEqual(terminal().split('\n').slice(-3), [
     'Spending limits:',
     '  Stops first: Monthly limit (Personal) — 213.80 CNY left of 300.00 CNY (Resets 2027-01-01 00:00 UTC)',
     '  - Monthly limit (Personal): 213.80 CNY left · 86.20 CNY of 300.00 CNY used · Resets 2027-01-01 00:00 UTC',
   ]);
-  await ui.find('button', n => n.textContent.startsWith('portico models')).click();
-  assert.match(terminal(), /portico models.*Input \/ output per 1M/s);
+  await ui.find('button', n => n.textContent.startsWith('tollarch models')).click();
+  assert.match(terminal(), /tollarch models.*Input \/ output per 1M/s);
   assert.doesNotMatch(terminal(), /Spending limits/);
-  assert.ok(code('portico setup claude --allow-http'));
+  assert.ok(code('tollarch setup claude --allow-http'));
   await choose(ui, 'Client', 'codex');
-  assert.ok(code('portico setup codex --allow-http'));
-  assert.ok(code('portico update --allow-http'));
+  assert.ok(code('tollarch setup codex --allow-http'));
+  assert.ok(code('tollarch update --allow-http'));
   assert.match(ui.el.textContent, /This gateway offers v1\.2\.3/);
-  assert.match(ui.el.textContent, /usually ~\/\.bashrc.*Added by the portico installer/);
+  assert.match(ui.el.textContent, /usually ~\/\.bashrc.*Added by the tollarch installer/);
 
   await ui.click('Windows');
   assert.ok(code('& ([scriptblock]::Create((irm http://gateway.test/install.ps1))) -AllowHttp'));
   await ui.click('macOS');
-  assert.match(ui.el.textContent, /does not offer portico for macOS/);
+  assert.match(ui.el.textContent, /does not offer tollarch for macOS/);
   assert.equal(primary().length, 0);
   await ui.click('Linux');
   assert.equal(primary().length, 1);
@@ -512,9 +514,9 @@ test('the command line page says what portico is and installs it with one line',
   // With a sign-in the commands come first. An unknown count claims nothing.
   keys = { keys: [], cli_computers: 1 };
   await show('one');
-  assert.match(ui.el.textContent, /What you can do.*Signed in on 1 computer.*portico status.*Install on another computer.*curl -fsS/s);
+  assert.match(ui.el.textContent, /What you can do.*Signed in on 1 computer.*tollarch status.*Install on another computer.*curl -fsS/s);
   assert.doesNotMatch(ui.el.textContent, /Connect your coding tools/);
-  assert.equal(ui.find('a', n => n.textContent === 'View the keys').getAttribute('href'), '/keys?q=-portico');
+  assert.equal(ui.find('a', n => n.textContent === 'View the keys').getAttribute('href'), '/keys?q=-tollarch');
   keys = { keys: [], cli_computers: 3 };
   await show('three');
   assert.match(ui.el.textContent, /Signed in on 3 computers/);
@@ -528,7 +530,7 @@ test('the command line page says what portico is and installs it with one line',
   list = { available: false, targets: [] };
   await show('none');
   assert.equal(ui.el.all(n => n.getAttribute('aria-label') === 'System').length, 0);
-  assert.match(ui.el.textContent, /This gateway does not offer portico\./);
+  assert.match(ui.el.textContent, /This gateway does not offer tollarch\./);
   const other = ui.find('a', n => n.textContent === 'Set up a client another way');
   assert.equal(other.getAttribute('href'), '/connect/tools?client=claude&os=linux');
   answers['/portal/api/models'] = { models: [{ id: 'one', availability: 'ready', client_protocols: ['anthropic'] }] };
@@ -548,19 +550,19 @@ test('Client setup keeps keyboard focus and only offers available methods under 
   const choices = ui.el.tags('details').find(item => item.tags('summary')[0]?.textContent.includes('Change'));
   assert.ok(choices);
   assert.equal(choices.by('aria-label', 'System'), first);
-  assert.match(ui.find('code', n => n.textContent.startsWith('portico setup')).textContent, /^portico setup claude/);
+  assert.match(ui.find('code', n => n.textContent.startsWith('tollarch setup')).textContent, /^tollarch setup claude/);
   await ui.click('Windows');
   // The same element: a new one would lose the focus of the keyboard.
   assert.equal(systems(), first);
   await ui.click('macOS');
   assert.equal(systems(), first);
   assert.match(ui.el.textContent, /Create key & copy ready config/);
-  assert.doesNotMatch(ui.el.textContent, /Command line|Ask an assistant|does not offer portico for this system/);
+  assert.doesNotMatch(ui.el.textContent, /Command line|Ask an assistant|does not offer tollarch for this system/);
   assert.equal(ui.el.all(n => n.getAttribute('aria-label') === 'System').length, 1);
   await ui.click('Linux');
   assert.equal(systems(), first);
   await ui.click('Command line');
-  assert.match(ui.el.textContent, /portico setup claude/);
+  assert.match(ui.el.textContent, /tollarch setup claude/);
   await ui.el.by('data-client-pick', 'cursor').click();
   assert.doesNotMatch(ui.el.textContent, /Command line|Ask an assistant/);
   assert.equal(systems(), undefined);
@@ -584,22 +586,22 @@ async function mountSetupHistory(t, models) {
 }
 
 test('setup tabs retain the chosen public ID and compatible API format through reload and Back', async t => {
-  const models = ['direct', 'portico/fast'].map(id => ({
+  const models = ['direct', 'tollarch/fast'].map(id => ({
     id, availability: 'ready', client_protocols: ['openai-chat', 'gemini'],
   }));
   const { ui, visit, render, back } = await mountSetupHistory(t, models);
-  visit('/connect/tools?client=gemini-cli&model=portico%2Ffast');
+  visit('/connect/tools?client=gemini-cli&model=tollarch%2Ffast');
   await render();
   await ui.click('API reference');
-  assert.equal(window.location.searchParams.get('model'), 'portico/fast');
+  assert.equal(window.location.searchParams.get('model'), 'tollarch/fast');
   assert.equal(window.location.searchParams.get('tab'), 'api');
   await render();
   const source = () => ui.find('pre').textContent;
-  assert.match(source(), /\/v1beta\/models\/portico\/fast:generateContent/);
+  assert.match(source(), /\/v1beta\/models\/tollarch\/fast:generateContent/);
   await ui.click('Python');
-  assert.match(source(), /model="portico\/fast"/);
+  assert.match(source(), /model="tollarch\/fast"/);
   await ui.click('PowerShell');
-  assert.match(source(), /\/v1beta\/models\/portico\/fast:generateContent/);
+  assert.match(source(), /\/v1beta\/models\/tollarch\/fast:generateContent/);
   await choose(ui, 'API format', 'openai-chat');
   await choose(ui, 'Model', 'direct');
   assert.match(source(), /"model": "direct"/);
@@ -607,15 +609,15 @@ test('setup tabs retain the chosen public ID and compatible API format through r
   await render();
   assert.equal(window.location.searchParams.get('model'), 'direct');
   assert.equal(window.location.searchParams.get('client'), 'opencode');
-  await choose(ui, 'Default model', 'portico/fast');
+  await choose(ui, 'Default model', 'tollarch/fast');
   await render('reload');
-  assert.equal(window.location.searchParams.get('model'), 'portico/fast');
+  assert.equal(window.location.searchParams.get('model'), 'tollarch/fast');
   back();
   await render('reload');
   assert.match(source(), /"model": "direct"/);
   back();
   await render('reload');
-  assert.match(ui.el.textContent, /--model 'portico\/fast'/);
+  assert.match(ui.el.textContent, /--model 'tollarch\/fast'/);
 });
 
 test('a missing explicit model never generates an example until a new model is chosen', async t => {
@@ -694,22 +696,22 @@ test('Client setup offers one copy action and describes the actual key in each m
     assert.equal(primary().length, 1);
     const create = ui.el.by('data-testid', 'tools-one-click-setup');
     if (exists) {
-      assert.match(ui.el.textContent, /Replace YOUR_PORTICO_API_KEY/);
+      assert.match(ui.el.textContent, /Replace YOUR_TOLLARCH_API_KEY/);
       assert.match(ui.el.textContent, /Copy the template below/);
       assert.equal(primary()[0].textContent, 'Copy');
       assert.ok(ui.el.tags('details').some(d => d.textContent.includes('Lost your key?') && d.by('data-testid', 'tools-one-click-setup') === create));
       await primary()[0].click();
-      assert.equal(JSON.parse(ui.copies[0]).env.ANTHROPIC_AUTH_TOKEN, 'YOUR_PORTICO_API_KEY');
+      assert.equal(JSON.parse(ui.copies[0]).env.ANTHROPIC_AUTH_TOKEN, 'YOUR_TOLLARCH_API_KEY');
       assert.equal(ui.calls.filter(c => c.method === 'POST').length, 0);
     } else {
       assert.equal(primary()[0], create);
       assert.match(ui.el.textContent, /The copy includes your new key/);
       assert.equal(ui.el.tags('button').filter(n => n.getAttribute('aria-label')?.startsWith('Copy ')).length, 0);
-      assert.doesNotMatch(ui.el.textContent, /Replace YOUR_PORTICO_API_KEY/);
+      assert.doesNotMatch(ui.el.textContent, /Replace YOUR_TOLLARCH_API_KEY/);
     }
     await create.click();
     assert.equal(JSON.parse(ui.copies.at(-1)).env.ANTHROPIC_AUTH_TOKEN, 'fresh-example');
-    assert.doesNotMatch(ui.el.textContent, /YOUR_PORTICO_API_KEY|placeholder|Create new key/);
+    assert.doesNotMatch(ui.el.textContent, /YOUR_TOLLARCH_API_KEY|placeholder|Create new key/);
     assert.match(ui.el.textContent, /Copied the configuration with the key/);
     assert.ok(primary().length <= 1);
   });
@@ -784,7 +786,7 @@ test('manual setup waits for the right saved key and forgets a cleared credentia
   assert.doesNotMatch(ui.el.textContent, /Verified Claude Code/);
   await ui.el.by('data-testid', 'tools-one-click-setup').click();
   assert.deepEqual(checks(), ['n=20&key=a', 'n=20&key=c']);
-  await ui.click('Clear shown key');
+  await ui.click('I saved it, hide the key');
   assert.doesNotMatch(ui.el.textContent, /synthetic-value|Verified Claude Code/);
   await choose(ui, 'Which key did you use?', 'b');
   assert.deepEqual(checks(), ['n=20&key=a', 'n=20&key=c', 'n=20&key=b']);
@@ -805,7 +807,7 @@ test('a pending download list cannot replace a manual setup already in use', asy
   });
   assert.equal(!!ui.el.by('data-testid', 'tools-one-click-setup'), false);
   await act(async () => delayed.resolve(Response.json(manifest)));
-  assert.match(ui.el.textContent, /portico setup/);
+  assert.match(ui.el.textContent, /tollarch setup/);
   assert.equal(!!ui.el.by('data-testid', 'tools-one-click-setup'), false);
 });
 
@@ -941,15 +943,15 @@ test('manual download opens in the shared panel with ?download=manual across rel
   const trigger = ui.find('button', n => n.textContent === 'Other ways to install');
   await trigger.click();
   assert.equal(ui.win.location.search, '?download=manual');
-  const instructions = ui.doc.body.tags('p').filter(n => n.textContent.startsWith('Download portico for '));
+  const instructions = ui.doc.body.tags('p').filter(n => n.textContent.startsWith('Download tollarch for '));
   assert.equal(instructions.filter(n => n.getAttribute('aria-hidden') !== 'true').length, 1);
   assert.equal(instructions.filter(n => !n.getAttribute('class')?.includes('sr-only')).length, 1);
-  assert.ok(ui.doc.body.all(n => n.getAttribute('download') === 'portico-linux-amd64').length > 0);
+  assert.ok(ui.doc.body.all(n => n.getAttribute('download') === 'tollarch-linux-amd64').length > 0);
   await show('reload');
-  assert.ok(ui.doc.body.all(n => n.getAttribute('download') === 'portico-linux-amd64').length > 0);
+  assert.ok(ui.doc.body.all(n => n.getAttribute('download') === 'tollarch-linux-amd64').length > 0);
   await act(async () => { ui.win.history.back(); });
   assert.equal(ui.win.location.search, '');
-  assert.equal(ui.doc.body.all(n => n.getAttribute('download') === 'portico-linux-amd64').length, 0);
+  assert.equal(ui.doc.body.all(n => n.getAttribute('download') === 'tollarch-linux-amd64').length, 0);
 });
 
 test('PortalTabs scrolls newly focused tabs into view on keyboard navigation (#494)', async t => {
@@ -976,7 +978,7 @@ test('an old CLI bookmark keeps a manual setup link on a download-list failure',
   });
   const link = ui.find('a', n => n.textContent === 'Set up a client another way');
   assert.equal(link.getAttribute('href'), '/connect/tools?client=claude&os=linux');
-  assert.doesNotMatch(ui.el.textContent, /This gateway does not offer portico/);
+  assert.doesNotMatch(ui.el.textContent, /This gateway does not offer tollarch/);
   assert.doesNotMatch(ui.el.textContent, /session expired/i);
   assert.match(ui.el.textContent, /Could not load the download list/);
 });
@@ -1036,7 +1038,7 @@ test('a slow usage read keeps the request that started after the check, before t
   const ui = await mount(t, h(Tools, { hash: '#connect-tools?client=claude&os=linux' }), {
     api: path => path === '/portal/api/usage?n=20'
       ? Response.json({ recent }, { headers: {
-        'X-Portico-Usage-Started': new Date(start + 4000 * polls++).toISOString(),
+        'X-Tollarch-Usage-Started': new Date(start + 4000 * polls++).toISOString(),
         Date: new Date(start + 5000).toUTCString(),
       } }) : Response.json(answers[path]),
   });
@@ -1058,7 +1060,7 @@ test('installer waits for a baseline and shows earlier activity without confirmi
     const start = Date.now() + 30000;
     const row = { client: 'claude-code', status: 'ok', capability: 'model:code', key_id: 'work' };
     const recent = [{ ...row, request_id: 'before-check', time: new Date(start - 100).toISOString() }];
-    const headers = timing === 'no server clock' ? {} : { 'X-Portico-Usage-Started': new Date(start).toISOString() };
+    const headers = timing === 'no server clock' ? {} : { 'X-Tollarch-Usage-Started': new Date(start).toISOString() };
     const answers = {
       '/portal/api/me': { public_url: base }, '/portal/api/models': { models: [{ id: 'code', availability: 'ready', client_protocols: ['anthropic'] }] },
       '/portal/api/usage?n=50': { recent: [] }, '/portal/api/keys': { keys: [] }, '/connect/bin/manifest.json': manifest,

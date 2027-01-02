@@ -21,14 +21,20 @@ func ClassifyKeyClient(userAgent string) string {
 
 // AdminMemberKey 是管理员查看成员有效密钥时的白名单投影，不含哈希或明文。
 type AdminMemberKey struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	Prefix         string     `json:"prefix"`
-	CreatedAt      time.Time  `json:"created_at"`
-	LastUsedAt     *time.Time `json:"last_used_at,omitempty"`
-	LastClient     string     `json:"last_client,omitempty"`
-	LastUsedIP     string     `json:"last_used_ip,omitempty"`
-	ServiceAccount bool       `json:"service_account"`
+	ID                string     `json:"id"`
+	Name              string     `json:"name"`
+	Prefix            string     `json:"prefix"`
+	CreatedAt         time.Time  `json:"created_at"`
+	LastUsedAt        *time.Time `json:"last_used_at,omitempty"`
+	LastClient        string     `json:"last_client,omitempty"`
+	LastUsedIP        string     `json:"last_used_ip,omitempty"`
+	ServiceAccount    bool       `json:"service_account"`
+	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
+	AllowedModels     []string   `json:"allowed_models,omitempty"`
+	SubBudgetMicros   *int64     `json:"sub_budget_micros,omitempty"`
+	SubBudgetCurrency string     `json:"sub_budget_currency,omitempty"`
+	IPAllowlistCIDR   string     `json:"ip_allowlist_cidr,omitempty"`
+	LimitsUnreadable  bool       `json:"limits_unreadable,omitempty"`
 }
 
 func advanceSessionVersion(ctx context.Context, tx *sql.Tx, subject string) error {
@@ -62,19 +68,21 @@ func (s *Service) ListMemberKeysForAdmin(ctx context.Context, user string) ([]Ad
 	if st == nil {
 		return nil, ErrNoStore
 	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
 	out := []AdminMemberKey{}
-	err := st.sql.WithTx(ctx, func(tx *sql.Tx) error {
-		exists, err := s.userExistsTx(ctx, tx, user)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return ErrNotFound
-		}
-		rows, err := tx.QueryContext(ctx, st.sql.rebind(`
-			SELECT k.id, k.name, k.prefix, k.created_at, k.last_used_at, COALESCE(c.last_client, ''), COALESCE(k.last_used_ip, ''), k.principal_kind = 'service'
+	err := func() error {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.sql.WithTx(ctx, func(tx *sql.Tx) error {
+			exists, err := s.userExistsTx(ctx, tx, user)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return ErrNotFound
+			}
+			rows, err := tx.QueryContext(ctx, st.sql.rebind(`
+			SELECT k.id, k.name, k.prefix, k.created_at, k.last_used_at, COALESCE(c.last_client, ''), COALESCE(k.last_used_ip, ''), k.principal_kind = 'service',
+			       `+savedKeyLimitColumnsAliased+`
 			FROM api_keys k
 			LEFT JOIN service_accounts sa ON k.principal_kind = 'service' AND sa.id = k.user_id
 			LEFT JOIN api_key_clients c ON c.key_id = k.id
@@ -85,28 +93,39 @@ func (s *Service) ListMemberKeysForAdmin(ctx context.Context, user string) ([]Ad
 			  )
 			ORDER BY k.created_at DESC, k.id ASC
 		`), user, user)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var item AdminMemberKey
-			var createdRaw string
-			var lastRaw sql.NullString
-			if err := rows.Scan(&item.ID, &item.Name, &item.Prefix, &createdRaw, &lastRaw, &item.LastClient, &item.LastUsedIP, &item.ServiceAccount); err != nil {
+			if err != nil {
 				return err
 			}
-			item.CreatedAt, _ = parseTimeFlexible(createdRaw)
-			if t, _ := parseNullTime(lastRaw); t != nil {
-				lu := *t
-				item.LastUsedAt = &lu
+			defer rows.Close()
+			for rows.Next() {
+				var item AdminMemberKey
+				var createdRaw string
+				var lastRaw sql.NullString
+				var limits savedKeyLimits
+				if err := rows.Scan(append([]any{&item.ID, &item.Name, &item.Prefix, &createdRaw, &lastRaw, &item.LastClient, &item.LastUsedIP, &item.ServiceAccount}, limits.dest()...)...); err != nil {
+					return err
+				}
+				item.CreatedAt, _ = parseTimeFlexible(createdRaw)
+				if t, _ := parseNullTime(lastRaw); t != nil {
+					lu := *t
+					item.LastUsedAt = &lu
+				}
+				var saved StoredKey
+				if saved.setLimits(limits) != nil {
+					item.LimitsUnreadable = true
+				} else {
+					item.ExpiresAt, item.AllowedModels, item.SubBudgetMicros, item.SubBudgetCurrency, item.IPAllowlistCIDR = saved.ExpiresAt, saved.AllowedModels, saved.SubBudgetMicros, saved.SubBudgetCurrency, saved.IPAllowlistCIDR
+				}
+				out = append(out, item)
 			}
-			out = append(out, item)
-		}
-		return rows.Err()
-	})
+			return rows.Err()
+		})
+	}()
 	if err != nil {
 		return nil, err
+	}
+	for i := range out {
+		st.keyUses.applyToAdminMemberKey(&out[i])
 	}
 	return out, nil
 }
@@ -420,11 +439,6 @@ func (s *SQLiteStore) AccountTokenInfo(ctx context.Context, digest, kind string,
 		}
 	}
 	return out, nil
-}
-
-func (s *SQLiteStore) RedeemAccountToken(ctx context.Context, digest, kind, hash, requestID string, now time.Time) error {
-	_, _, err := s.RedeemAccountTokenWithSession(ctx, digest, kind, hash, "", requestID, now)
-	return err
 }
 
 func (s *SQLiteStore) RedeemAccountTokenWithSession(ctx context.Context, digest, kind, hash, displayName, requestID string, now time.Time) (redeemedUser, sessionVersion string, err error) {

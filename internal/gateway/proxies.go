@@ -16,10 +16,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const proxySealKey = seal.EnvSealKey
@@ -108,6 +108,10 @@ func (p savedProxy) open(id string) (proxyAuth, error) {
 	if err != nil {
 		return proxyAuth{}, err
 	}
+	return p.openWith(kr, id)
+}
+
+func (p savedProxy) openWith(kr *seal.Keyring, id string) (proxyAuth, error) {
 	raw, err := kr.OpenOriginSecret(seal.KindProxy, id, p.Scheme+"://"+p.Address, p.Secret)
 	if err != nil {
 		return proxyAuth{}, err
@@ -349,7 +353,7 @@ func (g *Gateway) saveProxyWithAudit(id string, input proxyInput, create bool, a
 		Changes:       changes.List,
 		ChangedFields: changes.Fields(),
 		Summary:       fmt.Sprintf("%s proxy %s (%s://%s, has_auth=%t, rev=%d)", action, id, next.Scheme, next.Address, next.Secret != "", next.Revision),
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     g.clockUTC(),
 	}
 	if err := g.commitRoutingWithAudit(g.channels.connections, rows, &ev); err != nil {
 		return proxyView{}, err
@@ -398,7 +402,7 @@ func (g *Gateway) deleteProxyWithAudit(id string, revision uint64, actor auditAc
 			TargetName:    p.Name,
 			ChangedFields: []string{"deleted"},
 			Summary:       fmt.Sprintf("deleted proxy %s (%s://%s, rev=%d)", id, p.Scheme, p.Address, p.Revision),
-			CreatedAt:     time.Now().UTC(),
+			CreatedAt:     g.clockUTC(),
 		}
 		return g.commitRoutingWithAudit(g.channels.connections, rows, &ev)
 	}

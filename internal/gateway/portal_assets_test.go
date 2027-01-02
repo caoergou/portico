@@ -73,7 +73,7 @@ func TestPortalCatalogArtwork(t *testing.T) {
 func TestPortalPublicArtwork(t *testing.T) {
 	src := os.DirFS("../../web/public")
 	for _, file := range []string{
-		"favicon.png", "portico.svg", "portico-light.svg", "portico-dark.svg", "portal-icons.svg",
+		"favicon.png", "tollarch.svg", "tollarch-light.svg", "tollarch-dark.svg", "portal-icons.svg",
 		"client-icons/claude.svg", "client-icons/codex.svg", "model-icons/claude.svg", "model-icons/gemma.svg",
 		"model-icons/glm.svg", "model-icons/grok.svg", "model-icons/kimi.svg", "model-icons/llama.svg", "model-icons/mistral.svg", "model-icons/qwen.svg",
 		"provider-icons/LICENSE.txt", "provider-icons/catalog/LICENSE.txt", "provider-icons/anthropic.svg", "provider-icons/deepseek.svg",

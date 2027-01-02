@@ -84,3 +84,41 @@ describe("SpendChart scale", () => {
     }
   })
 })
+
+describe("SpendChart legend, colors and day zone", () => {
+  const modelDay = (models: Record<string, number>): DailyBucket => ({
+    day: "2026-12-07",
+    calls: 1,
+    errors: 0,
+    cost: { USD: Object.values(models).reduce((sum, usd) => sum + usd, 0) },
+    pending_cost_rows: 0,
+    by_capability: Object.fromEntries(Object.entries(models).map(([name, usd]) => [`model:managed/${name}`, usd])),
+  })
+  const MODEL_DOT = /<span aria-hidden="true" class="size-2\.5 shrink-0 rounded-full bg-(chart-[^"]+)"><\/span><span class="truncate font-mono text-foreground">([^<]+)<\/span>/g
+  const modelColors = (html: string) =>
+    new Map([...html.matchAll(MODEL_DOT)].map(([, dot, model]) => [model, dot]))
+
+  it("explains hatched bars in the legend in both languages", () => {
+    const html = render(days)
+    expect(html).toContain('aria-label="Spend chart legend"')
+    expect(html).toMatch(/<ul aria-label="Spend chart legend"[^>]*>.*Includes requests with unknown cost.*<\/ul>/)
+    expect(html).toMatch(/<pattern id="[^"]*-legend"/)
+    expect(render(days, "day", "zh-CN")).toContain("含费用未知的请求")
+    const clean = days.map((day) => ({ ...day, pending_cost_rows: 0 }))
+    expect(render(clean)).not.toContain("Includes requests with unknown cost")
+  })
+
+  it("keeps a model's color when a range filter changes its rank", () => {
+    const before = modelColors(render([modelDay({ alpha: 5, beta: 4, gamma: 3 })]))
+    const after = modelColors(render([modelDay({ gamma: 5, beta: 4, alpha: 3 })]))
+    expect(before.size).toBe(3)
+    expect(after.size).toBe(3)
+    for (const model of ["alpha", "beta", "gamma"]) expect(after.get(model), model).toBe(before.get(model))
+  })
+
+  it("states that the chart counts UTC days in both languages", () => {
+    expect(render(days)).toContain("Counted by UTC day")
+    expect(render(days, "week")).toContain("Counted by UTC day")
+    expect(render(days, "day", "zh-CN")).toContain("按 UTC 日期统计")
+  })
+})

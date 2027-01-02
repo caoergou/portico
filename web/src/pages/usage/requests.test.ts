@@ -17,7 +17,7 @@ it("shows the gateway's charge verdict and escaped model names", () => {
   ]
   const html = renderToStaticMarkup(createElement(I18nProvider, { children: createElement(Requests, { rows }) }))
   const [, denied, failed, unsent] = html.split('data-request-id=')
-  expect(denied).toContain("Denied")
+  expect(denied).toContain("Refused")
   expect(denied).toContain("No price")
   expect(denied).toContain("Not billed")
   expect(denied).not.toContain("Pending")
@@ -141,7 +141,7 @@ it("says what is wrong with a clip", () => {
 })
 
 it("offers a key-only sign-in nothing it cannot open", () => {
-  setPortalKey("ptc_example")
+  setPortalKey("tla_example")
   try {
     const html = details({ status: "denied", reason: "not_entitled" })
     expect(html).toContain("Ask an administrator")
@@ -162,7 +162,7 @@ it("gives each reason one main next step", () => {
   expect(main("key_budget_exceeded", "denied")).toEqual(["default|/keys|Manage personal keys"])
   const named = details({ reason: "key_budget_exceeded", status: "denied", key: "laptop", key_id: "key-exhausted-1" })
   expect(named).toContain('href="/keys?key=key-exhausted-1"')
-  expect(named).not.toContain("ptc_")
+  expect(named).not.toContain("tla_")
   expect(main("not_entitled", "denied")).toEqual(["default|/connect?model=m|Request access"])
   expect(main("unpriced_model", "denied")).toEqual([ask])
   expect(main("provider_failed")).toEqual([other, askToo])
@@ -191,7 +191,7 @@ it("keeps dates and shows duration beside narrow results in every sort order", (
   for (const sort of ["cost", "duration"] as const) expect(time(list(sort))).toMatch(/^2026-12-1\d \d\d:\d\d:\d\d$/)
   // Below 900 px the column with the durations is hidden. Its order is in the first header.
   const [, first] = list("duration").split("<th ")
-  expect(first).toMatch(/<button[^>]*lg:hidden[^>]*>Latency</)
+  expect(first).toMatch(/<button[^>]*lg:hidden[^>]*>Duration</)
   // Beside a date there is no room for the client and the key: in a narrow table they have a line of their own.
   for (const sort of ["cost", "duration"] as const) expect(list(sort)).toMatch(/class="truncate @max-4xl:hidden">· Codex · laptop</)
   for (const sort of ["cost", "duration"] as const) expect(list(sort)).toMatch(/@4xl:hidden">Codex · laptop</)

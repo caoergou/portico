@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const limitsEveryone = "/admin/api/limits/everyone"
@@ -61,7 +61,7 @@ func parallelCall(e *env, key string) int {
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"pg-fixture","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer "+key)
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	return w.Code
 }
 
@@ -410,7 +410,7 @@ func TestSharedLimitRevision(t *testing.T) {
 			w := limitsRequest(t, e, "PUT", path, "alice", "", body, want)
 			if want == 409 {
 				readActionable(t, w, 409, "conflict")
-				events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+				events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 				if err != nil || len(events) != 0 {
 					t.Fatalf("a refused write was recorded: %+v, %v", events, err)
 				}

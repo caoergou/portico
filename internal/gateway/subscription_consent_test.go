@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const (
@@ -32,11 +32,9 @@ const (
 )
 
 type consentEnv struct {
-	t      *testing.T
+	*env
 	cfg    *config.Config
 	db     string
-	g      *Gateway
-	srv    *httptest.Server
 	up     *httptest.Server
 	mu     sync.Mutex
 	hits   map[string]int         // upstream calls by the account's key
@@ -50,9 +48,9 @@ func newConsentEnv(t *testing.T) *consentEnv {
 
 func newConsentEnvOn(t *testing.T, db string) *consentEnv {
 	t.Helper()
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
-	t.Setenv("PORTICO_CREDENTIAL_SEAL_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
-	e := &consentEnv{t: t, hits: map[string]int{}, onCall: map[string]func() bool{}, db: db}
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_CREDENTIAL_SEAL_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	e := &consentEnv{env: &env{t: t}, hits: map[string]int{}, onCall: map[string]func() bool{}, db: db}
 	e.cfg = &config.Config{
 		Listen: ":0",
 		Users: map[string]config.User{
@@ -120,7 +118,8 @@ func (e *consentEnv) start() {
 	if err := g.LoadChannels(); err != nil {
 		e.t.Fatalf("LoadChannels: %v", err)
 	}
-	e.g, e.srv = g, httptest.NewServer(g.Handler())
+	e.g = g
+	e.srv = httptest.NewServer(e.requestHandler())
 	e.t.Cleanup(e.srv.Close)
 }
 
@@ -134,7 +133,7 @@ func (e *consentEnv) replica() *consentEnv {
 			e.t.Fatal(err)
 		}
 	}
-	other := &consentEnv{t: e.t, cfg: e.cfg, db: link, up: e.up}
+	other := &consentEnv{env: &env{t: e.t}, cfg: e.cfg, db: link, up: e.up}
 	other.start()
 	return other
 }
@@ -318,11 +317,11 @@ func TestMemberModelAndUsageOmitAccountFunding(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+consentBob)
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, req)
+	e.requestHandler().ServeHTTP(w, req)
 	if w.Code != http.StatusOK || e.calls("private-supply") != 1 {
 		t.Fatalf("model call = %d", w.Code)
 	}
-	if strings.Contains(w.Header().Get("X-Portico-Provider")+w.Header().Get("X-Portico-Fallback-From"), "private-supply") {
+	if strings.Contains(w.Header().Get("X-Tollarch-Provider")+w.Header().Get("X-Tollarch-Fallback-From"), "private-supply") {
 		t.Error("response exposed the subscription account name as a supplier")
 	}
 	for _, name := range []string{"private-suppl/studio", "studi"} {
@@ -821,7 +820,7 @@ func TestSubscriptionApprovalEndsWithItsCredential(t *testing.T) {
 			e.admin(http.MethodPut, "/admin/api/connections/plan", map[string]any{"id": "plan", "revision": e.conn("plan")["revision"], "reseal": true}, http.StatusOK)
 			t.Setenv(seal.EnvPreviousSealKey, os.Getenv(seal.EnvSealKey))
 			t.Setenv(seal.EnvSealKey, testSealKey(9))
-			if n, err := e.g.ResealAllCredentials(context.Background(), e.g.defaultAuditActor()); err != nil || n != 1 {
+			if n, _, err := e.g.resealAllCredentials(context.Background(), e.g.defaultAuditActor()); err != nil || n != 1 {
 				t.Fatalf("reseal = %d, %v", n, err)
 			}
 			e.start()
@@ -857,7 +856,7 @@ func TestSubscriptionApprovalEndsWithItsCredential(t *testing.T) {
 				e.approve("plan")
 				e.call(consentBob, "plan-m", key, http.StatusOK, 1)
 			}
-			e.mustEnable("plan", map[string]any{"credential_env": "PORTICO_CHANNEL_KEY_OTHER"})
+			e.mustEnable("plan", map[string]any{"credential_env": "TOLLARCH_CHANNEL_KEY_OTHER"})
 			if state, _ := e.consent("plan"); state != access.SubscriptionNone {
 				t.Fatalf("another credential variable left %q", state)
 			}
@@ -1267,7 +1266,7 @@ func TestSubscriptionProtectedStaticNameHiddenAfterWithdrawal(t *testing.T) {
 func (e *consentEnv) queueModelRequest() func() (int, []byte) {
 	t := e.t
 	t.Helper()
-	e.g.SetBulkheadConfig(BulkheadConfig{MaxGlobal: 1, AcquireTimeout: time.Minute})
+	setTestBulkhead(e.g, BulkheadConfig{MaxGlobal: 1, AcquireTimeout: time.Minute})
 	release, err := e.g.Bulkhead().Acquire(context.Background(), "", "")
 	if err != nil {
 		t.Fatal(err)

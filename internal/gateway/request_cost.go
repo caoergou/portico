@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // What an administrator can select requests by: is the cost known, and if not,
@@ -17,6 +17,7 @@ import (
 // stands for all of unknownCosts.
 const (
 	costKnown     = "known"
+	costEstimated = "estimated"
 	costNotBilled = chargeNotBilled
 	costUnknown   = "unknown"
 	costUnpriced  = chargeUnpriced // the model or tool has no price
@@ -36,6 +37,9 @@ var unknownCosts = []string{chargeSearchFee, costUnpriced, costNoUsage, costEnde
 func costVerdict(row meter.Row) string {
 	switch memberCharge(row) {
 	case "":
+		if row.CostEstimated {
+			return costEstimated
+		}
 		return costKnown
 	case chargeNotBilled:
 		return costNotBilled

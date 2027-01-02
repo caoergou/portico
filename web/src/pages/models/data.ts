@@ -1,6 +1,7 @@
 import type { PriceList } from "@/lib/model-price"
 import type { Speed } from "../vendors/history-data"
 import { displayCurrency, inDisplay, money, unitMoney } from "@/lib/currency"
+import { groupLabel } from "../overview/overview-data"
 import { validVerdict, type HealthVerdict } from "../status/health"
 import { validSupplier, type SupplierState, type SupplierStatus } from "./suppliers"
 
@@ -18,6 +19,11 @@ export type Price = {
   base_model?: string
   // the account's factor that the amounts contain
   cost_factor_bps?: number
+  // the terms of an account that charges official prices; the amounts contain them
+  // from is the currency of the maker's price; the rate counts only when it is another one
+  official_pricing?: { currency: string; rate_micros: number; from: string; converted?: boolean
+    // the maker's price itself, in the currency from
+    list_price?: { input: number | null; output: number | null; cache_read?: number | null; cache_write?: number | null } }
   input: number | null
   output: number | null
   cache_read?: number | null
@@ -107,8 +113,22 @@ export type Deployment = {
   base_path?: string
 }
 type Transport = { base_url: string; proxy?: string; credential_env?: string }
+export type RateTier = {
+  above_tokens: number
+  input_microdollars_per_1m?: number
+  output_microdollars_per_1m?: number
+  cache_read_microdollars_per_1m?: number
+  cache_write_microdollars_per_1m?: number
+}
+export type RateRules = {
+  tiers?: RateTier[]
+  explicit_cache_read_microdollars_per_1m?: number
+  cache_write_1h_microdollars_per_1m?: number
+  explicit_cache_read_bps?: number
+  cache_write_1h_bps?: number
+}
 export type SavedRate = Partial<Record<"input_microdollars_per_1m" | "output_microdollars_per_1m" |
-  "cache_read_microdollars_per_1m" | "cache_write_microdollars_per_1m", number>> & { currency?: string; context_threshold_tokens?: number | null }
+  "cache_read_microdollars_per_1m" | "cache_write_microdollars_per_1m", number>> & { currency?: string; context_threshold_tokens?: number | null } & RateRules
 export type Route = Deployment & Transport & { rate_card?: SavedRate }
 export type Account = Transport & {
   id: string
@@ -118,6 +138,8 @@ export type Account = Transport & {
   default_groups: string[] | null
   deployments: Deployment[]
   rate_card?: SavedRate
+  billing_mode?: string
+  official_pricing?: { currency: string; rate_micros: number }
   sync_state?: { upstream?: { id: string; status: string }[] }
 }
 export type Accounts = { connections: Account[] }
@@ -204,6 +226,17 @@ export function validDirectory(d: Directory) {
         && (c.converted_protocols == null || strings(c.converted_protocols))
         && typeof d.channel_status?.[r.id]?.state === "string" && !!d.route_stats?.[r.id]
     })
+}
+
+// The groups a model may be opened to. The built-in default group stays in the
+// list before it has members, so a new model can be opened to new members.
+export function selectableGroups(groups: Directory["groups"], { includeAdmins = false }: { includeAdmins?: boolean } = {}) {
+  return groups.filter((g) => includeAdmins || !g.admin)
+}
+
+// A saved name wins; the built-in default group uses its localized name.
+export function groupDisplayName(name: string, adminLabel: string, defaultLabel: string, groupNames?: Map<string, string>) {
+  return groupNames?.get(name) || (name === "selfhost" ? defaultLabel : groupLabel(name, adminLabel))
 }
 
 export function catalog(d: Directory, accounts: Account[]) {

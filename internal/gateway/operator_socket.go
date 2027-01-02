@@ -1,9 +1,11 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -13,8 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const (
@@ -34,11 +37,18 @@ type OperatorKeyRequest struct {
 	SubBudgetCurrency string   `json:"sub_budget_currency,omitempty"`
 }
 
-// OperatorSocketPath is where the operator socket listens. PORTICO_OPERATOR_SOCKET
+// OperatorResealResponse reports the result of POST /v1/vault/reseal on the operator socket.
+type OperatorResealResponse struct {
+	Resealed   int    `json:"resealed"`
+	KeyVersion string `json:"key_version"`
+	RequestID  string `json:"request_id"`
+}
+
+// OperatorSocketPath is where the operator socket listens. TOLLARCH_OPERATOR_SOCKET
 // overrides it and "off" disables it; by default it sits next to a local SQLite
 // database and is off for other databases.
 func OperatorSocketPath(cfg *config.Config) string {
-	if v := strings.TrimSpace(os.Getenv("PORTICO_OPERATOR_SOCKET")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("TOLLARCH_OPERATOR_SOCKET")); v != "" {
 		if v == "off" {
 			return ""
 		}
@@ -50,8 +60,9 @@ func OperatorSocketPath(cfg *config.Config) string {
 	return ""
 }
 
-// StartOperatorSocket serves key management and request records on a 0600 Unix
-// socket for `portico-server keys` and `portico-server requests`. Whoever can open the socket already runs as
+// StartOperatorSocket serves key management, credential resealing, and request
+// records on a 0600 Unix socket for `tollarch-server keys`, `tollarch-server reseal`,
+// and `tollarch-server requests`. Whoever can open the socket already runs as
 // the server's user and can read its data volume; every write is audited as
 // operator-cli. The returned function stops the listener and removes the socket.
 func (g *Gateway) StartOperatorSocket(path string) (func(), error) {
@@ -76,6 +87,7 @@ func (g *Gateway) StartOperatorSocket(path string) (func(), error) {
 	mux.HandleFunc("GET /v1/keys", g.handleOperatorListKeys)
 	mux.HandleFunc("DELETE /v1/keys/{id}", g.handleOperatorRevokeKey)
 	mux.HandleFunc("GET /v1/requests", g.handleOperatorRequests)
+	mux.HandleFunc("POST /v1/vault/reseal", g.handleOperatorReseal)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -91,6 +103,69 @@ func (g *Gateway) StartOperatorSocket(path string) (func(), error) {
 
 func operatorError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"message": msg}})
+}
+
+func (g *Gateway) handleOperatorReseal(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	reqID := newID()
+	w.Header().Set("X-Tollarch-Request-Id", reqID)
+	if g.PublicDemo != nil || !g.servesControlPlane() {
+		operatorError(w, http.StatusForbidden, "reseal is only available on a control-plane server")
+		return
+	}
+	if r.Body != nil && r.Body != http.NoBody {
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+		if err != nil {
+			if isMaxBytesError(err) {
+				operatorError(w, http.StatusRequestEntityTooLarge, "request body too large")
+				return
+			}
+			operatorError(w, http.StatusBadRequest, "could not read request body")
+			return
+		}
+		if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 {
+			if trimmed[0] != '{' {
+				operatorError(w, http.StatusBadRequest, "body must be empty or {}")
+				return
+			}
+			var empty struct{}
+			dec := json.NewDecoder(bytes.NewReader(trimmed))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&empty); err != nil {
+				operatorError(w, http.StatusBadRequest, "body must be empty or {}")
+				return
+			}
+			var trailing any
+			if err := dec.Decode(&trailing); err != io.EOF {
+				operatorError(w, http.StatusBadRequest, "body must be empty or {}")
+				return
+			}
+		}
+	}
+	n, keyVersion, err := g.resealAllCredentials(r.Context(), auditActorContext{
+		requestID:  reqID,
+		actor:      operatorActor,
+		authMethod: operatorAuthMethod,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, seal.ErrUnavailable):
+			operatorError(w, http.StatusServiceUnavailable, "credential sealing key is missing or invalid")
+		case errors.Is(err, seal.ErrOpen):
+			operatorError(w, http.StatusConflict, "could not open one or more stored credentials with the active keyring; verify previous sealing keys are configured")
+		case errors.Is(err, channelConflict):
+			operatorError(w, http.StatusConflict, "provider or proxy settings changed while resealing; retry")
+		default:
+			slog.Error("reseal credentials", "request_id", reqID, "err", err)
+			operatorError(w, http.StatusInternalServerError, "could not reseal credentials and write the audit record; see the server log")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, OperatorResealResponse{
+		Resealed:   n,
+		KeyVersion: keyVersion,
+		RequestID:  reqID,
+	})
 }
 
 func (g *Gateway) handleOperatorCreateKey(w http.ResponseWriter, r *http.Request) {

@@ -58,7 +58,7 @@ print(json.dumps(runs), file=sys.stderr)
 it("runs every Python example as one call without redirects or retries", () => {
   const snippets = protocols.map(([protocol]) => example(base, protocol, "team/text", "python", "Hello"))
   const result = spawnSync("python3", ["-I", "-c", simulate], {
-    input: JSON.stringify(snippets), env: { PORTICO_API_KEY: "fixture-key" }, encoding: "utf8", timeout: 5000,
+    input: JSON.stringify(snippets), env: { TOLLARCH_API_KEY: "fixture-key" }, encoding: "utf8", timeout: 5000,
   })
   expect(result.status, result.stderr || result.error?.message).toBe(0)
   expect(result.stdout.trim().split("\n")).toEqual(Array(protocols.length).fill("reply"))
@@ -98,7 +98,7 @@ it("runs every cURL example once, even when ~/.curlrc asks to follow redirects a
       for (status of [200, 301, 302, 307, 308, 429, 503]) {
         requests.length = 0
         await promisify(execFile)("bash", ["-c", example(origin, protocol, "team/text", "curl", "Hello")], {
-          env: { PATH: process.env.PATH, HOME: home, PORTICO_API_KEY: "fixture-key" }, timeout: 5000,
+          env: { PATH: process.env.PATH, HOME: home, TOLLARCH_API_KEY: "fixture-key" }, timeout: 5000,
         })
         expect(requests, `${protocol} ${status}`).toEqual([
           ["POST " + path, (name === "Authorization" ? "Bearer " : "") + "fixture-key", expect.any(Object)],
@@ -133,7 +133,7 @@ it("runs every TypeScript example once without following redirects or retrying",
     const model = "team/text"
     for (const [protocol, path, header] of protocols) {
       const source = example(origin, protocol, model, "typescript", prompt)
-      expect(source).toContain("PORTICO_API_KEY")
+      expect(source).toContain("TOLLARCH_API_KEY")
       writeFileSync(file, source)
       const headers: Record<string, string> = {
         "content-type": "application/json",
@@ -147,7 +147,7 @@ it("runs every TypeScript example once without following redirects or retrying",
       for (status of [200, 307, 503]) {
         requests.length = 0
         const run = promisify(execFile)(process.execPath, ["--experimental-strip-types", file], {
-          env: { PORTICO_API_KEY: "fixture-key" }, timeout: 10000,
+          env: { TOLLARCH_API_KEY: "fixture-key" }, timeout: 10000,
         })
         if (status === 200) expect((await run).stdout).toContain("ok")
         else await expect(run).rejects.toThrow()

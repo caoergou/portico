@@ -7,17 +7,18 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func TestAdminProviderModelsNeedsConfiguredAccount(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "")
 	path := "/admin/api/provider-models/deepseek"
 	for _, tt := range []struct {
 		key     string
@@ -26,10 +27,10 @@ func TestAdminProviderModelsNeedsConfiguredAccount(t *testing.T) {
 		message string
 	}{
 		{"kb", map[string]any{}, 403, ""},
-		{"ka", map[string]any{}, 400, "PORTICO_CHANNEL_KEY_DEEPSEEK"},
-		{"ka", map[string]any{"proxy": "direct"}, 400, "PORTICO_CHANNEL_KEY_DEEPSEEK"},
+		{"ka", map[string]any{}, 400, "TOLLARCH_CHANNEL_KEY_DEEPSEEK"},
+		{"ka", map[string]any{"proxy": "direct"}, 400, "TOLLARCH_CHANNEL_KEY_DEEPSEEK"},
 		{"ka", map[string]any{"proxy": "MISSING_CATALOG_TEST"}, 400, "connection profile"},
-		{"ka", map[string]any{"base_url": "https://example.invalid"}, 400, "PORTICO_CHANNEL_KEY_DEEPSEEK"},
+		{"ka", map[string]any{"base_url": "https://example.invalid"}, 400, "TOLLARCH_CHANNEL_KEY_DEEPSEEK"},
 		{"ka", map[string]any{"credential_env": "OTHER_KEY"}, 400, "JSON object"},
 		{"ka", nil, 400, "JSON object"},
 	} {
@@ -97,7 +98,7 @@ func TestAdminSearchesLocalModelCatalog(t *testing.T) {
 func TestAdminProviderModelsTransientAPIKeyProbeAndEnrichment(t *testing.T) {
 	e := setup(t)
 	e.g.Catalog = catalog.NewEmbedded()
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "")
 
 	const probeKey = "test-w3a-probe-key-0001"
 	var gotAuth string
@@ -236,7 +237,7 @@ func TestAdminProviderModelsCatalogFallbackWhenNoLiveEndpoint(t *testing.T) {
 
 func TestProviderModelsPrivateEgressCategory(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", "")
+	t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", "")
 	const address = "http://10.20.30.40:8123/v1"
 	const key = "catalog-fixture-secret"
 	code, data, raw := e.do("POST", "/admin/api/provider-models/custom", "ka", map[string]string{"proxy": "direct", "base_url": address, "api_key": key})
@@ -302,4 +303,36 @@ func TestBaseModelSearchBeforeLimit(t *testing.T) {
 	check("item-A", "item-A")
 	check("zulu", "item-A-new")
 	check("2026-09", "item-A-new")
+}
+
+func TestAdminSearchesModelCatalogByChineseMaker(t *testing.T) {
+	e := setup(t)
+	e.g.Catalog = catalog.NewEmbedded()
+	fetch := func(query string) catalog.SearchResult {
+		t.Helper()
+		code, _, raw := e.do("GET", "/admin/api/model-catalog?"+query, "ka", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET ?%s: HTTP %d: %.200s", query, code, raw)
+		}
+		var result catalog.SearchResult
+		if err := json.Unmarshal([]byte(raw), &result); err != nil {
+			t.Fatalf("GET ?%s: invalid JSON: %v", query, err)
+		}
+		return result
+	}
+	newest := fetch("sort=newest&q=" + url.QueryEscape("深度求索"))
+	if len(newest.Models) < 15 || newest.Models[0].ProviderID != "deepseek" {
+		t.Fatalf("newest 深度求索: got %d entries (first=%+v)", len(newest.Models), newest.Models[:min(1, len(newest.Models))])
+	}
+	openRouterDS := fetch("provider=openrouter&q=" + url.QueryEscape("深度求索"))
+	if len(openRouterDS.Models) < 15 {
+		t.Fatalf("openrouter 深度求索: got %d entries, expected reseller-only DeepSeek models", len(openRouterDS.Models))
+	}
+	aliTruncated := fetch("sort=newest&q=" + url.QueryEscape("阿里云"))
+	if !aliTruncated.Truncated || len(aliTruncated.Models) != 40 {
+		t.Fatalf("newest 阿里云: got %d (truncated=%v), want 40 truncated", len(aliTruncated.Models), aliTruncated.Truncated)
+	}
+	if empty := fetch("sort=newest&q=" + url.QueryEscape("不存在的厂商")); len(empty.Models) != 0 || empty.Truncated {
+		t.Fatalf("unknown maker: got %d (truncated=%v), want 0", len(empty.Models), empty.Truncated)
+	}
 }

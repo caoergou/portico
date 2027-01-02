@@ -11,8 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // ConfigRepo returns the active ConfigRepository or nil when no persistent store is attached.
@@ -76,6 +77,10 @@ func (c *serviceQuotaCoordinator) DeductReservation(ctx context.Context, tx *sql
 	return c.st.DeductReservation(ctx, tx, attemptID)
 }
 
+func (c *serviceQuotaCoordinator) DeductSettledReservation(ctx context.Context, tx *sql.Tx, o hold.SettledOutcome) error {
+	return c.st.DeductSettledReservation(ctx, tx, o)
+}
+
 var (
 	errGroupsUnreadable   = errors.New("the groups of a member cannot be read")
 	errReadOnlyQuotaTx    = errors.New("quota transaction is read-only")
@@ -119,13 +124,18 @@ type sqliteQuotaTx struct {
 	// PostgreSQL other reservations run at the same time. locked then has the members
 	// whose spending may be added up, and lockedPools the shared amounts of the
 	// caller's groups. locked is nil while the store lock is exclusive.
-	reservation  bool
-	member       string // who reserves
-	locked       map[string]bool
-	lockedGroups []string
-	lockedPools  []GroupSharedPool
+	reservation        bool
+	needsMemberLock    bool
+	exclusiveStoreLock bool
+	member             string // who reserves
+	locked             map[string]bool
+	lockedGroups       []string
+	lockedPools        []GroupSharedPool
 
-	resolved map[string]membership // 单事务内只读取一次（写事务持锁，只读事务持一致性快照）
+	hasCachedPools bool
+	cachedGroups   []string
+	cachedPools    []GroupSharedPool
+	resolved       map[string]membership // 单事务内只读取一次（写事务持锁，只读事务持一致性快照）
 }
 
 // refuseSettings returns why this transaction must not write settings or audit records.
@@ -141,6 +151,8 @@ func (q *sqliteQuotaTx) refuseSettings() error {
 
 func (q *sqliteQuotaTx) LocksOneMember() bool { return q.locked != nil }
 
+func (q *sqliteQuotaTx) NeedsMemberLock() bool { return q.needsMemberLock }
+
 func (q *sqliteQuotaTx) SQLTx() *sql.Tx { return q.tx }
 
 func (q *sqliteQuotaTx) Rebind(query string) string {
@@ -149,6 +161,8 @@ func (q *sqliteQuotaTx) Rebind(query string) string {
 	}
 	return query
 }
+
+const quotaBatchChunkSize = 200
 
 func readQuotaSetting(ctx context.Context, q db.RowQuerier, rebind func(string) string, kind, target string, value any) (int64, error) {
 	if kind == configWatermarkKind {
@@ -170,8 +184,68 @@ func readQuotaSetting(ctx context.Context, q db.RowQuerier, rebind func(string) 
 	return revision, json.Unmarshal([]byte(raw), value)
 }
 
+func readQuotaSettings(
+	ctx context.Context,
+	q interface {
+		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	},
+	rebind func(string) string,
+	keys []QuotaSettingKey,
+) (map[QuotaSettingKey]QuotaSettingRow, error) {
+	out := make(map[QuotaSettingKey]QuotaSettingRow, len(keys))
+	unique := make([]QuotaSettingKey, 0, len(keys))
+	seen := make(map[QuotaSettingKey]bool, len(keys))
+	for _, k := range keys {
+		if k.Kind == configWatermarkKind || seen[k] {
+			continue
+		}
+		seen[k] = true
+		unique = append(unique, k)
+	}
+	for i := 0; i < len(unique); i += quotaBatchChunkSize {
+		chunk := unique[i:min(i+quotaBatchChunkSize, len(unique))]
+		var b strings.Builder
+		b.WriteString(`SELECT kind, target, value, revision FROM quota_settings WHERE `)
+		args := make([]any, 0, len(chunk)*2)
+		for j, k := range chunk {
+			if j > 0 {
+				b.WriteString(` OR `)
+			}
+			b.WriteString(`(kind=? AND target=?)`)
+			args = append(args, k.Kind, k.Target)
+		}
+		query := b.String()
+		if rebind != nil {
+			query = rebind(query)
+		}
+		rows, err := q.QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var k QuotaSettingKey
+			var row QuotaSettingRow
+			if err := rows.Scan(&k.Kind, &k.Target, &row.Raw, &row.Revision); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			out[k] = row
+		}
+		err = rows.Err()
+		_ = rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 func (q *sqliteQuotaTx) ReadSetting(ctx context.Context, kind, target string, value any) (int64, error) {
 	return readQuotaSetting(ctx, q.tx, q.Rebind, kind, target, value)
+}
+
+func (q *sqliteQuotaTx) ReadSettings(ctx context.Context, keys []QuotaSettingKey) (map[QuotaSettingKey]QuotaSettingRow, error) {
+	return readQuotaSettings(ctx, q.tx, q.Rebind, keys)
 }
 
 func (q *sqliteQuotaTx) WriteSetting(ctx context.Context, expected int64, value any, event AuditEvent) (int64, error) {
@@ -215,9 +289,12 @@ func (q *sqliteQuotaTx) InsertAuditEvent(ctx context.Context, ev AuditEvent) (st
 
 func (q *sqliteQuotaTx) ReadEnabledGroupSharedPools(ctx context.Context, groups []string) ([]GroupSharedPool, error) {
 	if q.locked != nil && slices.Equal(groups, q.lockedGroups) {
-		return q.lockedPools, nil // the store lock keeps them as they were read
+		return slices.Clone(q.lockedPools), nil // the store lock keeps them as they were read
 	}
-	var out []GroupSharedPool
+	if (q.reservation || q.readOnly) && q.hasCachedPools && slices.Equal(groups, q.cachedGroups) {
+		return slices.Clone(q.cachedPools), nil
+	}
+	unique := make([]string, 0, len(groups))
 	seen := make(map[string]bool, len(groups))
 	for _, raw := range groups {
 		gid := strings.TrimSpace(raw)
@@ -225,27 +302,65 @@ func (q *sqliteQuotaTx) ReadEnabledGroupSharedPools(ctx context.Context, groups 
 			continue
 		}
 		seen[gid] = true
-		var pool GroupSharedPool
-		var enabled int
-		err := q.tx.QueryRowContext(ctx, q.Rebind(`
+		unique = append(unique, gid)
+	}
+	var out []GroupSharedPool
+	if len(unique) > 0 {
+		byID := make(map[string]GroupSharedPool, len(unique))
+		for i := 0; i < len(unique); i += quotaBatchChunkSize {
+			chunk := unique[i:min(i+quotaBatchChunkSize, len(unique))]
+			var b strings.Builder
+			b.WriteString(`
 			SELECT id, name, shared_pool_enabled, shared_pool_daily_micros,
 			       shared_pool_weekly_micros, shared_pool_monthly_micros, COALESCE(shared_pool_currency, 'USD')
 			FROM groups
-			WHERE id = ?
-		`), gid).Scan(
-			&pool.GroupID, &pool.Name, &enabled,
-			&pool.SharedPoolDailyMicros, &pool.SharedPoolWeeklyMicros, &pool.SharedPoolMonthlyMicros, &pool.SharedPoolCurrency,
-		)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
+			WHERE id IN (`)
+			args := make([]any, 0, len(chunk))
+			for j, gid := range chunk {
+				if j > 0 {
+					b.WriteString(`,`)
+				}
+				b.WriteString(`?`)
+				args = append(args, gid)
+			}
+			b.WriteString(`)`)
+			rows, err := q.tx.QueryContext(ctx, q.Rebind(b.String()), args...)
+			if err != nil {
+				return nil, err
+			}
+			for rows.Next() {
+				var pool GroupSharedPool
+				var enabled int
+				if err := rows.Scan(
+					&pool.GroupID, &pool.Name, &enabled,
+					&pool.SharedPoolDailyMicros, &pool.SharedPoolWeeklyMicros, &pool.SharedPoolMonthlyMicros, &pool.SharedPoolCurrency,
+				); err != nil {
+					_ = rows.Close()
+					return nil, err
+				}
+				pool.SharedPoolEnabled = enabled != 0
+				byID[pool.GroupID] = pool
+			}
+			err = rows.Err()
+			_ = rows.Close()
+			if err != nil {
+				return nil, err
+			}
 		}
-		if err != nil {
-			return nil, err
+		for _, gid := range unique {
+			pool, ok := byID[gid]
+			if !ok {
+				continue
+			}
+			if pool.SharedPoolEnabled && (pool.SharedPoolDailyMicros > 0 || pool.SharedPoolWeeklyMicros > 0 || pool.SharedPoolMonthlyMicros > 0) {
+				out = append(out, pool)
+			}
 		}
-		pool.SharedPoolEnabled = enabled != 0
-		if pool.SharedPoolEnabled && (pool.SharedPoolDailyMicros > 0 || pool.SharedPoolWeeklyMicros > 0 || pool.SharedPoolMonthlyMicros > 0) {
-			out = append(out, pool)
-		}
+	}
+	if q.reservation || q.readOnly {
+		q.cachedGroups = slices.Clone(groups)
+		q.cachedPools = slices.Clone(out)
+		q.hasCachedPools = true
 	}
 	return out, nil
 }
@@ -275,9 +390,35 @@ func (q *sqliteQuotaTx) memberships(ctx context.Context) (map[string]membership,
 	return resolved, nil
 }
 
+// LockMembers acquires PostgreSQL member locks lazily inside WithOptionalReservationTx.
+func (q *sqliteQuotaTx) LockMembers(ctx context.Context, p *Principal) error {
+	if q.readOnly {
+		return errReadOnlyQuotaTx
+	}
+	if q.st == nil || q.st.Dialect() != db.DialectPostgres || q.exclusiveStoreLock || q.locked != nil {
+		q.needsMemberLock = false
+		return nil
+	}
+	if p == nil {
+		return errNeedsStoreLock
+	}
+	if err := q.lockMembers(ctx, p); err != nil {
+		return err
+	}
+	q.needsMemberLock = false
+	return nil
+}
+
 // ResolveGroupMemberIDs lists whose spending counts toward the shared limit of a
 // group: its people and its service accounts.
 func (q *sqliteQuotaTx) ResolveGroupMemberIDs(ctx context.Context, groupID, callerUser string) ([]string, error) {
+	if q.needsMemberLock {
+		return nil, errOutsideLocks
+	}
+	return q.resolveGroupMemberIDs(ctx, groupID, callerUser)
+}
+
+func (q *sqliteQuotaTx) resolveGroupMemberIDs(ctx context.Context, groupID, callerUser string) ([]string, error) {
 	memberSet := map[string]bool{}
 	if callerUser != "" {
 		memberSet[callerUser] = true
@@ -310,6 +451,9 @@ func (q *sqliteQuotaTx) ResolveGroupMemberIDs(ctx context.Context, groupID, call
 func (q *sqliteQuotaTx) SetPendingQuotaExemption(ctx context.Context, attemptID string, exempt bool) error {
 	if q.readOnly {
 		return errReadOnlyQuotaTx
+	}
+	if q.needsMemberLock {
+		return errOutsideLocks
 	}
 	val := 0
 	if exempt {

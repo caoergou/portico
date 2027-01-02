@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestIssue291EndToEndTieredContextSettlement(t *testing.T) {
@@ -120,11 +120,11 @@ func TestIssue291EndToEndTieredContextSettlement(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer ka")
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
 			t.Fatalf("chat %s status=%d body=%s", modelName, w.Code, w.Body.String())
 		}
-		reqID := w.Header().Get("X-Portico-Request-Id")
+		reqID := w.Header().Get("X-Tollarch-Request-Id")
 		rows, err := e.g.Ledger.Recent("", 20)
 		if err != nil {
 			t.Fatal(err)
@@ -283,7 +283,7 @@ func TestIssue291RetiredCatalogModelsMarkedAcrossAPIs(t *testing.T) {
 
 func TestIssue291CountTokensForwardsToProviderOrMarksEstimate(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_TEST_ANTH_KEY", "sk-ant-secret-291")
+	t.Setenv("TOLLARCH_TEST_ANTH_KEY", "sk-ant-secret-291")
 
 	var anthHits, relay404Hits, chatHits atomic.Int32
 	var gotPath, gotAPIKey, gotVersion, gotBeta string
@@ -347,7 +347,7 @@ func TestIssue291CountTokensForwardsToProviderOrMarksEstimate(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		return w
 	}
 
@@ -364,14 +364,14 @@ func TestIssue291CountTokensForwardsToProviderOrMarksEstimate(t *testing.T) {
 	if _, hasProvider := gotBody["provider"]; hasProvider || gotBody["model"] != "claude-native" {
 		t.Fatalf("forwarded body must rewrite model and strip provider, got %+v", gotBody)
 	}
-	if src := rec.Header().Get("X-Portico-Token-Count-Source"); src != "provider" {
-		t.Fatalf("X-Portico-Token-Count-Source = %q, want provider", src)
+	if src := rec.Header().Get("X-Tollarch-Token-Count-Source"); src != "provider" {
+		t.Fatalf("X-Tollarch-Token-Count-Source = %q, want provider", src)
 	}
 	if warn := rec.Header().Get("Warning"); warn != "" {
 		t.Fatalf("provider token count must not set estimate Warning header, got %q", warn)
 	}
-	if rec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatal("missing X-Portico-Request-Id header")
+	if rec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatal("missing X-Tollarch-Request-Id header")
 	}
 	var out struct {
 		InputTokens int `json:"input_tokens"`
@@ -388,7 +388,7 @@ func TestIssue291CountTokensForwardsToProviderOrMarksEstimate(t *testing.T) {
 	if relayRec.Code != http.StatusOK || relay404Hits.Load() != 1 {
 		t.Fatalf("relay 404 fallback status=%d hits=%d body=%s", relayRec.Code, relay404Hits.Load(), relayRec.Body.String())
 	}
-	if relayRec.Header().Get("X-Portico-Token-Count-Source") != "estimate" ||
+	if relayRec.Header().Get("X-Tollarch-Token-Count-Source") != "estimate" ||
 		!strings.Contains(relayRec.Header().Get("Warning"), "estimate") {
 		t.Fatalf("relay fallback must mark estimate headers, got %v", relayRec.Header())
 	}
@@ -399,8 +399,8 @@ func TestIssue291CountTokensForwardsToProviderOrMarksEstimate(t *testing.T) {
 	if shortChat.Code != http.StatusOK || longChat.Code != http.StatusOK || chatHits.Load() != 0 {
 		t.Fatalf("chat estimate failed: short=%d long=%d hits=%d", shortChat.Code, longChat.Code, chatHits.Load())
 	}
-	if shortChat.Header().Get("X-Portico-Token-Count-Source") != "estimate" ||
-		!strings.Contains(shortChat.Header().Get("Warning"), `299 portico "token count is an estimate"`) {
+	if shortChat.Header().Get("X-Tollarch-Token-Count-Source") != "estimate" ||
+		!strings.Contains(shortChat.Header().Get("Warning"), `299 tollarch "token count is an estimate"`) {
 		t.Fatalf("chat fallback missing estimate headers: %v", shortChat.Header())
 	}
 	var shortCount, longCount struct {
@@ -467,7 +467,7 @@ func TestIssue291CountTokensHardeningAndStaticTierBound(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		return w
 	}
 
@@ -514,7 +514,7 @@ func TestIssue291CountTokensHardeningAndStaticTierBound(t *testing.T) {
 	msgReq.Header.Set("anthropic-version", "2023-06-01")
 	msgReq.Header.Set("Content-Type", "application/json")
 	msgRec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(msgRec, msgReq)
+	e.requestHandler().ServeHTTP(msgRec, msgReq)
 	if msgRec.Code != http.StatusOK {
 		t.Fatalf("/v1/messages failed after count_tokens 429s (circuit breaker not isolated): %d %s", msgRec.Code, msgRec.Body.String())
 	}

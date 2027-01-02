@@ -12,17 +12,18 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	setupfiles "github.com/caoergou/portico/internal/setup"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	setupfiles "github.com/caoergou/tollarch/internal/setup"
 )
 
 const setupOrigin = "http://localhost:8080"
@@ -90,7 +91,7 @@ func TestSetupGate(t *testing.T) {
 	for _, path := range []string{"/admin/api/people", "/portal/api/me", "/v1/models", "/mcp"} {
 		w := setupRequest(h, "GET", path, "", "", nil)
 		expectSetupStatus(t, w, 503)
-		if !strings.Contains(w.Body.String(), "setup_required") || w.Header().Get("X-Portico-Request-Id") == "" {
+		if !strings.Contains(w.Body.String(), "setup_required") || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("missing setup diagnostic at %s", path)
 		}
 	}
@@ -106,13 +107,13 @@ func TestSetupGate(t *testing.T) {
 
 func TestSetupPageLockedOrigin(t *testing.T) {
 	g, h, _, token := setupFixture(t)
-	const meta = `<meta name="portico-public-url" content="`
+	const meta = `<meta name="tollarch-public-url" content="`
 	check := func(want string) {
 		t.Helper()
 		w := setupRequest(h, "GET", "/setup", "", "", nil)
 		expectSetupStatus(t, w, http.StatusOK)
 		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Cache-Control") != "no-store" ||
-			w.Header().Get("X-Portico-Request-Id") == "" || w.Header().Get("Set-Cookie") != "" {
+			w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("Set-Cookie") != "" {
 			t.Fatal("invalid setup page headers")
 		}
 		body := w.Body.String()
@@ -139,7 +140,7 @@ func TestSetupPageLockedOrigin(t *testing.T) {
 	expectSetupStatus(t, setupSubmit(h, token, setupOrigin), http.StatusOK)
 	closed := setupRequest(h, "GET", "/setup", "", "", nil)
 	expectSetupStatus(t, closed, http.StatusOK)
-	if !strings.Contains(closed.Body.String(), `<meta name="portico-setup-closed" content="1">`) ||
+	if !strings.Contains(closed.Body.String(), `<meta name="tollarch-setup-closed" content="1">`) ||
 		strings.Contains(closed.Body.String(), token) || strings.Contains(closed.Body.String(), "private-marker") {
 		t.Fatal("completed GET /setup must render closed notice without leaking setup secrets")
 	}
@@ -187,7 +188,7 @@ func TestSetupLocaleScriptsMatchTheRegistry(t *testing.T) {
 		got = append(got, path)
 	}
 	slices.Sort(got)
-	want := append(registeredSetupAssets(t), "/favicon.png", "/portico-light.svg", "/portico-dark.svg")
+	want := append(registeredSetupAssets(t), "/favicon.png", "/tollarch-light.svg", "/tollarch-dark.svg")
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("public assets = %q, want %q", got, want)
@@ -348,7 +349,7 @@ func TestSetupToken(t *testing.T) {
 	}
 	closed := setupRequest(h, "GET", "/setup", "", "", nil)
 	expectSetupStatus(t, closed, 200)
-	if !strings.Contains(closed.Body.String(), `<meta name="portico-setup-closed" content="1">`) ||
+	if !strings.Contains(closed.Body.String(), `<meta name="tollarch-setup-closed" content="1">`) ||
 		closed.Header().Get("Cache-Control") != "no-store" || closed.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("completed GET /setup must include closed meta and strict headers")
 	}
@@ -356,7 +357,7 @@ func TestSetupToken(t *testing.T) {
 	for _, p := range []string{"/setup.html", "/auth/login", "/auth/callback"} {
 		result := setupRequest(h, "GET", p, "", "", nil)
 		expectSetupStatus(t, result, 404)
-		if result.Header().Get("X-Portico-Request-Id") == "" {
+		if result.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("missing request ID on %s", p)
 		}
 	}
@@ -393,7 +394,7 @@ func TestSetupTokenNotPersisted(t *testing.T) {
 	if value, err := setupfiles.ReadToken(filepath.Dir(path), time.Now()); value != "" || err == nil || !strings.HasPrefix(err.Error(), "setup is complete") {
 		t.Fatal("the setup command must report completed setup")
 	}
-	if strings.Contains(log.String(), token) || !strings.Contains(log.String(), "portico-server setup-token") {
+	if strings.Contains(log.String(), token) || !strings.Contains(log.String(), "tollarch-server setup-token") {
 		t.Fatal("unexpected setup log contents")
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "data"))
@@ -487,4 +488,58 @@ func TestSetupPasswordBackoffBySource(t *testing.T) {
 	if len(g.setup.login.failures) != 1 {
 		t.Fatal("successful logins should not create failure records")
 	}
+}
+
+func TestSetupRateLimitRetryAfter(t *testing.T) {
+	t.Run("per-source cooldown reports remaining seconds and clears after Retry-After", func(t *testing.T) {
+		g, h, _, token := setupFixture(t)
+		now := time.Now()
+		g.SetRouterClock(func() time.Time { return now })
+
+		expectSetupStatus(t, setupSubmit(h, "wrong", setupOrigin), http.StatusForbidden)
+		limited := setupSubmit(h, token, setupOrigin)
+		expectSetupStatus(t, limited, http.StatusTooManyRequests)
+		raw := limited.Header().Get("Retry-After")
+		secs, err := strconv.Atoi(raw)
+		if err != nil || secs <= 0 || time.Duration(secs)*time.Second > 2*time.Second {
+			t.Fatalf("Retry-After = %q, want positive integer seconds <= 2", raw)
+		}
+		if !strings.Contains(limited.Body.String(), "try_later") || !strings.Contains(limited.Body.String(), raw) {
+			t.Fatalf("429 body = %s, want try_later mentioning %s seconds", limited.Body.String(), raw)
+		}
+
+		// Halfway through the cooldown, Retry-After rounds up the remaining wait to 1s.
+		now = now.Add(1500 * time.Millisecond)
+		mid := setupSubmit(h, token, setupOrigin)
+		expectSetupStatus(t, mid, http.StatusTooManyRequests)
+		if got := mid.Header().Get("Retry-After"); got != "1" {
+			t.Fatalf("mid-window Retry-After = %q, want %q", got, "1")
+		}
+
+		// After the reported Retry-After elapses, the correct attempt succeeds.
+		now = now.Add(time.Second)
+		expectSetupStatus(t, setupSubmit(h, token, setupOrigin), http.StatusOK)
+	})
+
+	t.Run("full attempts table still sends positive Retry-After within window", func(t *testing.T) {
+		g, h, _, token := setupFixture(t)
+		now := time.Now()
+		g.SetRouterClock(func() time.Time { return now })
+		g.setup.mu.Lock()
+		for i := range 4096 {
+			g.setup.attempts["peer-"+strconv.Itoa(i)] = now.Add(2 * time.Second)
+		}
+		g.setup.mu.Unlock()
+
+		limited := setupSubmitFrom(h, "wrong", setupOrigin, "192.0.2.99:5000")
+		expectSetupStatus(t, limited, http.StatusTooManyRequests)
+		raw := limited.Header().Get("Retry-After")
+		secs, err := strconv.Atoi(raw)
+		if err != nil || secs <= 0 || time.Duration(secs)*time.Second > 2*time.Second {
+			t.Fatalf("full-table Retry-After = %q, want positive integer seconds <= 2", raw)
+		}
+
+		now = now.Add(time.Duration(secs) * time.Second)
+		expectSetupStatus(t, setupSubmitFrom(h, token, setupOrigin, "192.0.2.99:5000"), http.StatusOK)
+	})
 }

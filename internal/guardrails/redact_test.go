@@ -188,8 +188,8 @@ func TestDeterministicPlaceholderAcrossTurnsPodsAndPrincipals(t *testing.T) {
 		t.Fatalf("different principals produced identical placeholders: %s", outBob)
 	}
 
-	// Verify exact placeholder format <<PORTICO_SECRET_<TYPE>_<8HEX>>>.
-	placeholderRe := regexp.MustCompile(`<<PORTICO_SECRET_[A-Z0-9_]+_[0-9a-f]{8}>>`)
+	// Verify exact placeholder format <<TOLLARCH_SECRET_<TYPE>_<8HEX>>>.
+	placeholderRe := regexp.MustCompile(`<<TOLLARCH_SECRET_[A-Z0-9_]+_[0-9a-f]{8}>>`)
 	matches := placeholderRe.FindAllString(string(baseline), -1)
 	if len(matches) != 2 {
 		t.Fatalf("expected 2 formatted placeholders, got %v in %q", matches, baseline)
@@ -286,14 +286,14 @@ func TestStreamRestorerArbitraryChunkBoundaries(t *testing.T) {
 
 	awsKey := "AKIA" + strings.Repeat("K7", 8)
 	ghToken := "ghp_" + strings.Repeat("z9", 18)
-	original := fmt.Sprintf("prefix <tag> <<not_a_placeholder>> %s middle <<PORTICO_SECRET_UNKNOWN_12345678>> %s suffix <<PORTICO_SECRET_TRUNC", awsKey, ghToken)
+	original := fmt.Sprintf("prefix <tag> <<not_a_placeholder>> %s middle <<TOLLARCH_SECRET_UNKNOWN_12345678>> %s suffix <<TOLLARCH_SECRET_TRUNC", awsKey, ghToken)
 
 	redacted, rmap, res, err := r.Redact("u-stream", []byte(original))
 	if err != nil || res.RedactedCount != 2 {
 		t.Fatalf("redact failed: err=%v res=%+v", err, res)
 	}
 
-	// 1. 1-byte chunks across the entire stream (covers splits at <, <<, PORTICO_SECRET_, 8HEX, >, >>).
+	// 1. 1-byte chunks across the entire stream (covers splits at <, <<, TOLLARCH_SECRET_, 8HEX, >, >>).
 	t.Run("one_byte_chunks", func(t *testing.T) {
 		sr := NewStreamRestorer(rmap)
 		var rebuilt bytes.Buffer
@@ -321,7 +321,7 @@ func TestStreamRestorerArbitraryChunkBoundaries(t *testing.T) {
 	splitOffsets := []int{
 		idx + 1,                          // after "<"
 		idx + 2,                          // after "<<"
-		idx + len(PlaceholderPrefix),     // right after "<<PORTICO_SECRET_"
+		idx + len(PlaceholderPrefix),     // right after "<<TOLLARCH_SECRET_"
 		idx + len(PlaceholderPrefix) + 5, // inside TYPE
 		idx + len(firstPH) - 6,           // inside 8HEX
 		idx + len(firstPH) - 2,           // right before ">>"

@@ -1,4 +1,4 @@
-import { portalFetch, PortalError, responseError, portalJSON, setPortalKey } from "./portal"
+import { hasPortalKey, portalFetch, PortalError, responseError, portalJSON, setPortalKey } from "./portal"
 import { setDisplayCurrency } from "./currency"
 import { CLI_LOGIN_PATH, cliCodePattern, isCliLogin, pageForPath } from "./routes"
 import { clearSetupContext } from "./setup-context"
@@ -14,7 +14,7 @@ export function canAdminister(me: Me): boolean {
 export async function loadMe(signal?: AbortSignal): Promise<Me | null> {
   const res = await portalFetch("/portal/api/me", { signal, headers: { Accept: "application/json" } })
   if (res.status === 401) return null
-  const id = res.headers.get("X-Portico-Request-Id") ?? ""
+  const id = res.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!res.ok) throw responseError(res)
   const me = await res.json().catch(() => undefined) as Me | undefined
   if (typeof me?.principal?.user !== "string" || !me.principal.user) throw new PortalError(res.status, id)
@@ -22,7 +22,7 @@ export async function loadMe(signal?: AbortSignal): Promise<Me | null> {
   return me
 }
 
-const returnKey = "portico-sign-in-return"
+const returnKey = "tollarch-sign-in-return"
 
 // Accept only registered pages. Never carry an account link, fragments,
 // secrets or an external URL through the sign-in form or OIDC round trip.
@@ -71,6 +71,23 @@ export function consumeSignInReturn() {
   }
 }
 
+// "/" leads a member who has no key and has never sent a request to Client setup.
+// Everybody else, and anybody when the gateway does not answer in time, starts as before.
+export async function landing(me: Me, to: string, signal: AbortSignal): Promise<string> {
+  if (to !== "/" || canAdminister(me) || hasPortalKey()) return to
+  try {
+    const limit = AbortSignal.any([signal, AbortSignal.timeout(3000)])
+    const [{ keys }, { recent }] = await Promise.all([
+      portalJSON<{ keys: unknown[] }>("/portal/api/keys", { signal: limit, validate: (d) => Array.isArray(d?.keys) }),
+      portalJSON<{ recent: unknown[] }>("/portal/api/usage?n=1", { signal: limit, validate: (d) => Array.isArray(d?.recent) }),
+    ])
+    return keys.length || recent.length ? to : "/connect/tools"
+  } catch {
+    signal.throwIfAborted()
+    return to
+  }
+}
+
 // Always check the session before offering credentials. A key would otherwise
 // mask an active cookie until the next refresh or local key sign-out.
 export async function loadSession(signal: AbortSignal) {
@@ -81,14 +98,14 @@ export async function loadSession(signal: AbortSignal) {
   if (pathname === "/signin") {
     const next = safeReturn(new URLSearchParams(search).get("next"))
     if (!me) return { state: { kind: "signin", next }, replace: null } as const
-    return { state: { kind: "ready", me }, replace: next } as const
+    return { state: { kind: "ready", me }, replace: await landing(me, next, signal) } as const
   }
   if (!me) {
     const next = safeReturn(pathname + search)
     return { state: { kind: "signin", next }, replace: signInURL(next) } as const
   }
-  const replace = pathname === "/" && destination !== "/" ? destination : null
-  return { state: { kind: "ready", me }, replace } as const
+  const start = pathname === "/" ? await landing(me, destination, signal) : "/"
+  return { state: { kind: "ready", me }, replace: start === "/" ? null : start } as const
 }
 
 // Tells whether the gateway ended the session too. If not, it has removed the

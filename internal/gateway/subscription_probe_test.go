@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // Only the account metadata uses the reserved plan address. Keep the test

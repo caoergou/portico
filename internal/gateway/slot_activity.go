@@ -1,6 +1,6 @@
 package gateway
 
-import "github.com/caoergou/portico/internal/meter"
+import "github.com/caoergou/tollarch/internal/meter"
 
 // A write rechecks the ledger outside the configuration mutex. A request
 // with additional requirements can still start and finish during that scan.

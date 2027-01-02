@@ -103,7 +103,7 @@ func TestGuardrailSQLiteDamagedPolicyTokenCounting(t *testing.T) {
 		"GOOGLE_KEY":     "AIza" + strings.Repeat("f", 35),
 		"SLACK_TOKEN":    "xoxb-" + strings.Repeat("m3", 14),
 		"STRIPE_KEY":     kindOff,
-		"PORTICO_KEY":    "ptc_" + strings.Repeat("p5", 16),
+		"TOLLARCH_KEY":   "tla_" + strings.Repeat("p5", 16),
 		"DATABASE_URL":   "postgres://" + "demo:fixture@db/app",
 	}
 	for _, tc := range []struct{ name, model string }{
@@ -112,7 +112,7 @@ func TestGuardrailSQLiteDamagedPolicyTokenCounting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := count(tc.model, "hello")
-			if w.Code != http.StatusOK || w.Header().Get("X-Portico-Token-Count-Source") != "estimate" {
+			if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Token-Count-Source") != "estimate" {
 				t.Fatalf("expected a local estimate, got HTTP %d: %s", w.Code, w.Body)
 			}
 			for kind, key := range keys {
@@ -292,7 +292,7 @@ func TestRefusalWithoutPolicyIsNotAFinding(t *testing.T) {
 			w := pinCall(e, "kb", "/v1/chat/completions", `{"model":"on-openai-chat","messages":[{"role":"user","content":"hello"}]}`, nil)
 			readActionable(t, w, 503, "guardrail_policy_unavailable")
 			checkRetryHeaders(t, w, tc.advice, "")
-			zh := actionableRequest(e.g.Handler(), "/v1/chat/completions", "kb", "zh", `{"model":"on-openai-chat","messages":[{"role":"user","content":"hello"}]}`)
+			zh := actionableRequest(e.requestHandler(), "/v1/chat/completions", "kb", "zh", `{"model":"on-openai-chat","messages":[{"role":"user","content":"hello"}]}`)
 			if !strings.Contains(w.Body.String(), tc.en) || !strings.Contains(zh.Body.String(), tc.zh) || strings.Contains(w.Body.String(), "replace") != (tc.name == "damaged") {
 				t.Errorf("the next step does not fit: %s %s", w.Body, zh.Body)
 			}
@@ -309,10 +309,10 @@ func TestRefusalWithoutPolicyIsNotAFinding(t *testing.T) {
 			r := httptest.NewRequest("GET", "/metrics", nil)
 			r.RemoteAddr = "127.0.0.1:1"
 			mw := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(mw, r)
+			e.requestHandler().ServeHTTP(mw, r)
 			metrics := mw.Body.String()
 			for _, line := range strings.Split(metrics, "\n") {
-				if strings.HasPrefix(line, "portico_guardrail_actions_total") && !strings.Contains(line, `outcome="policy_unavailable"`) {
+				if strings.HasPrefix(line, "tollarch_guardrail_actions_total") && !strings.Contains(line, `outcome="policy_unavailable"`) {
 					t.Errorf("counted as a finding: %s", line)
 				}
 			}

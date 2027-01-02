@@ -30,6 +30,7 @@ export type Person = {
   group_sources?: Record<string, ("sign_in" | "manual")[]>; groups_unknown?: boolean
   admin?: boolean; calls: number; spent: Record<string, number>; monthly_budget?: Record<string, number>; monthly_budget_source?: Record<string, "personal" | "group" | "everyone">; pending_cost_rows: number; last_seen?: string; config_keys?: string[]
   limits?: MemberLimit[]; limit_state?: LimitState; last_client?: string; unpriced_requests?: number
+  estimated_requests?: number
   last_refusal?: Refusal
   /** What administrator tests of this person cost, which is no part of spent. */
   test_cost?: Record<string, number>
@@ -64,7 +65,8 @@ export type GroupAccess = { web_search?: boolean; search_configured?: boolean; s
 export type ConfiguredModel = { public_model: string; display_name?: string; family?: string; model_type?: string; retired?: boolean; context?: number; price: Price | null }
 export type Grant = { user: string; name?: string; capability: string; by: string; at: string; revision: string }
 export type Entitlements = { groups: Group[]; grants: Grant[]; default_groups?: string[]; configured_models?: ConfiguredModel[] }
-export type Key = { id: string; name: string; prefix: string; service_account?: boolean; last_used_at?: string; last_client?: string; last_used_ip?: string; last_used_ip_location?: Place }
+export type Key = { id: string; name: string; prefix: string; service_account?: boolean; last_used_at?: string; last_client?: string; last_used_ip?: string; last_used_ip_location?: Place
+  expires_at?: string | null; allowed_models?: string[] | null; sub_budget_micros?: number | null; sub_budget_currency?: string | null; ip_allowlist_cidr?: string | null; limits_unreadable?: boolean }
 export type ServiceReview = {
   month_start: string; month_end?: string; last_request_at?: string; calls: number; spent: Record<string, number>; unknown_costs: number
   limits: MemberLimit[]; limit_state: LimitState; billing_group?: { id: string; name: string }
@@ -96,7 +98,7 @@ export const validPeople = (d: People) => Array.isArray(d?.people)
   id(p?.user) && typeof p.name === "string" && typeof p.source === "string" && (p.admin === undefined || typeof p.admin === "boolean") && [p.email, p.last_seen, p.disabled, p.last_client, p.added_at].every(optional) && (p.joined === undefined || joinedBy.includes(p.joined))
   && (p.groups === null || strings(p.groups)) && (!p.group_sources || Object.values(p.group_sources).every(strings)) && (!p.config_keys || strings(p.config_keys))
   && (!p.limits || (Array.isArray(p.limits) && p.limits.every(validLimitRow)))
-  && (p.limit_state === undefined || limitStates.includes(p.limit_state)) && optionalCount(p.unpriced_requests) && validRefusal(p.last_refusal)
+  && (p.limit_state === undefined || limitStates.includes(p.limit_state)) && optionalCount(p.unpriced_requests) && optionalCount(p.estimated_requests) && validRefusal(p.last_refusal)
   && count(p.calls) && count(p.pending_cost_rows) && !!p.spent && typeof p.spent === "object" && !Array.isArray(p.spent)
   && Object.values(p.spent).every(Number.isFinite) && validCost(p.test_cost)
   && (!p.monthly_budget || (typeof p.monthly_budget === "object" && !Array.isArray(p.monthly_budget) && Object.values(p.monthly_budget).every((v) => Number.isFinite(v) && v >= 0)))
@@ -112,7 +114,13 @@ export const validEntitlements = (d: Entitlements) => Array.isArray(d?.groups) &
     && g.capability.split("/").every(id) && id(g.revision) && typeof g.by === "string" && typeof g.at === "string")
 export const validKeys = (d: { keys: Key[] }) => Array.isArray(d?.keys) && d.keys.every((k) =>
   id(k?.id) && typeof k.name === "string" && typeof k.prefix === "string" && optional(k.last_used_at) && optional(k.last_client)
-  && (k.last_used_ip === undefined || typeof k.last_used_ip === "string") && validPlace(k.last_used_ip_location))
+  && (k.last_used_ip === undefined || typeof k.last_used_ip === "string") && validPlace(k.last_used_ip_location)
+  && (k.expires_at == null || (typeof k.expires_at === "string" && Number.isFinite(Date.parse(k.expires_at))))
+  && (k.allowed_models == null || (Array.isArray(k.allowed_models) && k.allowed_models.every((m) => typeof m === "string" && !!m.trim())))
+  && (k.sub_budget_micros == null || (Number.isSafeInteger(k.sub_budget_micros) && k.sub_budget_micros >= 0))
+  && (k.sub_budget_currency == null || /^[A-Z]{3}$/.test(k.sub_budget_currency))
+  && (k.ip_allowlist_cidr == null || typeof k.ip_allowlist_cidr === "string")
+  && (k.limits_unreadable === undefined || typeof k.limits_unreadable === "boolean"))
 export type ServiceApplication = { id: string; name: string; requester: string; status: "pending"; revision: number }
 export type ServiceDirectory = { service_accounts: Service[]; requests?: ServiceApplication[] | null }
 export const validServices = (d: ServiceDirectory) => Array.isArray(d?.service_accounts)
@@ -440,28 +448,15 @@ export type BudgetPreset = {
   monthlyUSD: number | null
   monthlyAmount?: number | null
   label?: string
-  daily: string
-  weekly: string
+  /** The monthly limit this preset sets; empty clears it. */
   monthly: string
 }
 
-export function suggestPeriodBudgets(monthlyUSD: number | null): { daily: string; weekly: string; monthly: string } {
-  if (monthlyUSD === null || !Number.isFinite(monthlyUSD) || monthlyUSD <= 0) {
-    return { daily: "", weekly: "", monthly: "" }
-  }
-  const clean = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, ""))
-  return {
-    daily: clean(monthlyUSD / 10),
-    weekly: clean((monthlyUSD * 2) / 5),
-    monthly: clean(monthlyUSD),
-  }
-}
-
 export const budgetPresets: readonly BudgetPreset[] = [
-  { id: "50", monthlyUSD: 50, monthlyAmount: 50, label: "$50", ...suggestPeriodBudgets(50) },
-  { id: "150", monthlyUSD: 150, monthlyAmount: 150, label: "$150", ...suggestPeriodBudgets(150) },
-  { id: "400", monthlyUSD: 400, monthlyAmount: 400, label: "$400", ...suggestPeriodBudgets(400) },
-  { id: "unlimited", monthlyUSD: null, monthlyAmount: null, ...suggestPeriodBudgets(null) },
+  { id: "50", monthlyUSD: 50, monthlyAmount: 50, label: "$50", monthly: "50" },
+  { id: "150", monthlyUSD: 150, monthlyAmount: 150, label: "$150", monthly: "150" },
+  { id: "400", monthlyUSD: 400, monthlyAmount: 400, label: "$400", monthly: "400" },
+  { id: "unlimited", monthlyUSD: null, monthlyAmount: null, monthly: "" },
 ]
 
 function roundPresetAmount(raw: number): number {
@@ -485,11 +480,20 @@ export function presetsForCurrency(currency = displayCurrency()): readonly Budge
         monthlyUSD: bases[idx],
         monthlyAmount: amt,
         label: `${amt.toLocaleString("en-US")} ${code}`,
-        ...suggestPeriodBudgets(amt),
+        monthly: String(amt),
       }
     }),
-    { id: "unlimited", monthlyUSD: null, monthlyAmount: null, ...suggestPeriodBudgets(null) },
+    { id: "unlimited", monthlyUSD: null, monthlyAmount: null, monthly: "" },
   ]
+}
+
+/** The preset whose monthly amount the entered value equals, or none. */
+export function presetForMonthly(presets: readonly BudgetPreset[], monthly: string): BudgetPreset | undefined {
+  const text = monthly.trim()
+  if (text === "") return presets.find((p) => p.monthly === "")
+  const amount = parseMicros(text)
+  if (amount === null || amount <= 0) return undefined
+  return presets.find((p) => p.monthly !== "" && parseMicros(p.monthly) === amount)
 }
 
 export function groupPoolMeters(

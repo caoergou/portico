@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 type modelRenameRequest struct {
@@ -200,10 +200,10 @@ func (g *Gateway) handleRenameModel(w http.ResponseWriter, r *http.Request) {
 	var changed *access.FixedNamesChanged
 	switch {
 	case errors.As(err, &changed):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"type": "conflict", "code": "fixed_names_changed", "message": changed.Error(), "fixed_names": changed.Names, "request_id": w.Header().Get("X-Portico-Request-Id")}})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"type": "conflict", "code": "fixed_names_changed", "message": changed.Error(), "fixed_names": changed.Names, "request_id": w.Header().Get("X-Tollarch-Request-Id")}})
 		return
 	case errors.Is(err, errModelNameTaken):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]string{"type": "conflict", "code": "model_name_taken", "request_id": w.Header().Get("X-Portico-Request-Id"), "message": "A model with this name already exists. Confirm to merge the two models."}})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]string{"type": "conflict", "code": "model_name_taken", "request_id": w.Header().Get("X-Tollarch-Request-Id"), "message": "A model with this name already exists. Confirm to merge the two models."}})
 		return
 	case errors.Is(err, access.ErrSlotConflict):
 		err = errRoutesChanged

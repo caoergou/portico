@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // Where an outbound call stopped before a complete reply arrived.
@@ -35,8 +35,9 @@ const exchangeBodyLimit = 64 << 10
 // attempt is recorded. It leaves this type through Evidence, cleaned, and
 // through ProviderMessage for tests.
 type Exchange struct {
-	keepAll  bool
-	searches searchReceipt
+	keepAll       bool
+	searches      searchReceipt
+	streamReceipt streamReceiptCheck
 
 	mu          sync.Mutex
 	memberText  any      // the client's request, for comparison only
@@ -50,6 +51,7 @@ type Exchange struct {
 	header      http.Header
 	stage       string
 	timedOut    bool
+	canceled    bool
 	endpoint    string
 	status      int
 	requestID   string
@@ -121,8 +123,10 @@ func (ex *Exchange) start(m *manifest.Manifest, req *http.Request) {
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
 	ex.stage, ex.timedOut, ex.status, ex.requestID, ex.contentType, ex.bytes, ex.body = StageConnect, false, 0, "", "", 0, nil
+	ex.canceled = false
 	ex.connected, ex.sent, ex.replied, ex.proto, ex.header = nil, nil, nil, "", nil
 	ex.searches = searchReceipt{}
+	ex.streamReceipt = streamReceiptCheck{}
 	ex.started = time.Now()
 	ex.outbound = newOutbound(m, req)
 	ex.endpoint = ex.outbound.path
@@ -162,7 +166,7 @@ func (ex *Exchange) trace() *httptrace.ClientTrace {
 
 // fail records a call that returned no response. result is the classified
 // error and cause the transport's own.
-func (ex *Exchange) fail(result, cause error) {
+func (ex *Exchange) fail(result, cause error, dialFailed bool) {
 	if ex == nil {
 		return
 	}
@@ -178,6 +182,9 @@ func (ex *Exchange) fail(result, cause error) {
 		ex.stage = StageDNS
 	}
 	ex.timedOut = errors.Is(result, context.DeadlineExceeded)
+	// The caller can leave after a real connection failure. The classified
+	// error alone can include that later cancellation.
+	ex.canceled = !dialFailed && errors.Is(cause, context.Canceled) && errors.Is(result, context.Canceled)
 }
 
 func (ex *Exchange) reply(resp *http.Response) {
@@ -298,6 +305,7 @@ type ExchangeFacts struct {
 	Endpoint, Stage string
 	RequestLine     string // method and address without query
 	TimedOut        bool
+	Canceled        bool // the transport stopped because the request was canceled
 	Status          int
 	ReplyFormat     string // json | stream | empty | other; empty without a reply
 	ReplyBytes      int64
@@ -313,7 +321,7 @@ func (ex *Exchange) Facts() ExchangeFacts {
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
 	f := ExchangeFacts{Endpoint: ex.endpoint, RequestLine: ex.outbound.line, Stage: ex.stage, TimedOut: ex.timedOut, Status: ex.status, ReplyBytes: ex.bytes,
-		ConnectedMS: ex.connected, SentMS: ex.sent, RepliedMS: ex.replied}
+		Canceled: ex.canceled, ConnectedMS: ex.connected, SentMS: ex.sent, RepliedMS: ex.replied}
 	if ex.status != 0 {
 		complete := ex.limit() > 1 && int64(len(ex.body)) < exchangeBodyLimit && ex.stage == ""
 		switch {

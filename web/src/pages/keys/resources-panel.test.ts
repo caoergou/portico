@@ -22,7 +22,7 @@ function render(node: ReactElement) {
   return renderToStaticMarkup(h(I18nProvider, { children: node }))
 }
 function details(changes: Partial<Resource> = {}) {
-  return render(h(Details, { item: { ...docs, ...changes }, refresh: noop, onDraft: noop }))
+  return render(h(Details, { item: { ...docs, ...changes }, refresh: noop, onDraft: noop, trial: { text: "", onChange: noop } }))
 }
 function list(...capabilities: Resource[]) {
   const profile = { principal: { user: "member" }, public_url: "https://gateway.test", capabilities }
@@ -86,9 +86,38 @@ it("uses the same disclosure cue for MCP, skills and managed services", () => {
   expect(new Set(cues).size).toBe(1)
 })
 
+it("marks the row expanded when an old plugin link opens its tool", () => {
+  const one: Resource = { kind: "skill", id: "skill:skill-one", name: "Skill one", plugin: "skill-one", available: true, entitled: true }
+  const two: Resource = { ...one, id: "skill:skill-two", name: "Skill two", plugin: "skill-two" }
+  const profile = { principal: { user: "member" }, public_url: "https://gateway.test", capabilities: [one, two] }
+  for (const [search, expanded] of [["open=skill-one", "true"], ["open=skill:skill-one", "true"], ["open=", "false"]]) {
+    const html = render(h(Resources, { profile, page: "member-connect", search, refresh: noop }))
+    expect(html.match(/<button[^>]*data-tool="skill:skill-one"[^>]*>/)?.[0]).toContain(`aria-expanded="${expanded}"`)
+    expect(html.match(/<button[^>]*data-tool="skill:skill-two"[^>]*>/)?.[0]).toContain('aria-expanded="false"')
+  }
+  expect(render(h(Resources, { profile, page: "member-connect", search: "open=skill-one", refresh: noop }))).toContain("Skill one")
+})
+
+it("keeps a tool row with no plugin closed when the panel is closed", () => {
+  const tool: Resource = { kind: "tool", id: "tool:web-search", name: "web-search", plugin: "", available: false, entitled: true }
+  const profile = { principal: { user: "member" }, public_url: "https://gateway.test", capabilities: [tool] }
+  const html = render(h(Resources, { profile, page: "member-connect", search: "open=", refresh: noop }))
+  expect(html.match(/<button[^>]*data-tool="tool:web-search"[^>]*>/)?.[0]).toContain('aria-expanded="false"')
+})
+
 it("explains a missing token and denied access in Chinese", () => {
   vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
   const [allowed, denied] = rows(details())
   expect(allowed).toContain("添加令牌后可用")
   expect(denied).toMatch(/write.*管理员.*复制申请/)
+})
+
+it("says the token field clears when saving, in English and Chinese", () => {
+  const english = details()
+  expect(english).toContain('<p class="text-muted-foreground">For safety, the token field is cleared as soon as you press “Save token”. If saving fails, paste it again.</p>')
+  expect(english).toContain('<span class="block">Personal access token</span>')
+  vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
+  const chinese = details()
+  expect(chinese).toContain('<p class="text-muted-foreground">为安全起见，点“保存令牌”后，输入框里的令牌会立即清空；如果保存失败，请重新粘贴。</p>')
+  expect(chinese).toContain('<span class="block">个人访问令牌</span>')
 })

@@ -24,13 +24,10 @@ type Query struct {
 	Limit       int
 }
 
-// Reader queries both ARC0 versioned records and legacy unversioned records.
+// Reader queries ARC0 versioned records.
 type Reader struct {
 	Root string
 }
-
-// LegacyReader is an alias emphasizing compatibility with pre-ARC0 gateway archives.
-type LegacyReader = Reader
 
 // NewReader creates a Reader rooted at dir.
 func NewReader(dir string) *Reader {
@@ -162,18 +159,14 @@ func decodeRecord(data []byte) (Record, error) {
 	if err := json.Unmarshal(data, &probe); err != nil {
 		return Record{}, err
 	}
-	if probe.SchemaVersion != "" {
-		var rec Record
-		if err := json.Unmarshal(data, &rec); err != nil {
-			return Record{}, err
-		}
-		return rec, nil
+	if probe.SchemaVersion == "" {
+		return Record{}, ErrMissingSchemaVersion
 	}
-	var legacy LegacyRecord
-	if err := json.Unmarshal(data, &legacy); err != nil {
+	var rec Record
+	if err := json.Unmarshal(data, &rec); err != nil {
 		return Record{}, err
 	}
-	return legacy.ToRecord(), nil
+	return rec, nil
 }
 
 func matchesQuery(rec Record, q Query) bool {

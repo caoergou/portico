@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/affinity"
+	"github.com/caoergou/tollarch/internal/affinity"
 )
 
 func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
@@ -59,11 +59,11 @@ func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
 		ch.ID = "id-" + label
 		ch.Name = label
 		ch.Priority = 10
+		ch.Weight = weight
 		saved, err := e.g.saveChannel(ch, true)
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.g.SetDeploymentWeight(saved.ID, weight)
 		return saved
 	}
 	chA := saveDep("dep-a", sA.URL, 1)
@@ -80,7 +80,7 @@ func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("call failed: %d %s", w.Code, w.Body)
@@ -91,7 +91,7 @@ func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
 		return got
 	}
 
-	longSystem := "You are Portico Enterprise Coding Agent with deterministic prompt cache affinity enabled across multi-turn sessions."
+	longSystem := "You are Tollarch Enterprise Coding Agent with deterministic prompt cache affinity enabled across multi-turn sessions."
 	baseMessages := func(userMsg string) []any {
 		return []any{
 			map[string]any{"role": "system", "content": longSystem},
@@ -181,6 +181,9 @@ func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
 	if len(wrrSeen) < 3 {
 		t.Fatalf("bare user_id + short prompt should distribute via Smooth WRR across all 3 deployments, got %v", wrrSeen)
 	}
+	if wrrSeen["dep-a"] != 2 || wrrSeen["dep-b"] != 2 || wrrSeen["dep-c"] != 4 {
+		t.Fatalf("saved weights 1:1:2 should split eight requests 2:2:4, got %v", wrrSeen)
+	}
 
 	// 2. Weighted HRW distribution & 0% unnecessary migration when depB is disabled.
 	assignBefore := make(map[string]string, 80)
@@ -215,9 +218,6 @@ func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.g.SetDeploymentWeight(chB.ID, 1)
-	_ = chA
-	_ = chC
 
 	// 3. Cache-break telemetry when cache_read_tokens drops across consecutive turns on the same affinity key.
 	const teleSess = "telemetry-cache-break-sess"

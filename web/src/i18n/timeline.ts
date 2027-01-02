@@ -7,7 +7,7 @@ export const en = {
   "timeline.metric": "Chart by step",
   "timeline.chart": "By step",
   "timeline.cost": "Cost",
-  "timeline.time": "Time",
+  "timeline.time": "Duration",
   "timeline.step": "Step {0} · {1}",
   "timeline.range": "Steps {0}–{1}",
   "timeline.group": "Each group opens its highest step.",

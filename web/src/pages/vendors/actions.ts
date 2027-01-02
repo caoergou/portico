@@ -1,7 +1,7 @@
 import { demoMessage, originMismatch, originRefusal, PortalError, responseError, portalFetch, requestId } from "@/lib/portal"
 import { validSupplier } from "../models/suppliers"
 import { validVerdict } from "../status/health"
-import { accountRates, accountWrite, addressConflict, randomID, validModel, type Draft } from "./account"
+import { accountRates, accountWrite, addressConflict, defaultRate, randomID, validModel, type Draft } from "./account"
 import { ACCOUNTS, MAX_SELECTION, accountPath, type Account, type Directory, type Form, type Model, type Outcome, type Probe, type Published, type Rate, type Route, type Snapshot } from "./contract"
 
 export const validCard = (item: Model) => typeof item.id === "string" && !!item.id && (!item.name || typeof item.name === "string")
@@ -9,7 +9,8 @@ export const validSnapshot = (s: Snapshot) => Array.isArray(s.upstream) && s.ups
 export const validAccount = (a: Account) =>
   typeof a.id === "string" && !!a.id && typeof a.name === "string" && typeof a.base_url === "string" &&
   Number.isSafeInteger(a.revision) && a.revision > 0 && Array.isArray(a.deployments) &&
-  a.deployments.every(d => !!d.id && !!d.public_model && !!d.upstream_model && Number.isSafeInteger(d.revision)) &&
+  a.deployments.every(d => !!d.id && !!d.public_model && !!d.upstream_model && Number.isSafeInteger(d.revision) &&
+    (d.ever_enabled === undefined || typeof d.ever_enabled === "boolean")) &&
   (a.default_groups === null || Array.isArray(a.default_groups)) && (!a.sync_state || validSnapshot(a.sync_state))
 
 export const validDirectory = (data: Directory) =>
@@ -31,7 +32,7 @@ export async function directoryPost<T>(path: string, options: {
     method: "POST", signal: options.signal, body: JSON.stringify(options.body),
     headers: { Accept: "application/json", "Content-Type": "application/json" },
   })
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   const data = await response.json().catch(() => null)
   if (response.status === 409 && path.endsWith("/publish")) throw new AccountSaveError(response.status, id, data?.error)
   if (!response.ok && data?.error?.type === "egress_address_blocked") throw new BlockedAddress(response.status, id)
@@ -72,7 +73,7 @@ export function publish(account: Account, models: string[], prices = new Map<str
   if (!models.length || models.length > MAX_SELECTION || !models.every(validModel)) throw new Error()
   const priced = models.filter(id => prices.has(id))
   if (!priced.length) return nativePublish(account, models, true, baseModels, groups)
-  return publishWithPrices(account, models, priced, accountRates(prices, account.rate_card), current, baseModels, groups)
+  return publishWithPrices(account, models, priced, accountRates(prices, defaultRate(account)), current, baseModels, groups)
 }
 
 // Expand protocols on the server and set prices while routes are disabled.
@@ -91,8 +92,15 @@ async function publishWithPrices(account: Account, models: string[], priced: str
   checkWrite(current)
   const final = await nativePublish(updated, models, true, baseModels, groups)
   for (const item of final.results) {
-    if (priced.includes(item.upstream_model) && item.deployments.some(d => d.status === "reenabled") &&
-        item.groups_status === "unchanged" && (groups ?? final.connection.default_groups)?.length) item.groups_status = "review"
+    if (!priced.includes(item.upstream_model)) continue
+    const passed = item.deployments.some(d => d.status === "enabled" || d.status === "reenabled")
+    // The staging publish above created these routes disabled only to set their
+    // prices. The probe publish sees them as existing disabled routes and calls
+    // them re-enabled; for the administrator this is their first enable.
+    for (const deployment of item.deployments) {
+      if (deployment.status === "reenabled") deployment.status = "enabled"
+    }
+    if (passed && item.groups_status === "unchanged" && (groups ?? final.connection.default_groups)?.length) item.groups_status = "review"
   }
   return final
 }
@@ -191,7 +199,7 @@ async function persist(saved: Account | undefined, body: ReturnType<typeof accou
   }).catch(() => { throw new AccountSaveError(0, "") })
   const refusal = originRefusal(response)
   if (refusal) throw refusal
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   const data = await response.json().catch(() => null)
   if (!response.ok) throw new AccountSaveError(response.status, id, data?.error)
   try {
@@ -206,7 +214,7 @@ async function probe(route: Route): Promise<Probe> {
       method: "POST", body: "{}",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
     })
-    const id = response.headers.get("X-Portico-Request-Id") ?? ""
+    const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
     const data = await response.json().catch(() => null)
     if (response.ok && data?.channel_id === route.id && data?.revision === route.revision && !!data?.request_id) {
       return { protocol: route.protocol, status: "enabled", request_id: String(data.request_id) }
@@ -265,6 +273,10 @@ async function activate(account: Account, deployments: Route[], results: Outcome
   }
 }
 
+// A route the gateway reports as never enabled is enabled for the first time.
+// Older gateways do not send ever_enabled and keep their re-enabled wording.
+const enabledStatus = (route: Route) => route.ever_enabled === false ? "enabled" : "reenabled"
+
 // Test the disabled routes of one provider row and enable those that pass, without
 // touching other rows or changing grants. Each API format reports its own result,
 // so a row where only some formats pass says so.
@@ -281,7 +293,7 @@ export async function retryRoute(account: Account, route: Route | Route[], curre
   return activate(account, deployments, [{ public_model: routes[0].public_model, upstream_model: routes[0].upstream_model,
     groups_status: "unchanged", deployments: routes.map(r => {
       const result = results.get(r)!
-      return { ...result, status: result.status === "enabled" ? "reenabled" : result.status }
+      return { ...result, status: result.status === "enabled" ? enabledStatus(r) : result.status }
     }) }])
 }
 
@@ -309,7 +321,7 @@ export async function retestModels(account: Account, models: string[], desired: 
       groups_status: desired.length && own.some(r => passed.has(r)) ? "review" : "unchanged",
       deployments: own.map(r => {
         const result = probes[routes.indexOf(r)]
-        return result.status === "enabled" ? { ...result, status: "reenabled" } : result
+        return result.status === "enabled" ? { ...result, status: enabledStatus(r) } : result
       }) }
   })
   return activate(account, account.deployments.map(d => passed.has(d) ? { ...d, enabled: true } : d), results)

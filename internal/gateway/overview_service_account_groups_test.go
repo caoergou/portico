@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type overviewGroupTotalsResp struct {
@@ -51,7 +51,7 @@ func recordOverviewModelRow(t *testing.T, e *env, at time.Time, id, user string,
 		{Dim: "output_tokens", Quantity: 5, Currency: "USD", PriceStatus: "known"},
 	}
 	if err := e.g.Ledger.RecordDurable(meter.Row{
-		Time: at.UTC(), RequestID: id, User: user, PrincipalKind: kind, TeamID: team,
+		Time: at.UTC(), RequestID: id, User: user, PrincipalKind: kind, BillingGroupID: team,
 		Capability: "model:managed/chat", RequestedModel: "chat", Status: "ok",
 		Microdollars: &micros, Currency: "USD", PriceSource: "rate_card", Dims: dims,
 		Attempts: []meter.Attempt{{ConnectionID: "conn-a", Status: "ok", HTTPStatus: 200, Dims: dims}},

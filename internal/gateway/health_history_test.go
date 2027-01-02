@@ -68,7 +68,7 @@ func TestHealthHistoryTransitions(t *testing.T) {
 		if w.Code != code {
 			t.Fatalf("HTTP %d: %s", w.Code, w.Body)
 		}
-		return w.Header().Get("X-Portico-Request-Id")
+		return w.Header().Get("X-Tollarch-Request-Id")
 	}
 	first := send(429)
 	clock.advance(40 * time.Second)
@@ -104,7 +104,7 @@ func TestHealthHistoryNoTrace(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem", "team", "private", up.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	res := doGeminiReq(t, e.g.Handler(), "POST", "/v1beta/models/team:countTokens", map[string]string{"X-Goog-Api-Key": "kb"}, `{"contents":[{"role":"user","parts":[{"text":"PRIVATE_STATS_MARKER"}]}]}`)
+	res := doGeminiReq(t, e.requestHandler(), "POST", "/v1beta/models/team:countTokens", map[string]string{"X-Goog-Api-Key": "kb"}, `{"contents":[{"role":"user","parts":[{"text":"PRIVATE_STATS_MARKER"}]}]}`)
 	if res.Code != 502 {
 		t.Fatal(res.Code, res.Body.String())
 	}

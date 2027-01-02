@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // Write transactions on PostgreSQL, from the widest lock to the narrowest.
@@ -131,6 +131,23 @@ func (s *SQLiteStore) WithReservationTx(ctx context.Context, p *Principal, fn fu
 }
 
 func (s *SQLiteStore) withReservationTx(ctx context.Context, svc *Service, p *Principal, fn func(context.Context, QuotaTx) error) error {
+	return s.runReservationTx(ctx, svc, p, true, fn)
+}
+
+func (c *serviceQuotaCoordinator) WithOptionalReservationTx(ctx context.Context, p *Principal, fn func(context.Context, QuotaTx) error) error {
+	return c.st.withOptionalReservationTx(ctx, c.svc, p, fn)
+}
+
+// WithOptionalReservationTx satisfies QuotaCoordinator without a Service configuration.
+func (s *SQLiteStore) WithOptionalReservationTx(ctx context.Context, p *Principal, fn func(context.Context, QuotaTx) error) error {
+	return s.withOptionalReservationTx(ctx, nil, p, fn)
+}
+
+func (s *SQLiteStore) withOptionalReservationTx(ctx context.Context, svc *Service, p *Principal, fn func(context.Context, QuotaTx) error) error {
+	return s.runReservationTx(ctx, svc, p, false, fn)
+}
+
+func (s *SQLiteStore) runReservationTx(ctx context.Context, svc *Service, p *Principal, eagerLock bool, fn func(context.Context, QuotaTx) error) error {
 	err := errNeedsStoreLock
 	var member string
 	if p != nil {
@@ -138,8 +155,15 @@ func (s *SQLiteStore) withReservationTx(ctx context.Context, svc *Service, p *Pr
 	}
 	if s.Dialect() != db.DialectPostgres || p != nil {
 		err = s.withSharedStoreLock(ctx, func(ctx context.Context, tx *sql.Tx) error {
-			q := &sqliteQuotaTx{svc: svc, st: s, tx: tx, reservation: true, member: member}
-			if s.Dialect() == db.DialectPostgres {
+			q := &sqliteQuotaTx{
+				svc:             svc,
+				st:              s,
+				tx:              tx,
+				reservation:     true,
+				member:          member,
+				needsMemberLock: s.Dialect() == db.DialectPostgres && !eagerLock,
+			}
+			if s.Dialect() == db.DialectPostgres && eagerLock {
 				if err := q.lockMembers(ctx, p); err != nil {
 					return err
 				}
@@ -151,7 +175,31 @@ func (s *SQLiteStore) withReservationTx(ctx context.Context, svc *Service, p *Pr
 		return err
 	}
 	return s.WithTx(ctx, func(tx *sql.Tx) error {
-		return fn(insideWrite(ctx), &sqliteQuotaTx{svc: svc, st: s, tx: tx, reservation: true, member: member})
+		return fn(insideWrite(ctx), &sqliteQuotaTx{
+			svc:                svc,
+			st:                 s,
+			tx:                 tx,
+			reservation:        true,
+			exclusiveStoreLock: true,
+			member:             member,
+		})
+	})
+}
+
+// WithMemberAttemptTx acquires the shared store lock and userID's exclusive
+// member lock in a single PostgreSQL round trip (preserving lock ordering:
+// store lock first, member lock second) so SettleAttempt avoids pre-reading
+// ledger_events.user_id when the caller already knows it.
+func (s *SQLiteStore) WithMemberAttemptTx(ctx context.Context, userID string, fn func(context.Context, *sql.Tx) error) error {
+	inside := insideWrite(ctx)
+	if s.Dialect() != db.DialectPostgres {
+		return s.WithTx(ctx, func(tx *sql.Tx) error { return fn(inside, tx) })
+	}
+	if isInsideWrite(ctx) {
+		return errStoreLockHeld
+	}
+	return s.runTxWithLocks(ctx, []int64{pgWriteLockKey, memberLock(userID).Key()}, []bool{false, true}, func(tx *sql.Tx) error {
+		return fn(inside, tx)
 	})
 }
 
@@ -176,7 +224,7 @@ func (q *sqliteQuotaTx) lockMembers(ctx context.Context, p *Principal) error {
 	}
 	locked := map[string]bool{p.User: true}
 	for _, pool := range pools {
-		members, err := q.ResolveGroupMemberIDs(ctx, pool.GroupID, p.User)
+		members, err := q.resolveGroupMemberIDs(ctx, pool.GroupID, p.User)
 		if errors.Is(err, errGroupsUnreadable) {
 			// Whether that refuses the request is not decided here: an exempt
 			// model does not ask.

@@ -231,7 +231,7 @@ describe("session timeline", () => {
     }))
     expect(render({ ...session, requests: rows.length }, rows))
       .toContain('aria-label="Steps 1–4 · Failed 3 · Step 4 · $1.00 · Succeeded"')
-    expect(render(session, [denied])).toMatch(/aria-label="Step 1 · [^"]+ · Denied"/)
+    expect(render(session, [denied])).toMatch(/aria-label="Step 1 · [^"]+ · Refused"/)
   })
 
   it("locates the peak and all failures across 500 steps while keeping original numbers", () => {

@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react"
+import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { Heading } from "@/components/heading"
 import { Pager, PortalEmpty, PortalErrorView, SearchBox } from "@/components/portal"
 import { neighbors, SidePanel, usePanelAddress, usePanelRows } from "@/components/side-panel"
@@ -16,6 +16,7 @@ import { Details } from "./details"
 import { ResourceDisclosure } from "./resource-disclosure"
 import { canUseMCP, mcpClients, mcpSetup, resources, skillInstall, status, type Resource } from "./resources"
 import type { Profile } from "./data"
+import type { ServiceRequestState } from "./managed-services"
 
 function Setup({ items, base }: { items: Resource[]; base: string }) {
   const { t } = useI18n()
@@ -51,17 +52,33 @@ type Props = {
   search: string
   scroller?: RefObject<HTMLElement | null>
   showEmpty?: boolean
+  request?: ServiceRequestState
+  onTrial?: (dirty: boolean) => void
+  wizard?: { count: number; pending: boolean; onDraft: (dirty: boolean) => void }
 }
-export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false }: Props) {
+export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false, request, onTrial, wizard }: Props) {
   const { t } = useI18n()
-  const [draft, setDraft] = useState("")
-  const question = useLeaveQuestion(draft ? [draft] : [], owner)
-  const panel = usePanelAddress("open", { search, scroller, ready: !!profile, keepField: !showEmpty, ask: draft ? question.ask : undefined })
+  const [draft, setDraft] = useState<{ id: string; title: string; form: string; plugin: string }>()
+  // A failed profile refresh removes the forms. Keep only the member's trial
+  // input for a retry, never the token, the result or an old permission.
+  const [trial, setTrial] = useState<Pick<Resource, "id" | "name"> & { text: string }>()
+  const trialName = trial?.text.trim() ? trial.name : undefined
+  const unsaved = trialName ?? draft?.title
+  const onWizardDraft = wizard?.onDraft
+  useLayoutEffect(() => {
+    onTrial?.(!!trialName)
+    onWizardDraft?.(!!unsaved)
+    return () => { onTrial?.(false); onWizardDraft?.(false) }
+  }, [onTrial, trialName, onWizardDraft, unsaved])
+  const question = useLeaveQuestion(unsaved ? [unsaved] : [], owner)
+  const panel = usePanelAddress("open", { search, scroller, ready: !!profile, keepField: !showEmpty,
+    ask: unsaved ? go => question.ask(go, [unsaved]) : undefined })
   const selected = panel.id
   const [drafted, setDrafted] = useState(selected)
   if (drafted !== selected) {
     setDrafted(selected)
-    setDraft("")
+    setDraft(undefined)
+    setTrial(undefined)
   }
   const [term, setTerm] = useState("")
   const [page, setPage] = useState(0)
@@ -75,11 +92,44 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
   const shown = filtered.slice(index * 50, index * 50 + 50)
   const ids = shown.map((r) => r.id)
   const rows = usePanelRows(ids, panel)
-  if (!profile) return null
+  // An old link names the plugin. It may now point to a different tool.
+  const current = selected
+    ? items?.find((r) => r.id === selected) ?? items?.find((r) => r.plugin === selected && selected !== "managed")
+    : undefined
+  if (draft && (!current || current.id !== draft.id || status(current) !== draft.form ||
+    (draft.form === "account" && current.plugin !== draft.plugin))) setDraft(undefined)
+  // A tool's plugin lists the current vendors, not the identity of the tool.
+  if (profile && trial && (!current?.available || !current.entitled || current.kind !== "tool" ||
+    current.id !== trial.id || current.name !== trial.name)) setTrial(undefined)
+
+  function trialDescription(search: boolean) {
+    if (!profile) return t(search ? "keys.retrySearch" : "keys.retryImage", t("settings.leaveStay"), t("shell.retry"))
+    return search ? t(draft ? "keys.loseSearchToken" : "keys.loseSearch")
+      : t(draft ? "keys.loseImageToken" : "keys.loseImage")
+  }
+  function leaveMessage() {
+    // Tab switches and panel steps keep the wizard's key and any service request.
+    const leavingPage = !question.leave?.lost
+    let description = trialName ? trialDescription(trialName === "web-search") : undefined
+    if (leavingPage && unsaved && wizard && (wizard.count || wizard.pending)) {
+      description ??= t(draft?.form === "access" ? "tools.loseReason" : "tools.loseToken")
+      if (wizard.pending) description = t(wizard.count ? "tools.anotherKeyPending" : "tools.keyPending", description)
+      if (wizard.count > 1) description = t("tools.loseKeys", description, wizard.count)
+      else if (wizard.count) description = t("tools.loseKey", description)
+      return {
+        title: t("tools.leaveSetup"),
+        description,
+        discard: t(wizard.count > 1 ? "tools.savedAllLeave" : wizard.count ? "tools.savedLeave" : "tools.discardLeave"),
+      }
+    }
+    if (!description) return
+    if (leavingPage && request) description = t(request === "pending" ? "keys.sendingRequest" : "keys.losePurpose", description)
+    return { title: t("keys.discardInput"), description }
+  }
+  const leave = <LeaveQuestion {...question} message={leaveMessage()} />
+  if (!profile) return leave
   if (!items) return <PortalErrorView error={null} retry={refresh} />
   if (!items.length && !selected && !showEmpty) return null
-  // An old link names the plugin.
-  const current = items.find((r) => r.id === selected) ?? items.find((r) => r.plugin === selected && selected !== "managed")
   const base = gateway(profile.public_url)
   const statusText = (r: Resource, inPanel = false) => {
     const state = status(r)
@@ -105,7 +155,7 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
         {shown.map((item) => (
           <li key={item.id}>
             <Button variant="ghost" data-tool={item.id} data-row-main="" className={cn("h-auto w-full justify-start gap-3 rounded-none px-0 py-3 text-left font-normal whitespace-normal", item === current && "bg-sidebar-accent!")}
-              {...rows.row(item.id)}>
+              {...rows.row(item.id)} aria-expanded={current?.id === item.id}>
               <span className="min-w-0 grow">
                 <span data-row-title="" className="block font-semibold wrap-anywhere">{name(item)}</span>
                 <span className="text-xs text-muted-foreground">{t(`keys.${item.kind}`)}</span>
@@ -122,10 +172,15 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
         navigation={neighbors(ids, current?.id ?? "", t("keys.prevTool"), t("keys.nextTool"))}>
         {current ? <div className="space-y-4">
           {statusText(current, true)}
-          <Details key={current.id} item={current} refresh={refresh} onDraft={(on) => setDraft(on ? name(current) : "")} />
+          <Details key={current.id} item={current} refresh={refresh}
+            onDraft={(on) => setDraft(on ? { id: current.id, title: name(current), form: status(current), plugin: current.plugin } : undefined)}
+            trial={{
+              text: trial?.text ?? "",
+              onChange: (text) => setTrial(text ? { id: current.id, name: current.name, text } : undefined),
+            }} />
         </div> : <p>{t("keys.missing")}</p>}
       </SidePanel>
-      <LeaveQuestion {...question} />
+      {leave}
     </section>
   )
 }

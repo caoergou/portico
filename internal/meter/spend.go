@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // Spent has one meaning on every page: what a person's requests are known to have
@@ -70,7 +70,8 @@ type Spend struct {
 	// Tests is what their provider tests cost, beside Spent.
 	Tests Amounts
 	// Pending counts the requests without a settled cost, tests left out.
-	Pending int
+	Pending   int
+	Estimated int
 	// Calls counts all requests, tests left out.
 	Calls int
 }
@@ -85,6 +86,7 @@ func (s *Spend) merge(other Spend) {
 		}
 	}
 	s.Pending += other.Pending
+	s.Estimated += other.Estimated
 	s.Calls += other.Calls
 }
 
@@ -105,7 +107,11 @@ func (s *Spend) add(r Row) {
 	counted := !r.CostPending && r.Status != "denied" && r.Status != "unknown" && !r.QuotaExempt &&
 		// Only a row in memory lacks the amount that the store works out.
 		(r.Microdollars == nil || r.PriceSource != "unknown")
-	for currency, cost := range r.CostSummary().Cost {
+	summary := r.CostSummary()
+	if !test {
+		s.Estimated += summary.EstimatedRequests
+	}
+	for currency, cost := range summary.Cost {
 		micros := roundedCostMicros(cost)
 		into.add(currency, micros)
 		if !test && !counted {
@@ -122,9 +128,10 @@ func (s *Spend) add(r Row) {
 // known. That part stands only in the list of quantities.
 const spendSQL = `SELECT %[1]d, user_id, currency, MAX(microdollars), MAX(latency_ms),
 	%[6]s, %[7]s, %[8]s,
-	SUM(CASE WHEN %[9]s AND NOT %[4]s THEN 1 ELSE 0 END), SUM(CASE WHEN %[4]s THEN 0 ELSE 1 END), 0, ''
+	SUM(CASE WHEN %[9]s AND NOT %[4]s THEN 1 ELSE 0 END), SUM(CASE WHEN %[4]s THEN 0 ELSE 1 END),
+	SUM(CASE WHEN %[10]s AND NOT %[4]s THEN 1 ELSE 0 END), 0, ''
 	FROM ledger_events WHERE created_at>=? AND created_at<?%[5]s GROUP BY user_id, currency
-	UNION ALL SELECT %[1]d, user_id, '', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, CASE WHEN %[4]s THEN 1 ELSE 0 END, dims_json
+	UNION ALL SELECT %[1]d, user_id, '', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, 0, CASE WHEN %[4]s THEN 1 ELSE 0 END, dims_json
 	FROM ledger_events WHERE created_at>=? AND created_at<?%[5]s AND NOT (%[2]s) AND status<>'pending' AND dims_json LIKE '%%"cost":%%'`
 
 // sumSQL adds up the amounts of the rows that match, in two halves as in
@@ -160,7 +167,7 @@ func (l *Ledger) SpendByUser(ctx context.Context, user string, periods ...Period
 	var args []any
 	for i, p := range periods {
 		queries = append(queries, fmt.Sprintf(spendSQL, i, known, hold.CountedSQL, testSQL, only,
-			sumSQL(known+" AND NOT "+testSQL), sumSQL(known+" AND NOT "+testSQL+" AND NOT ("+hold.CountedSQL+")"), sumSQL(known+" AND "+testSQL), unsettledCostSQL))
+			sumSQL(known+" AND NOT "+testSQL), sumSQL(known+" AND NOT "+testSQL+" AND NOT ("+hold.CountedSQL+")"), sumSQL(known+" AND "+testSQL), unsettledCostSQL, estimatedCostSQL))
 		for range 2 {
 			args = append(args, formatTimeRFC3339Nano(p.From), formatTimeRFC3339Nano(p.To))
 			if user != "" {
@@ -170,12 +177,12 @@ func (l *Ledger) SpendByUser(ctx context.Context, user string, periods ...Period
 	}
 	err := readStore(ctx, st, db.Rebind(storeDialect(st), strings.Join(queries, " UNION ALL ")), args, func(rows *sql.Rows) error {
 		for rows.Next() {
-			var period, pending, calls, test int
+			var period, pending, calls, estimated, test int
 			var id, currency, dims string
 			var largest, slowest sql.NullInt64
 			var spent, notCounted, tests [2]sql.NullInt64
 			if err := rows.Scan(&period, &id, &currency, &largest, &slowest,
-				&spent[0], &spent[1], &notCounted[0], &notCounted[1], &tests[0], &tests[1], &pending, &calls, &test, &dims); err != nil {
+				&spent[0], &spent[1], &notCounted[0], &notCounted[1], &tests[0], &tests[1], &pending, &calls, &estimated, &test, &dims); err != nil {
 				return err
 			}
 			total, ok := out[period][id]
@@ -205,6 +212,7 @@ func (l *Ledger) SpendByUser(ctx context.Context, user string, periods ...Period
 				}
 			}
 			total.Pending += pending
+			total.Estimated += estimated
 			total.Calls += calls
 			out[period][id] = total
 		}
@@ -270,7 +278,7 @@ func (l *Ledger) MonthlySpend(user, month string) (CostSummary, error) {
 
 // Summary is what was spent, without the amounts beside it.
 func (s Spend) Summary() CostSummary {
-	return CostSummary{Cost: s.Spent.Cost(), PendingCostRows: s.Pending}
+	return CostSummary{Cost: s.Spent.Cost(), PendingCostRows: s.Pending, EstimatedRequests: s.Estimated}
 }
 
 // Counted is the part of what was spent that counts toward limits, without the

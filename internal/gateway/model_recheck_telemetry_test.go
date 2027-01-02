@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
 )
 
 func TestManagedModelRecheckWritesKeyTelemetryOnce(t *testing.T) {
@@ -45,6 +45,10 @@ func TestManagedModelRecheckWritesKeyTelemetryOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkUpdates := func(stage string) {
+				if err := e.g.Access.FlushKeyUse(context.Background()); err != nil {
+					t.Errorf("%s: flush key telemetry: %v", stage, err)
+					return
+				}
 				var n int
 				if err := db.QueryRow(`SELECT count(*) FROM key_telemetry_updates WHERE key_id = ?`, meta.ID).Scan(&n); err != nil {
 					t.Errorf("%s: read telemetry count: %v", stage, err)
@@ -83,7 +87,7 @@ func TestManagedModelRecheckWritesKeyTelemetryOnce(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("User-Agent", "curl/8.5.0")
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, req)
+			e.requestHandler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
 			if rec.Code != tc.wantStatus || primary.Load() != 1 || standby.Load() != tc.wantStandby {
 				t.Errorf("HTTP %d, primary/standby hits %d/%d, want %d and 1/%d: %s",

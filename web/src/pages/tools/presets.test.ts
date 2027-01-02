@@ -16,14 +16,14 @@ import type { IssuedKeys } from "./issued-keys"
 import { Verification } from "./installer"
 import { Setup } from "./manual"
 import {
-  buildsFor, chooseClient, configPath, defaultSetupPath, manual, verificationEvidence,
+  buildsFor, chooseClient, computerKeyName, configPath, defaultSetupPath, manual, verificationEvidence,
   preferencesFrom, resolveClaudeTiers, settings, setupCommand, setupQuery, success, validBuilds, validUsage, verifiedModel, type Build,
 } from "./presets"
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const base = "https://fixture.test"
-const issued: IssuedKeys = { keys: {}, pending: false, error: undefined, asked: undefined, issue: () => {}, forget: () => {} }
+const issued: IssuedKeys = { keyFor: () => undefined, unsaved: false, pending: false, error: undefined, asked: undefined, issue: () => {}, markUsed: () => {}, forget: () => {} }
 const models: Model[] = [
   { id: "messages", protocols: ["anthropic"], claude: false },
   { id: "team/native", protocols: ["anthropic", "gemini"], claude: true },
@@ -39,6 +39,33 @@ const config = (c: SetupClient) => settings(c, models, {}, "unix", base)!.config
 const usage = { capability: "model:team/native", status: "ok", client: "claude-code" }
 
 describe("client presets", () => {
+  it("recognizes the key of a computer by the name that the gateway gives it", () => {
+    const source = readFileSync(join(__dirname, "../../../../internal/access/cli_logins.go"), "utf8")
+    expect(computerKeyName("laptop")).toBe("laptop" + source.match(/const cliKeySuffix = "([^"]+)"/)![1])
+    const now = Date.parse("2026-12-18T09:00:00Z")
+    const row = { time: "2026-12-18T08:59:50Z", request_id: "a", status: "ok", capability: "model:any", client: "opencode", key: "laptop-tollarch", key_id: "new" }
+    const seen = (change: object) => verificationEvidence([{ ...row, ...change }], undefined, "", [], new Set(), now, "new", computerKeyName("laptop")).match
+    expect(seen({})?.request_id).toBe("a")
+    for (const change of [{ key_id: "previous" }, { key_id: undefined }, { key: "desktop-tollarch" }, { key: undefined }, { status: "error" }, { capability: "search:web" }]) expect(seen(change)).toBeUndefined()
+    // Without a client and without a name nothing is confirmed.
+    expect(verificationEvidence([row], undefined, "", [], new Set(), now).match).toBeUndefined()
+  })
+
+  it("keeps ten minutes only for the approved computer and five for a selected client", () => {
+    const now = Date.parse("2026-12-18T09:00:00Z")
+    const minute = 60_000
+    const row = { ...usage, key_id: "new", key: "laptop-tollarch", request_id: "request" }
+    const check = (age: number, manual = false) => verificationEvidence(
+      [{ ...row, time: new Date(now - age).toISOString() }], manual ? "claude" : undefined, "team/native",
+      models, new Set(), now, "new", manual ? undefined : row.key,
+    ).match
+    expect(check(10 * minute)?.request_id).toBe(row.request_id)
+    expect(check(10 * minute + 1)).toBeUndefined()
+    expect(check(-minute - 1)).toBeUndefined()
+    expect(check(5 * minute, true)?.request_id).toBe(row.request_id)
+    expect(check(5 * minute + 1, true)).toBeUndefined()
+  })
+
   it("accepts any Anthropic Messages model for Claude Code while preferring native models first", () => {
     expect(compatible("claude", models[0])).toBe(true)
     expect(compatible("claude", { ...models[3], claude: true })).toBe(false)
@@ -150,16 +177,16 @@ describe("client presets", () => {
   })
 
   it("uses a distinct Codex profile and mergeable Claude settings, with placeholders only", () => {
-    expect(configPath(config("codex"))).toBe("~/.codex/portico.config.toml")
-    expect(configPath({ ...config("codex"), platform: "windows" })).toBe("%USERPROFILE%\\.codex\\portico.config.toml")
-    // Codex refuses a [profiles.portico] section next to a profile file, and env_key next to a key command.
+    expect(configPath(config("codex"))).toBe("~/.codex/tollarch.config.toml")
+    expect(configPath({ ...config("codex"), platform: "windows" })).toBe("%USERPROFILE%\\.codex\\tollarch.config.toml")
+    // Codex refuses a [profiles.tollarch] section next to a profile file, and env_key next to a key command.
     expect(manual(config("codex"))).not.toMatch(/\[profiles|env_key/)
     expect(configPath({ ...config("claude"), platform: "windows" })).toBe("%USERPROFILE%\\.claude\\settings.json")
-    expect(JSON.parse(manual(config("claude"))).env.ANTHROPIC_AUTH_TOKEN).toBe("YOUR_PORTICO_API_KEY")
+    expect(JSON.parse(manual(config("claude"))).env.ANTHROPIC_AUTH_TOKEN).toBe("YOUR_TOLLARCH_API_KEY")
     expect(manual(config("cursor"))).toContain(base + "/v1")
     expect(JSON.parse(manual(config("claude"), "pk_live_test_123")).env.ANTHROPIC_AUTH_TOKEN).toBe("pk_live_test_123")
     expect(manual(config("cursor"), "pk_live_test_123")).toContain("OpenAI API Key: pk_live_test_123")
-    expect(manual(config("cursor"), "pk_live_test_123")).not.toContain("YOUR_PORTICO_API_KEY")
+    expect(manual(config("cursor"), "pk_live_test_123")).not.toContain("YOUR_TOLLARCH_API_KEY")
   })
 
   it("accepts only the builds the gateway can serve, the usual processor first", () => {
@@ -173,15 +200,15 @@ describe("client presets", () => {
   it("gives one setup command, quotes the address and asks for HTTP explicitly", () => {
     const claude = config("claude")
     const codex = config("codex")
-    expect(setupCommand(codex)).toBe(`portico setup codex --base 'https://fixture.test' --model '${codex.model}'`)
+    expect(setupCommand(codex)).toBe(`tollarch setup codex --base 'https://fixture.test' --model '${codex.model}'`)
     const tiers = ["opus", "sonnet", "haiku", "subagent"].map((tier) => `--${tier}-model 'team/native'`)
-    expect(setupCommand(claude)).toBe(["portico setup claude --base 'https://fixture.test' --model 'team/native'", ...tiers].join(" \\\n  "))
-    expect(setupCommand(claude)).not.toMatch(/PORTICO_CONNECT_CODE|--force|sudo/)
+    expect(setupCommand(claude)).toBe(["tollarch setup claude --base 'https://fixture.test' --model 'team/native'", ...tiers].join(" \\\n  "))
+    expect(setupCommand(claude)).not.toMatch(/TOLLARCH_CONNECT_CODE|--force|sudo/)
     expect(setupCommand(config("cursor"))).toBeNull()
     expect(setupCommand({ ...claude, base: "https://x.test/'$(id)" })).toBeNull()
     for (const platform of ["unix", "windows"] as const) {
       expect(setupCommand({ ...codex, base: "http://local.test", platform }))
-        .toBe(`portico setup codex --base 'http://local.test' --model '${codex.model}' --allow-http`)
+        .toBe(`tollarch setup codex --base 'http://local.test' --model '${codex.model}' --allow-http`)
     }
   })
 
@@ -206,10 +233,10 @@ describe("multi-model gateway configuration and OS icons", () => {
     { id: "claude-opus-4-5", protocols: ["anthropic"], claude: true },
     { id: "claude-haiku-4-5", protocols: ["anthropic"], claude: true },
     { id: "gpt-5", protocols: ["openai-responses", "openai-chat"], claude: false },
-    { id: "portico/coding", protocols: ["openai-chat", "openai-responses"], claude: false },
+    { id: "tollarch/coding", protocols: ["openai-chat", "openai-responses"], claude: false },
   ]
 
-  it("populates all Claude Code tier env vars and defaults coding clients to portico/coding when entitled", () => {
+  it("populates all Claude Code tier env vars and defaults coding clients to tollarch/coding when entitled", () => {
     expect(resolveClaudeTiers(catalog.slice(0, 3), "claude-sonnet-4-5")).toEqual({
       opus: "claude-opus-4-5",
       sonnet: "claude-sonnet-4-5",
@@ -229,19 +256,19 @@ describe("multi-model gateway configuration and OS icons", () => {
 
     const ocCfg = settings("opencode", catalog, {}, "unix", base)!.config
     const ocJson = JSON.parse(manual(ocCfg))
-    expect(ocJson.model).toBe("portico/portico/coding")
-    expect(Object.keys(ocJson.provider.portico.models)).toEqual(["portico/coding", "gpt-5"])
+    expect(ocJson.model).toBe("tollarch/tollarch/coding")
+    expect(Object.keys(ocJson.provider.tollarch.models)).toEqual(["tollarch/coding", "gpt-5"])
 
     const piCfg = settings("pi", catalog, {}, "unix", base)!.config
     const piJson = JSON.parse(manual(piCfg))
-    expect(piJson.providers.portico.models.map((m: { id: string }) => m.id)).toEqual(["portico/coding", "gpt-5"])
+    expect(piJson.providers.tollarch.models.map((m: { id: string }) => m.id)).toEqual(["tollarch/coding", "gpt-5"])
 
     const codexCfg = settings("codex", catalog, {}, "unix", base)!.config
-    expect(codexCfg.model).toBe("portico/coding")
-    expect(manual(codexCfg)).toContain('model = "portico/coding"')
+    expect(codexCfg.model).toBe("tollarch/coding")
+    expect(manual(codexCfg)).toContain('model = "tollarch/coding"')
 
     const cursorCfg = settings("cursor", catalog, {}, "unix", base)!.config
-    expect(manual(cursorCfg)).toContain("Model: portico/coding")
+    expect(manual(cursorCfg)).toContain("Model: tollarch/coding")
     expect(manual(cursorCfg)).toContain("Other authorized models: gpt-5")
 
     const customClaudeCfg = settings("claude", catalog, {
@@ -275,8 +302,8 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
   const demoModels: Model[] = [
     { id: "demo-haiku-4-5", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: true },
     { id: "demo-sonnet-4-5", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: true },
-    { id: "portico/coding", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: true },
-    { id: "portico/fast", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: true },
+    { id: "tollarch/coding", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: true },
+    { id: "tollarch/fast", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: true },
     { id: "demo-gpt-5", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: false },
     { id: "demo-gpt-5-mini", protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"], claude: false },
   ]
@@ -300,13 +327,13 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
     const html = renderToStaticMarkup(createElement(I18nProvider, {
       children: createElement(ClientSetup, { base, models: demoModels, hash: "#connect-tools" }),
     }))
-    expect(html).not.toContain("This gateway does not offer portico for this system")
+    expect(html).not.toContain("This gateway does not offer tollarch for this system")
     expect(html).toContain("Create key &amp; copy ready config")
   })
 
-  it("defaults Claude Code to portico/coding, orders Opus/Sonnet/Haiku by capability, and renders an honest summary", () => {
+  it("defaults Claude Code to tollarch/coding, orders Opus/Sonnet/Haiku by capability, and renders an honest summary", () => {
     const sel = settings("claude", demoModels, {}, "unix", base)!
-    expect(sel.selected.id).toBe("portico/coding")
+    expect(sel.selected.id).toBe("tollarch/coding")
     expect(sel.config.claudeTiers).toEqual({
       opus: "demo-sonnet-4-5", sonnet: "demo-sonnet-4-5", haiku: "demo-haiku-4-5", subagent: "demo-haiku-4-5",
     })
@@ -334,7 +361,7 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
     const now = Date.parse("2026-12-18T09:00:00Z")
     const justSent = {
       request_id: "req-recent", time: "2026-12-18T08:59:45Z", client: "claude-code",
-      capability: "model:managed/demo-sonnet-4-5", requested_model: "portico/coding", is_slot: true, status: "ok",
+      capability: "model:managed/demo-sonnet-4-5", requested_model: "tollarch/coding", is_slot: true, status: "ok",
     }
     const stale = { ...justSent, request_id: "req-stale", time: "2026-12-18T08:40:00Z" }
     const untimed = { request_id: "req-untimed", client: "claude-code", capability: "model:native", status: "ok" }
@@ -342,16 +369,16 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
     const wrongClient = { ...justSent, request_id: "req-codex", client: "codex" }
 
     const ignored = new Set<string>()
-    const check = (rows: Parameters<typeof verificationEvidence>[0], model = "portico/coding") =>
+    const check = (rows: Parameters<typeof verificationEvidence>[0], model = "tollarch/coding") =>
       verificationEvidence(rows, "claude", model, demoModels, ignored, now)
     const unrelated = ["curl", "other", "none", "anthropic-sdk", undefined].map(client => ({ ...justSent, client }))
-    const wrongModel = { ...justSent, requested_model: "portico/fast" }
+    const wrongModel = { ...justSent, requested_model: "tollarch/fast" }
     const rejected = [...unrelated, wrongClient, wrongModel, denied, stale, untimed, { ...justSent, request_id: "" },
       { ...justSent, time: "2026-12-18T09:02:00Z" }, { ...justSent, requested_model: undefined }]
     expect(check(rejected).match).toBeUndefined()
     expect(check([...rejected, justSent]).match?.request_id).toBe("req-recent")
     expect(check([justSent], "demo-sonnet-4-5").match).toBeUndefined()
-    expect(check([{ ...justSent, requested_model: "other/portico/coding", is_slot: false }]).match).toBeUndefined()
+    expect(check([{ ...justSent, requested_model: "other/tollarch/coding", is_slot: false }]).match).toBeUndefined()
     ignored.add("req-recent")
     expect(check([justSent]).match).toBeUndefined()
   })
@@ -360,7 +387,7 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
     mockPortal({
       "/portal/api/me": { principal: { user: "bob" }, public_url: base },
       "/portal/api/models": {
-        models: [{ id: "portico/coding", availability: "ready", claude_code: true, client_protocols: ["anthropic", "openai-chat"] }],
+        models: [{ id: "tollarch/coding", availability: "ready", claude_code: true, client_protocols: ["anthropic", "openai-chat"] }],
       },
       "/portal/api/keys": { keys: [{ id: "k1" }] },
       "/connect/bin/manifest.json": { available: false, targets: [] },
@@ -375,7 +402,7 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
       children: createElement(ToolsPage, { hash: "#member-connect", title: "Client setup" }),
     }))
     expect(toolsHtml).not.toContain("Ready")
-    expect(toolsHtml).toContain("Replace YOUR_PORTICO_API_KEY with your saved key")
+    expect(toolsHtml).toContain("Replace YOUR_TOLLARCH_API_KEY with your saved key")
     expect(toolsHtml).not.toContain("Command line")
     expect(toolsHtml).not.toContain('href="/keys"')
     expect(refHtml.split("</header>")[0]).not.toContain('href="/keys"')
@@ -384,5 +411,60 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
     expect(toolsHtml).toContain("Create new key &amp; copy config")
     expect(toolsHtml).not.toContain("Create key &amp; copy ready config")
     expect(chooseClient(demoModels, new URLSearchParams(), [{ status: "ok", capability: "model:demo-gpt-5", client: "cursor" }])).toBe("claude")
+  })
+})
+
+describe("unsupported client guidance by role (#24 item 14)", () => {
+  const mockPortal = (table: Record<string, unknown>) => {
+    vi.spyOn(portal, "usePortal").mockImplementation((path: string | null) => ({
+      data: (path && table[path]) ?? { recent: [] },
+      loading: false,
+      error: null,
+      reload: vi.fn(),
+    }))
+  }
+  const view = (me: Record<string, unknown>, locale = "en") => {
+    vi.restoreAllMocks()
+    vi.stubGlobal("localStorage", { getItem: () => locale })
+    mockPortal({
+      "/portal/api/me": { public_url: base, ...me },
+      // The gateway offers only chat models, so Claude Code has no protocol match.
+      "/portal/api/models": { models: [{ id: "chat-only", availability: "ready", client_protocols: ["openai-chat"] }] },
+      "/portal/api/keys": { keys: [] },
+      "/connect/bin/manifest.json": { available: false, targets: [] },
+    })
+    return renderToStaticMarkup(createElement(I18nProvider, {
+      children: createElement(ToolsPage, { hash: "#connect-tools?client=claude", title: "Client setup" }),
+    }))
+  }
+  const memberSession = { principal: { user: "bob", admin: false }, can_administer: false }
+  // A personal key keeps the owner's admin role for data calls but cannot administer.
+  const adminPersonalKey = { principal: { user: "alice", admin: true, key_id: "key-alice", key_name: "alice-laptop" }, can_administer: false }
+  const adminSession = { principal: { user: "alice", admin: true }, can_administer: true }
+
+  it("keeps the member guidance for a member and an administrator personal key", () => {
+    for (const me of [memberSession, adminPersonalKey]) {
+      const html = view(me)
+      expect(html).toContain("Claude Code needs a model that supports Anthropic Messages. Ask your administrator for one.")
+      expect(html).not.toContain("Add one on the Providers page.")
+    }
+  })
+
+  it("points an administrator session to the Providers page", () => {
+    const html = view(adminSession)
+    const plain = html.replace(/<[^>]+>/g, "")
+    expect(plain).toContain("Claude Code needs a model that supports Anthropic Messages. Add one on the Providers page.")
+    expect(html).toMatch(/<a[^>]*href="\/vendors"[^>]*>Providers<\/a>/)
+    expect(html).not.toContain("Ask your administrator")
+  })
+
+  it("renders the administrator and member guidance in Chinese", () => {
+    const admin = view(adminSession, "zh-CN")
+    expect(admin.replace(/<[^>]+>/g, "")).toContain("Claude Code 需要支持 Anthropic Messages 的模型，请在「供应商」页面添加。")
+    expect(admin).toMatch(/<a[^>]*href="\/vendors"[^>]*>供应商<\/a>/)
+    expect(admin).not.toContain("请联系管理员")
+    const member = view(memberSession, "zh-CN")
+    expect(member).toContain("Claude Code 需要支持 Anthropic Messages 的模型，请联系管理员开通。")
+    expect(member).not.toContain("「供应商」页面")
   })
 })

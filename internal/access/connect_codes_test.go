@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestConnectCodeOwnershipExpiryAndAuditRollback(t *testing.T) {
 	ctx := context.Background()
 	s := New(&config.Config{Users: map[string]config.User{"alice": {}, "bob": {}}})
-	if err := s.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := s.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
@@ -50,7 +50,7 @@ func TestConnectCodeOwnershipExpiryAndAuditRollback(t *testing.T) {
 func TestConnectAndPortalPersonalKeyRowsMatch(t *testing.T) {
 	ctx := context.Background()
 	s := New(&config.Config{Users: map[string]config.User{"alice": {}}})
-	if err := s.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := s.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
@@ -63,7 +63,7 @@ func TestConnectAndPortalPersonalKeyRowsMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	exchanged, err := s.ExchangeConnectCode(ctx, code, "alice", "exchange-test", "exchange")
-	if events, queryErr := s.QueryAuditEvents(ctx, AuditQuery{Action: "connect_code.exchange"}); queryErr != nil || len(events) != 1 || !strings.HasPrefix(events[0].TargetName, "exchange-test (ptc_") {
+	if events, queryErr := s.QueryAuditEvents(ctx, AuditQuery{Action: "connect_code.exchange"}); queryErr != nil || len(events) != 1 || !strings.HasPrefix(events[0].TargetName, "exchange-test (tla_") {
 		t.Fatalf("the record does not say which key was created: %+v %v", events, queryErr)
 	}
 	if err != nil {
@@ -73,7 +73,7 @@ func TestConnectAndPortalPersonalKeyRowsMatch(t *testing.T) {
 		var kind, scopes string
 		var crc int
 		var noTeam bool
-		if err := s.SQLiteStore().DB().QueryRow(`SELECT principal_kind, scopes_json, crc32_valid, team_id IS NULL FROM api_keys WHERE key_hash=?`, hashKey(secret)).Scan(&kind, &scopes, &crc, &noTeam); err != nil || kind != "human" || scopes != "[]" || crc != 1 || !noTeam {
+		if err := s.SQLiteStore().DB().QueryRow(`SELECT principal_kind, scopes_json, crc32_valid, billing_group_id IS NULL FROM api_keys WHERE key_hash=?`, hashKey(secret)).Scan(&kind, &scopes, &crc, &noTeam); err != nil || kind != "human" || scopes != "[]" || crc != 1 || !noTeam {
 			t.Fatalf("not a standard personal key row: %v", err)
 		}
 		if p, err := s.Authenticate(secret); err != nil || p.User != "alice" {

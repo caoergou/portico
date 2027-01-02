@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 // memberPin issues the pin a successful reply from deploymentID would carry.
@@ -44,7 +44,7 @@ func pinCall(e *env, key, path, body string, header map[string]string) *httptest
 		r.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }
@@ -64,17 +64,17 @@ func TestSessionPinRoundTripReturnsToDeployment(t *testing.T) {
 			t.Fatalf("pin reveals %q: %s", internal, pin)
 		}
 	}
-	served := first.Header().Get("X-Portico-Provider")
+	served := first.Header().Get("X-Tollarch-Provider")
 	hits := map[string]*atomic.Int32{"west-relay": west, "east-relay": east}[served]
 	if hits == nil {
 		t.Fatalf("unexpected supplier %q", served)
 	}
 	// Without a pin the equal-weight pool alternates; with it every turn
 	// returns to the first deployment, under either request header name.
-	for i, name := range []string{"X-Portico-Channel", sessionPinHeader, "X-Portico-Channel"} {
+	for i, name := range []string{"X-Tollarch-Channel", sessionPinHeader, "X-Tollarch-Channel"} {
 		w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{name: pin})
-		if w.Code != http.StatusOK || w.Header().Get("X-Portico-Provider") != served || hits.Load() != int32(i+2) {
-			t.Fatalf("turn %d via %s left the pinned deployment: %d %q west=%d east=%d", i, name, w.Code, w.Header().Get("X-Portico-Provider"), west.Load(), east.Load())
+		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != served || hits.Load() != int32(i+2) {
+			t.Fatalf("turn %d via %s left the pinned deployment: %d %q west=%d east=%d", i, name, w.Code, w.Header().Get("X-Tollarch-Provider"), west.Load(), east.Load())
 		}
 		if w.Header().Get(sessionPinHeader) == "" {
 			t.Fatal("pinned success must renew the pin")
@@ -124,16 +124,16 @@ func TestSessionPinRejectionsAreUniform(t *testing.T) {
 		header     map[string]string
 		advance    time.Duration
 	}{
-		{"tampered", pinChat, map[string]string{"X-Portico-Channel": string(tampered)}, 0},
-		{"expired", pinChat, map[string]string{"X-Portico-Channel": expired}, sessionPinTTL + time.Second},
-		{"foreign_member", pinChat, map[string]string{"X-Portico-Channel": memberPin(t, e, "kd", "pool", "west-deployment")}, 0},
-		{"foreign_model", pinChat, map[string]string{"X-Portico-Channel": memberPin(t, e, "kb", "other-pool", "west-deployment")}, 0},
-		{"unknown_deployment", pinChat, map[string]string{"X-Portico-Channel": "ghost-deployment"}, 0},
-		{"member_raw_deployment", pinChat, map[string]string{"X-Portico-Channel": "west-deployment"}, 0},
-		{"supplier_id", pinChat, map[string]string{"X-Portico-Channel": "west-relay"}, 0},
-		{"malformed", pinChat, map[string]string{"X-Portico-Channel": "pp1.!!"}, 0},
-		{"filter_conflict", `{"model":"pool","messages":[{"role":"user","content":"hi"}],"provider":{"only":["east-relay"]}}`, map[string]string{"X-Portico-Channel": valid}, 0},
-		{"headers_disagree", pinChat, map[string]string{"X-Portico-Channel": valid, sessionPinHeader: memberPin(t, e, "kb", "pool", "east-deployment")}, 0},
+		{"tampered", pinChat, map[string]string{"X-Tollarch-Channel": string(tampered)}, 0},
+		{"expired", pinChat, map[string]string{"X-Tollarch-Channel": expired}, sessionPinTTL + time.Second},
+		{"foreign_member", pinChat, map[string]string{"X-Tollarch-Channel": memberPin(t, e, "kd", "pool", "west-deployment")}, 0},
+		{"foreign_model", pinChat, map[string]string{"X-Tollarch-Channel": memberPin(t, e, "kb", "other-pool", "west-deployment")}, 0},
+		{"unknown_deployment", pinChat, map[string]string{"X-Tollarch-Channel": "ghost-deployment"}, 0},
+		{"member_raw_deployment", pinChat, map[string]string{"X-Tollarch-Channel": "west-deployment"}, 0},
+		{"supplier_id", pinChat, map[string]string{"X-Tollarch-Channel": "west-relay"}, 0},
+		{"malformed", pinChat, map[string]string{"X-Tollarch-Channel": "pp1.!!"}, 0},
+		{"filter_conflict", `{"model":"pool","messages":[{"role":"user","content":"hi"}],"provider":{"only":["east-relay"]}}`, map[string]string{"X-Tollarch-Channel": valid}, 0},
+		{"headers_disagree", pinChat, map[string]string{"X-Tollarch-Channel": valid, sessionPinHeader: memberPin(t, e, "kb", "pool", "east-deployment")}, 0},
 	}
 	var reference, referenceRow string
 	for _, tc := range cases {
@@ -145,7 +145,7 @@ func TestSessionPinRejectionsAreUniform(t *testing.T) {
 				Error struct{ Code, Message, RequestID string } `json:"error"`
 			}
 			_ = json.Unmarshal(w.Body.Bytes(), &env)
-			if w.Code != http.StatusBadRequest || env.Error.Code != "invalid_session_pin" || w.Header().Get("X-Portico-Request-Id") == "" || west.Load()+east.Load() != before {
+			if w.Code != http.StatusBadRequest || env.Error.Code != "invalid_session_pin" || w.Header().Get("X-Tollarch-Request-Id") == "" || west.Load()+east.Load() != before {
 				t.Fatalf("want uniform 400 invalid_session_pin with no egress: %d west=%d east=%d %s", w.Code, west.Load(), east.Load(), w.Body)
 			}
 			for _, v := range tc.header {
@@ -166,7 +166,7 @@ func TestSessionPinRejectionsAreUniform(t *testing.T) {
 			// INV-05: the refusal is traceable by its request ID. The row has
 			// one shape for every kind and holds no submitted header value.
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			if len(rows) != 1 || rows[0].RequestID != id || rows[0].Status != "error" || len(rows[0].Attempts) != 0 {
 				t.Fatalf("missing rejection row for %s: %+v", id, rows)
 			}
@@ -188,7 +188,7 @@ func TestSessionPinRejectionsAreUniform(t *testing.T) {
 	}
 	clock = time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC).Add(sessionPinTTL - time.Second)
 	before := west.Load()
-	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": expired}); w.Code != http.StatusOK || west.Load() != before+1 {
+	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": expired}); w.Code != http.StatusOK || west.Load() != before+1 {
 		t.Fatalf("a pin is valid until it expires: %d %s", w.Code, w.Body)
 	}
 }
@@ -197,20 +197,20 @@ func TestSessionPinAdminRawDeploymentAndHint(t *testing.T) {
 	e := setup(t)
 	west, east := pinPool(t, e, chatAPI)
 	for i := 1; i <= 2; i++ {
-		w := pinCall(e, "ka", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": "east-deployment"})
+		w := pinCall(e, "ka", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": "east-deployment"})
 		if w.Code != http.StatusOK || east.Load() != int32(i) || west.Load() != 0 {
 			t.Fatalf("admin raw deployment pin: %d west=%d east=%d", w.Code, west.Load(), east.Load())
 		}
 	}
 	for _, value := range []string{"ghost-deployment", "east-relay"} {
-		if w := pinCall(e, "ka", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": value}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_session_pin") {
+		if w := pinCall(e, "ka", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": value}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_session_pin") {
 			t.Fatalf("admin pin %q must name a deployment of this model: %d %s", value, w.Code, w.Body)
 		}
 	}
 	// Static models have no deployments to pin; the request is refused as
 	// invalid (the managed-model hint is console-only) and nothing is sent.
 	before := len(mustLedgerRecent(t, e.g.Ledger, "bob", 10))
-	static := pinCall(e, "kb", "/v1/chat/completions", `{"model":"echo","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"X-Portico-Channel": memberPin(t, e, "kb", "pool", "west-deployment")})
+	static := pinCall(e, "kb", "/v1/chat/completions", `{"model":"echo","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"X-Tollarch-Channel": memberPin(t, e, "kb", "pool", "west-deployment")})
 	if static.Code != http.StatusBadRequest || !strings.Contains(static.Body.String(), `"code": "invalid_request"`) || west.Load()+east.Load() != 2 || len(mustLedgerRecent(t, e.g.Ledger, "bob", 10)) != before {
 		t.Fatalf("a pin on a static model must be refused before egress: %d %s", static.Code, static.Body)
 	}
@@ -228,18 +228,18 @@ func TestSessionPinRequiredForBoundHistoryUnderOneSupplier(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "session_pin_required") || !strings.Contains(w.Body.String(), sessionPinHeader) || first.Load()+second.Load() != 0 {
 		t.Fatalf("only:[supplier] satisfied bound history: %d first=%d second=%d %s", w.Code, first.Load(), second.Load(), w.Body)
 	}
-	if rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1); len(rows) != 1 || rows[0].RequestID != w.Header().Get("X-Portico-Request-Id") || len(rows[0].Attempts) != 0 {
+	if rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1); len(rows) != 1 || rows[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") || len(rows[0].Attempts) != 0 {
 		t.Fatalf("session_pin_required refusal is not traceable: %+v", rows)
 	}
 	zh := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body))
 	zh.Header.Set("Authorization", "Bearer kb")
 	zh.Header.Set("Accept-Language", "zh")
 	zw := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(zw, zh)
+	e.requestHandler().ServeHTTP(zw, zh)
 	if zw.Code != http.StatusBadRequest || !strings.Contains(zw.Body.String(), "带上那次回复的 "+sessionPinHeader) {
 		t.Fatalf("missing Chinese pin guidance: %s", zw.Body)
 	}
-	w = pinCall(e, "kb", "/v1/messages", body, map[string]string{"X-Portico-Channel": memberPin(t, e, "kb", "pool", "second-deployment")})
+	w = pinCall(e, "kb", "/v1/messages", body, map[string]string{"X-Tollarch-Channel": memberPin(t, e, "kb", "pool", "second-deployment")})
 	if w.Code != http.StatusOK || first.Load() != 0 || second.Load() != 1 {
 		t.Fatalf("pinned bound history: %d first=%d second=%d %s", w.Code, first.Load(), second.Load(), w.Body)
 	}
@@ -258,13 +258,13 @@ func TestSessionPinDoesNotOutliveGrant(t *testing.T) {
 		t.Fatalf("grant: %d", code)
 	}
 	pin := memberPin(t, e, "kc", "pool", "west-deployment")
-	if w := pinCall(e, "kc", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": pin}); w.Code != http.StatusOK || west.Load() != 1 {
+	if w := pinCall(e, "kc", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": pin}); w.Code != http.StatusOK || west.Load() != 1 {
 		t.Fatalf("granted pinned call: %d %s", w.Code, w.Body)
 	}
 	if ok, err := revokeGrant(e, "carol", capability); err != nil || !ok {
 		t.Fatalf("revoke: %v %v", ok, err)
 	}
-	if w := pinCall(e, "kc", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": pin}); w.Code != http.StatusForbidden || west.Load()+east.Load() != 1 {
+	if w := pinCall(e, "kc", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": pin}); w.Code != http.StatusForbidden || west.Load()+east.Load() != 1 {
 		t.Fatalf("pin outlived the grant: %d west=%d east=%d", w.Code, west.Load(), east.Load())
 	}
 }
@@ -315,10 +315,10 @@ func TestSessionPinToleratesSmallClockSkew(t *testing.T) {
 		clock = time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 		return pin
 	}
-	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": issue(2 * time.Second)}); w.Code != http.StatusOK || west.Load() != 1 {
+	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": issue(2 * time.Second)}); w.Code != http.StatusOK || west.Load() != 1 {
 		t.Fatalf("a pin from a clock 2s ahead must verify: %d %s", w.Code, w.Body)
 	}
-	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": issue(sessionPinSkew + time.Second)}); w.Code != http.StatusBadRequest || west.Load() != 1 {
+	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": issue(sessionPinSkew + time.Second)}); w.Code != http.StatusBadRequest || west.Load() != 1 {
 		t.Fatalf("a pin expiring more than 60s beyond the TTL must be refused: %d %s", w.Code, w.Body)
 	}
 }
@@ -337,7 +337,7 @@ func TestSessionPinAfterDeploymentDisabledOrDeleted(t *testing.T) {
 			}
 		}
 	}
-	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": pin}); w.Code != http.StatusServiceUnavailable || west.Load()+east.Load() != 0 {
+	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": pin}); w.Code != http.StatusServiceUnavailable || west.Load()+east.Load() != 0 {
 		t.Fatalf("disabled pinned deployment: %d %s", w.Code, w.Body)
 	}
 	for _, conn := range e.g.listConnections() {
@@ -351,7 +351,7 @@ func TestSessionPinAfterDeploymentDisabledOrDeleted(t *testing.T) {
 			}
 		}
 	}
-	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Channel": pin}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_session_pin") || west.Load()+east.Load() != 0 {
+	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Channel": pin}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_session_pin") || west.Load()+east.Load() != 0 {
 		t.Fatalf("pinned deployment left the model: %d %s", w.Code, w.Body)
 	}
 }
@@ -366,8 +366,8 @@ func TestKeyringHierarchyWithoutOIDC_AndRotation(t *testing.T) {
 	k1 := base64.StdEncoding.EncodeToString(raw1)
 	k2 := base64.StdEncoding.EncodeToString(raw2)
 
-	// No OIDC, no PORTICO_SESSION_SECRET: two replicas sharing only PORTICO_CREDENTIAL_SEAL_KEYS.
-	t.Setenv("PORTICO_SESSION_SECRET", "")
+	// No OIDC, no TOLLARCH_SESSION_SECRET: two replicas sharing only TOLLARCH_CREDENTIAL_SEAL_KEYS.
+	t.Setenv("TOLLARCH_SESSION_SECRET", "")
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvSealKeys, "k1:"+k1)
 

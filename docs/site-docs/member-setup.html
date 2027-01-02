@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,25 +48,25 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Set up Cursor or a CLI, request a service account and check usage.">
-  <title>Connect people and service accounts — Portico Docs</title>
-  <link rel="canonical" href="https://eric.run.place/portico/site-docs/member-setup.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
-  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/member-setup.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/member-setup.html">
+  <title>Connect people and service accounts — Tollarch Docs</title>
+  <link rel="canonical" href="https://tollarch.itseric.dev/site-docs/member-setup.html">
+  <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://tollarch.itseric.dev/site-docs/member-setup.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://tollarch.itseric.dev/zh/site-docs/member-setup.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/member-setup.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/member-setup.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -77,7 +77,7 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html" class="active">Connect people and service accounts</a></li>
           <li><a href="shared-budget.html">Check a shared budget</a></li>
@@ -87,6 +87,8 @@
         <p class="nav-group-title">Operations</p>
         <ul class="nav-list">
           <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="coding-budget.html">Claude Code and Codex budgets</a></li>
+          <li><a href="agent-budget.html">Stop repeated charges</a></li>
           <li><a href="inspect-request.html">Investigate a request</a></li>
           <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
           <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
@@ -96,7 +98,11 @@
         <p class="nav-group-title">Evaluate</p>
         <ul class="nav-list">
           <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="facts.html">Tollarch at a glance</a></li>
+          <li><a href="faq.html">Frequently asked questions</a></li>
           <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="litellm-alternative.html">A LiteLLM migration trial</a></li>
+          <li><a href="gateway-trial.html">Compare four gateways</a></li>
           <li><a href="roadmap.html">Roadmap</a></li>
           <li><a href="known-limitations.html">Known limitations</a></li>
         </ul>
@@ -111,12 +117,12 @@
       </div>
     </aside>
     <article class="docs-article task-guide">
-      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/member-setup.md">Markdown</a></div>
+      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/member-setup.md">Markdown</a></div>
       <h1 id="connect-a-teammate-or-a-service-account">Connect a teammate or a service account</h1>
 <div class="setup-flow" id="choose-the-identity-first">
   <p><a href="#in-the-portal"><strong>Teammate</strong> Personal key</a></p>
   <p><a href="#agent"><strong>Agent</strong> Service account key</a></p>
-  <p><a href="#share-a-budget-with-a-colleague-and-an-agent"><code>portico/research</code> <strong>Shared limit for Research</strong></a></p>
+  <p><a href="#share-a-budget-with-a-colleague-and-an-agent"><code>tollarch/research</code> <strong>Shared limit for Research</strong></a></p>
 </div>
 
 <h2 id="setup">Setup</h2>
@@ -127,10 +133,10 @@
 <p><a id="teammate-client-setup-pick-a-client-copy"></a></p>
 <p><a id="in-the-portal"></a></p>
 <p>Open the invitation. If prompted, enter a password → <strong>Set password &amp; enter</strong>. For single sign-on, choose <strong>Continue with your organization</strong>.</p>
-<p>Open <strong>Client setup</strong> and choose your client. In step 2, select <strong>Change</strong> to adjust the model, system or setup method.</p>
+<p>Open <strong>Client setup</strong>. It opens automatically after sign-in if you have no keys or requests. Choose your client. In step 2, select <strong>Change</strong> to adjust the model, system or setup method.</p>
 <ul>
 <li><strong>Cursor</strong> → <a href="#cursor">Set up Cursor manually</a>. You need public HTTPS and three values for Cursor.</li>
-<li><strong>Command line</strong> (if available) → check your system → <strong>Copy</strong> → run in a terminal. New to the CLI? Choose <strong>Install it first</strong>. If prompted, verify the device and code → <strong>Allow</strong>.</li>
+<li><strong>Command line</strong> (if available) → check your system → <strong>Copy</strong> → run in a terminal. If no computer is signed in, copy the install command first. When the browser opens, verify the device and code → <strong>Allow</strong> → follow the steps on that page.</li>
 <li><strong>SDK or curl</strong> → <a href="#sdk-key">Create a personal key</a>.</li>
 </ul>
 <p><strong>Requests may cost money.</strong> Send a short message with the selected model. In <strong>My usage</strong>, look for <strong>Succeeded</strong> at that time.</p>
@@ -169,7 +175,7 @@
 <li>Reuse a model or open <strong>Providers</strong> → <a href="connect-provider.html"><strong>Add provider</strong></a>. Check the destination and proxy before using a provider key approved for shared access.</li>
 <li>Select <strong>Fetch models</strong> if available. Choose a priced Chat Completions model subject to limits. Under <strong>Open to groups</strong>, keep only approved groups including Research.</li>
 <li><strong>The test may cost money.</strong> Select <strong>Save and test</strong>. Check that it passes and the model is enabled.</li>
-<li>For the example below, select <strong>Models</strong> → <strong>Fixed model names</strong> → <strong>Add fixed model name</strong> → enter <code>portico/research</code> → select the target → <strong>Bind model</strong>.</li>
+<li>For the example below, select <strong>Models</strong> → <strong>Fixed model names</strong> → <strong>Add fixed model name</strong> → enter <code>tollarch/research</code> → select the target → <strong>Bind model</strong>.</li>
 <li><strong>Groups &amp; limits</strong> → select <strong>No models</strong> or the count under <strong>Models</strong> for Research → check the target → <strong>Save</strong>.</li>
 </ul>
 </details>
@@ -180,7 +186,7 @@
 <p><a id="approve-account"></a></p>
 <ul>
 <li><strong>Existing teammate</strong> → <strong>Members</strong> → select their name → <strong>Manage</strong> next to groups → <strong>Add group…</strong> → Research. Changes apply immediately. Organization users must sign in once first.</li>
-<li><strong>New password user</strong> → <strong>Members</strong> → <strong>Invite</strong> → enter email and select the group → <strong>Create invite link</strong> → <strong>Copy link</strong>. Share it privately.</li>
+<li><strong>New password user</strong> → <strong>Members</strong> → <strong>Invite</strong> → enter email and select the group. The panel shows how many models the group can use and the limit for each member; to change that limit without leaving the panel, select <strong>Set limit for each member</strong> and save (the group cannot be switched while its limit edits are unsaved). Then select <strong>Create invite link</strong> (the link is copied automatically; if the browser blocks copying, select <strong>Copy link</strong>). Share it privately.</li>
 <li><strong>Service accounts</strong> → <strong>Review</strong> → select Research → <strong>Approve and create</strong>. The applicant becomes the owner. Applicants cannot approve their own requests.</li>
 <li>To own the account yourself as an admin, select <strong>New service account</strong> → enter a name and group → <strong>Create service account</strong>.</li>
 </ul>
@@ -189,10 +195,10 @@
 </details>
 </details>
 <h2 id="search-through-the-gateway">Search through the gateway</h2>
-<p>Send the same <code>X-Portico-Session-Id</code> on model calls and searches to see their combined cost in <strong>Task sessions</strong>. Pausing that session stops new searches too.</p>
-<p>If your group has <code>tool:web-search</code> and an administrator configured a search provider, send <code>{"query":"example"}</code> to <code>POST /v1/search</code> with your key. A search can cost money. A key’s model list does not restrict search, but its spending limit applies. Portico reserves the maximum charge under each applicable limit and settles the actual cost. If the outcome is unknown, check the request ID before trying again.</p>
-<p>When a spending limit applies, Portico refuses provider-hosted search with <code>400 request_cost_unbounded</code>, even with <code>max_uses</code>. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use <code>POST /v1/search</code> with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search.</p>
-<p>Portico prices Anthropic <code>web_search_20250305</code> and <code>web_search_20260209</code> and OpenAI Responses <code>web_search</code> on direct USD routes. Other versions, including <code>web_search_20260318</code> and <code>web_search_preview</code>, have no price in Portico. When only the search fee is missing, <code>portico usage</code> shows “Search fee not included” beside the amount.</p>
+<p>Send the same <code>X-Tollarch-Session-Id</code> on model calls and searches to see their combined cost in <strong>Task sessions</strong>. Pausing that session stops new searches too.</p>
+<p>If your group has <code>tool:web-search</code> and an administrator configured a search provider, send <code>{"query":"example"}</code> to <code>POST /v1/search</code> with your key. A search can cost money. A key’s model list does not restrict search, but its spending limit applies. Tollarch reserves the maximum charge under each applicable limit and settles the actual cost. If the outcome is unknown, check the request ID before trying again.</p>
+<p>When a spending limit applies, Tollarch allows recognized, priced, same-protocol provider-hosted search using bounded pessimistic holds (<code>max_uses</code> or <code>max_tool_calls</code> capped automatically when omitted). Unpriced relays, automatic search models, mixed tools, cross-protocol requests, and non-wire-capped tools under <code>hosted_search.strict_zero_overdraft: true</code> are refused with <code>400 request_cost_unbounded</code>. Use <code>POST /v1/search</code> with a group grant for lower cost, cross-model use, or failover.</p>
+<p>Tollarch includes built-in prices for direct Anthropic (<code>web_search_20250305</code>, <code>web_search_20260209</code>, <code>web_search_20260318</code>), OpenAI Responses (<code>web_search</code>), DeepSeek Responses (<code>web_search</code>, explicit <code>$0</code>), Gemini (<code>google_search</code>, per query), and Bailian China (<code>enable_search</code>, CNY). Administrators can also set <code>rate_card.search_per_call_microdollars</code>. Unrecognized versions such as <code>web_search_preview</code> have no built-in price. When only the search fee is missing, <code>tollarch usage</code> shows “Search fee not included” beside the amount.</p>
 <p>In <strong>Members</strong>, open the model permissions of a group, change <strong>Web search</strong> and save. Only the configuration file can withdraw a grant it supplies. In the demo Alice can see the Weekly report service account’s search in <strong>Request records</strong>. Bob’s own usage excludes that cost.</p>
 <h2 id="verification-and-help">Verification and help</h2>
 <details>
@@ -201,22 +207,22 @@
 </summary>
 <p><a id="check-both-callers"></a></p>
 <p>Already using a client? <a href="limits-and-billing.html#verify-in-console">Verify access and both charges in the console</a>. The steps below use curl.</p>
-<p><strong>Verify both callers with client requests.</strong> Admin tests can cost money. Portico lists those costs separately and excludes them from the shared group limit.</p>
+<p><strong>Verify both callers with client requests.</strong> Admin tests can cost money. Tollarch lists those costs separately and excludes them from the shared group limit.</p>
 <ol>
-<li>Note Research usage in <strong>Groups &amp; limits</strong>. Set <code>PORTICO_API_KEY</code> separately for each caller with its own key.</li>
-<li>Replace the example address with the public gateway address. Run once per caller. <strong>Each call may cost money.</strong> Save both <code>X-Portico-Request-Id</code> values.</li>
+<li>Note Research usage in <strong>Groups &amp; limits</strong>. Set <code>TOLLARCH_API_KEY</code> separately for each caller with its own key.</li>
+<li>Replace the example address with the public gateway address. Run once per caller. <strong>Each call may cost money.</strong> Save both <code>X-Tollarch-Request-Id</code> values.</li>
 </ol>
-<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$PORTICO_API_KEY&quot; |
+<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$TOLLARCH_API_KEY&quot; |
   curl -q -sS -i -H @- -H 'Content-Type: application/json' \
     https://ai.example.com/v1/chat/completions \
-    -d '{&quot;model&quot;:&quot;portico/research&quot;,&quot;max_tokens&quot;:32,
+    -d '{&quot;model&quot;:&quot;tollarch/research&quot;,&quot;max_tokens&quot;:32,
          &quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply OK&quot;}]}'
 </code></pre>
 <ol start="3">
-<li><strong>Request records</strong> → <strong>Individual requests</strong> → paste the full ID → <strong>Enter</strong>. <a href="inspect-request.html">Check both records</a> for a successful <strong>Client request</strong> to <code>portico/research</code>, one by the teammate and one by Weekly research.</li>
+<li><strong>Request records</strong> → <strong>Individual requests</strong> → paste the full ID → <strong>Enter</strong>. <a href="inspect-request.html">Check both records</a> for a successful <strong>Client request</strong> to <code>tollarch/research</code>, one by the teammate and one by Weekly research.</li>
 <li>Refresh <strong>Groups &amp; limits</strong>. With the same period, currency and members, no other calls and no outstanding holds, <strong>the increase equals both settled charges combined</strong>.</li>
 </ol>
-<p><strong>Several requests in one run?</strong> The client sends the same <a href="inspect-request.html#trace-one-run-of-a-job"><code>X-Portico-Run-Id</code></a> for that run. The gateway returns a separate <code>X-Portico-Request-Id</code> for each request.</p>
+<p><strong>Several requests in one run?</strong> The client sends the same <a href="inspect-request.html#trace-one-run-of-a-job"><code>X-Tollarch-Run-Id</code></a> for that run. The gateway returns a separate <code>X-Tollarch-Request-Id</code> for each request.</p>
 <p><strong>Rounded amount?</strong></p>
 <ul>
 <li>For a monthly limit, read <code>GET /admin/api/budget-pools/{group}</code> before and after the calls.</li>
@@ -276,7 +282,7 @@
 <h4 id="command-line-install-and-sign-in">Command line · Install and sign in</h4>
 </summary>
 <p><a id="command-line"></a></p>
-<p>Under <strong>Command line</strong>, select <strong>Install it first</strong> → <strong>Copy</strong> on <code>/cli</code>. If there’s no download for your system, <a href="#manual-setup">use manual setup</a>.</p>
+<p>In <strong>Client setup</strong>, step 2 starts with the install command while no computer is signed in: select <strong>Copy</strong>. For another computer, select <strong>Install it first</strong> → <strong>Copy</strong> on <code>/cli</code>. If there’s no download for your system, <a href="#manual-setup">use manual setup</a>.</p>
 <p>Replace <code>https://ai.example.com</code> with your gateway URL.</p>
 <p><strong>macOS / Linux</strong></p>
 <pre><code class="language-sh">curl -fsS https://ai.example.com/install.sh | sh
@@ -287,11 +293,12 @@
 <ol>
 <li>Open the one-time link from the terminal within 10 minutes. Over SSH, open it on another computer.</li>
 <li>Check the computer and code. Select <strong>Allow</strong> only for a sign-in you started. If unsure, select <strong>Deny</strong>.</li>
-<li>Type <code>y</code> for each client to configure or select <strong>Back to Client setup</strong> to keep your choices.</li>
+<li>Return to the terminal. Type <code>y</code> when asked to set up your client. If you skipped the client or want to use the selected model, expand <strong>Optional setup</strong> in <strong>Client setup</strong> and run the <code>tollarch setup</code> command.</li>
+<li>Keep the approval page open. It checks for a successful model request with the new computer key. If you have not sent one yet, open that client and send a message. <strong>This may cost money.</strong> For other settings, select <strong>Choose another client or model</strong>.</li>
 </ol>
 <ul>
 <li>Your key stays private in your user configuration directory. The terminal never prints it.</li>
-<li><code>portico</code> backs up each client and writes the same key to its files. New terminals need no extra variables.</li>
+<li><code>tollarch</code> backs up each client and writes the same key to its files. New terminals need no extra variables.</li>
 <li>For a manual download, select <strong>Other ways to install</strong>.</li>
 </ul>
 </details>
@@ -303,9 +310,9 @@
 <ol>
 <li><strong>Client setup</strong> → choose your client → <strong>Change</strong> → <strong>Ask an assistant</strong> → <strong>Copy</strong>. Paste the prompt with your model and tier settings. <strong>Keep keys and codes out of chat.</strong></li>
 <li>Ask it to read <code>/connect/agent.md</code> on the gateway in the prompt and preview changes with <code>--dry-run</code>. Check the device and code before approving your own sign-in.</li>
-<li><strong>Tests may cost money.</strong> On approval, the assistant uses <code>portico</code> to back up and apply settings, runs a short test and shows how to undo changes.</li>
+<li><strong>Tests may cost money.</strong> On approval, the assistant uses <code>tollarch</code> to back up and apply settings, runs a short test and shows how to undo changes.</li>
 </ol>
-<p>Copy <strong>To undo it later</strong> to restore settings. For Cursor or systems without a <code>portico</code> download, the wizard shows <strong>Manual setup</strong> directly.</p>
+<p>Copy <strong>To undo it later</strong> to restore settings. For Cursor or systems without a <code>tollarch</code> download, the wizard shows <strong>Manual setup</strong> directly.</p>
 </details>
 <details>
 <summary>
@@ -313,7 +320,8 @@
 </summary>
 <p><a id="manual-setup"></a></p>
 <p>Choose your client in <strong>Client setup</strong>. If needed, select <strong>Change</strong> → <strong>Manual setup</strong>.</p>
-<p><strong>Saved key</strong> → Replace <code>YOUR_PORTICO_API_KEY</code> on the client computer.</p>
+<p><strong>New key from Personal keys</strong> → <strong>Copy and set up a client</strong> opens <strong>Client setup</strong> with the new key in the command or configuration.</p>
+<p><strong>Key you saved earlier</strong> → Replace <code>YOUR_TOLLARCH_API_KEY</code> on the client computer.</p>
 <table>
 <thead>
 <tr>
@@ -338,11 +346,11 @@
 <ul>
 <li><strong>Command</strong> → Run it in your terminal, then save the settings in the file shown.</li>
 <li><strong>Config</strong> → Paste it in the client.</li>
-<li><strong>The full key appears once.</strong> If copying fails, select <strong>Retry copy</strong> or save the text by hand before hiding it or leaving.</li>
+<li><strong>The full key appears once.</strong> Changing clients, models or systems keeps it in memory. Return to the client where you created it to copy it again. Hiding the key, leaving the page or reloading clears it. If copying fails, select <strong>Retry copy</strong> or save the text by hand before hiding it or leaving.</li>
 </ul>
 <p><strong>Personal keys</strong> (<code>/keys</code>) → <strong>Create key</strong> suggests this computer’s name. Optionally set expiry, models, spending limit (display currency) or source addresses.</p>
 <p>Check last use (time, client, address), monthly requests, spend and limits. Select a key name for its requests in <strong>My usage</strong>.</p>
-<p>Open the row menu → <strong>Replace</strong> → choose when to <strong>Revoke the old key</strong> → <strong>Replace key</strong>. Update clients before the old key expires.</p>
+<p>Open the row menu → <strong>Replace</strong> → choose when to <strong>Revoke the old key</strong> → <strong>Replace key</strong>. If you choose <strong>Immediately</strong>, the old key stops working at once. Otherwise, update clients before the grace period ends. Replacing the key again ends the previous grace period.</p>
 </details>
 <details>
 <summary>
@@ -350,9 +358,9 @@
 </summary>
 <p><a id="check-the-setup"></a></p>
 <ul>
-<li><strong>Claude Code, Codex and Cursor</strong> support automatic checks. Select <strong>Start checking</strong> if needed, keep the page visible and send a message within 10 minutes.</li>
+<li><strong>Claude Code, Codex and Cursor</strong> support automatic checks. Select <strong>Start checking</strong> if needed, keep the page visible and send a message within 10 minutes. After that, select <strong>Keep checking</strong> to go on.</li>
 <li>With <strong>Command line</strong> or <strong>Ask an assistant</strong>, open the new request to check which key the client used.</li>
-<li>In <strong>Manual setup</strong>, test with the key you just created. Select your key under <strong>Verify setup</strong>. If you see a previous success, select <strong>Check a new request</strong>.</li>
+<li>In <strong>Manual setup</strong>, the check uses the new key automatically. If asked, choose your saved key under <strong>Verify setup</strong>. If you see a previous success, select <strong>Check a new request</strong>.</li>
 <li>In <strong>My usage</strong>, match the time, client and model. Look for the original fixed model name even if a backup answered. <strong>Used before</strong> marks a past success.</li>
 <li>Missing a model? Ask an administrator to check group access. See <strong>Models &amp; limits → Your models</strong> (<code>/connect</code>) for status, capabilities and context window.</li>
 <li>Input and output rates are per million tokens. A dash means unknown. Only zero means free.</li>
@@ -372,41 +380,41 @@
 <tbody>
 <tr>
 <td>Sign in again</td>
-<td><code>portico login</code></td>
+<td><code>tollarch login</code></td>
 </tr>
 <tr>
 <td>Set up Claude Code</td>
-<td><code>portico setup claude</code></td>
+<td><code>tollarch setup claude</code></td>
 </tr>
 <tr>
 <td>Choose a model</td>
-<td><code>portico setup claude --model 'claude-sonnet-4-5'</code></td>
+<td><code>tollarch setup claude --model 'claude-sonnet-4-5'</code></td>
 </tr>
 <tr>
 <td>Check remaining limits and which applies first</td>
-<td><code>portico status</code></td>
+<td><code>tollarch status</code></td>
 </tr>
 <tr>
 <td>Check monthly spend and recent requests</td>
-<td><code>portico usage</code></td>
+<td><code>tollarch usage</code></td>
 </tr>
 <tr>
 <td>List models and prices</td>
-<td><code>portico models</code></td>
+<td><code>tollarch models</code></td>
 </tr>
 <tr>
 <td>Restore settings</td>
-<td><code>portico reset claude</code></td>
+<td><code>tollarch reset claude</code></td>
 </tr>
 <tr>
 <td>Update the tool</td>
-<td><code>portico update</code></td>
+<td><code>tollarch update</code></td>
 </tr>
 </tbody>
 </table>
 <ul>
 <li><strong>Preview</strong> — Add <code>--dry-run</code> to see the model, address and file changes without writing them.</li>
-<li><strong>Default model</strong> — Your last compatible choice, then a fixed name like <code>portico/coding</code>, then a non-lightweight model. The portal uses the same recommendations.</li>
+<li><strong>Default model</strong> — Your last compatible choice, then a fixed name like <code>tollarch/coding</code>, then a non-lightweight model. The portal uses the same recommendations.</li>
 <li><strong>Test</strong> — Running the command after <code>Verify:</code> sends one short request that may cost money.</li>
 </ul>
 </details>
@@ -446,15 +454,15 @@
 <p><strong>Repair an older version</strong></p>
 <ul>
 <li>Asked for a connect code? Run the installer again. Existing keys and settings stay in place.</li>
-<li>For broken Codex, Pi, Gemini CLI or <code>dsh</code> settings, run <code>portico update</code> and repeat the original setup command with any previous <code>--model</code> choice.</li>
+<li>For broken Codex, Pi, Gemini CLI or <code>dsh</code> settings, run <code>tollarch update</code> and repeat the original setup command with any previous <code>--model</code> choice.</li>
 <li>Missing change records or manual edits can trigger a <code>--force</code> prompt. Check the backup and save your edits first. <code>reset</code> restores files to their state before setup.</li>
 </ul>
 <p><strong>Remove</strong></p>
 <ol>
-<li>Run <code>portico reset --all</code> to restore all clients and delete the local key. Under <strong>Personal keys</strong>, select <strong>Revoke</strong> for <code>&lt;computer&gt;-portico</code>.</li>
-<li>Delete <code>~/.local/bin/portico</code> or <code>%LOCALAPPDATA%\Portico\bin\portico.exe</code>.</li>
-<li>If the installer changed <code>PATH</code>, remove <code># Added by the portico installer</code> and the next line from each listed profile. Include login profiles for Bash on Linux.</li>
-<li>On Windows, remove <code>%LOCALAPPDATA%\Portico\bin</code> from your user <code>Path</code>.</li>
+<li>Run <code>tollarch reset --all</code> to restore all clients and delete the local key. Under <strong>Personal keys</strong>, select <strong>Revoke</strong> for <code>&lt;computer&gt;-tollarch</code>.</li>
+<li>Delete <code>~/.local/bin/tollarch</code> or <code>%LOCALAPPDATA%\Tollarch\bin\tollarch.exe</code>.</li>
+<li>If the installer changed <code>PATH</code>, remove <code># Added by the tollarch installer</code> and the next line from each listed profile. Include login profiles for Bash on Linux.</li>
+<li>On Windows, remove <code>%LOCALAPPDATA%\Tollarch\bin</code> from your user <code>Path</code>.</li>
 </ol>
 </details>
 </details>
@@ -468,18 +476,18 @@
 <h4 id="claude-code-settingsjson">Claude Code · settings.json</h4>
 </summary>
 <p><a id="claude-code"></a></p>
-<p>Run <code>portico setup claude</code>. For manual setup, merge <code>env</code> into <code>~/.claude/settings.json</code> and restart Claude Code. The Messages URL <strong>omits <code>/v1</code></strong>.</p>
+<p>Run <code>tollarch setup claude</code>. For manual setup, merge <code>env</code> into <code>~/.claude/settings.json</code> and restart Claude Code. The Messages URL <strong>omits <code>/v1</code></strong>.</p>
 <pre><code class="language-json">{
   &quot;env&quot;: {
     &quot;ANTHROPIC_BASE_URL&quot;: &quot;https://ai.example.com&quot;,
-    &quot;ANTHROPIC_AUTH_TOKEN&quot;: &quot;ptc_...&quot;,
+    &quot;ANTHROPIC_AUTH_TOKEN&quot;: &quot;tla_...&quot;,
     &quot;ANTHROPIC_MODEL&quot;: &quot;claude-sonnet-4-5&quot;
   }
 }
 </code></pre>
-<p>Or set <code>PORTICO_API_KEY</code> and launch from the terminal.</p>
+<p>Or set <code>TOLLARCH_API_KEY</code> and launch from the terminal.</p>
 <pre><code class="language-sh">ANTHROPIC_BASE_URL='https://ai.example.com' \
-ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot; \
+ANTHROPIC_API_KEY=&quot;$TOLLARCH_API_KEY&quot; \
 claude --model claude-sonnet-4-5
 </code></pre>
 </details>
@@ -488,30 +496,30 @@ claude --model claude-sonnet-4-5
 <h4 id="codex-configtoml">Codex · config.toml</h4>
 </summary>
 <p><a id="codex"></a></p>
-<p><strong>Automatic setup</strong> — On Codex 0.118 or later, run <code>portico setup codex</code> to update <code>config.toml</code>, then run <code>codex</code>.</p>
+<p><strong>Automatic setup</strong> — On Codex 0.118 or later, run <code>tollarch setup codex</code> to update <code>config.toml</code>, then run <code>codex</code>.</p>
 <p><strong>Manual setup</strong> — Requires Codex 0.134 or later. On Windows, copy the commands from <strong>Client setup</strong>. On macOS or Linux, save the key first.</p>
-<pre><code class="language-sh">(umask 077; mkdir -p ~/.codex &amp;&amp; touch ~/.codex/portico.env &amp;&amp; chmod 600 ~/.codex/portico.env &amp;&amp;
-  printf 'export PORTICO_API_KEY=%s\n' 'ptc_...' &gt; ~/.codex/portico.env)
+<pre><code class="language-sh">(umask 077; mkdir -p ~/.codex &amp;&amp; touch ~/.codex/tollarch.env &amp;&amp; chmod 600 ~/.codex/tollarch.env &amp;&amp;
+  printf 'export TOLLARCH_API_KEY=%s\n' 'tla_...' &gt; ~/.codex/tollarch.env)
 </code></pre>
-<p>Create <code>~/.codex/portico.config.toml</code>. The Responses URL <strong>includes <code>/v1</code></strong>. The <code>auth</code> command reads the key automatically.</p>
+<p>Create <code>~/.codex/tollarch.config.toml</code>. The Responses URL <strong>includes <code>/v1</code></strong>. The <code>auth</code> command reads the key automatically.</p>
 <pre><code class="language-toml">model = &quot;gpt-5.4&quot;
-model_provider = &quot;portico&quot;
+model_provider = &quot;tollarch&quot;
 web_search = &quot;disabled&quot;
 
-[model_providers.portico]
-name = &quot;Portico&quot;
+[model_providers.tollarch]
+name = &quot;Tollarch&quot;
 base_url = &quot;https://ai.example.com/v1&quot;
 wire_api = &quot;responses&quot;
 
-[model_providers.portico.auth]
+[model_providers.tollarch.auth]
 command = &quot;sh&quot;
-args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/portico.env\&quot; &amp;&amp; printf %s \&quot;$PORTICO_API_KEY\&quot;&quot;]
+args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/tollarch.env\&quot; &amp;&amp; printf %s \&quot;$TOLLARCH_API_KEY\&quot;&quot;]
 </code></pre>
-<p>Remove any old <code>[profiles.portico]</code> section from <code>config.toml</code>. Run <code>codex --profile portico</code>.</p>
+<p>Remove any old <code>[profiles.tollarch]</code> section from <code>config.toml</code>. Run <code>codex --profile tollarch</code>.</p>
 <ul>
 <li><strong>Models</strong> — Use an authorized OpenAI or Claude model. For non-OpenAI models, use local context compaction.</li>
-<li><strong>400</strong> — When translating to Messages, Portico rejects <code>previous_response_id</code>, <code>conversation</code> and background mode before forwarding.</li>
-<li><strong>Web search</strong> — Off by default. Claude rejects it. Spending limits need predictable maximum costs. Set <code>web_search = "live"</code> only for supported models without a limit. Automatic setup preserves your choice.</li>
+<li><strong>400</strong> — When translating to Messages, Tollarch rejects <code>previous_response_id</code>, <code>conversation</code> and background mode before forwarding.</li>
+<li><strong>Web search</strong> — <code>tollarch setup codex</code> keeps native web search enabled when every route of the selected model supports bounded Responses web search (such as priced direct OpenAI/DeepSeek Responses routes, capped automatically under spending limits), and writes <code>web_search = "disabled"</code> for Claude, cross-protocol, or unpriced routes. Manual setup defaults to <code>web_search = "disabled"</code> for safety; set <code>web_search = "live"</code> for priced direct OpenAI/DeepSeek Responses models or when no spending limit applies. Automatic setup preserves your own manual choice.</li>
 <li><strong>Model list</strong> — <code>codex exec</code> may report <code>failed to refresh available models</code>. This does not affect the request.</li>
 </ul>
 </details>
@@ -555,29 +563,29 @@ args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/portico.env\&quot; &amp;&amp
 <h4 id="opencode-opencodejson">OpenCode · opencode.json</h4>
 </summary>
 <p><a id="opencode"></a></p>
-<p>Run <code>portico setup opencode</code> or merge the <strong>Manual setup</strong> settings into <code>~/.config/opencode/opencode.json</code>.</p>
+<p>Run <code>tollarch setup opencode</code> or merge the <strong>Manual setup</strong> settings into <code>~/.config/opencode/opencode.json</code>.</p>
 </details>
 <details>
 <summary>
 <h4 id="pi-modelsjson">Pi · models.json</h4>
 </summary>
 <p><a id="pi"></a></p>
-<p>Run <code>portico setup pi</code> or merge the <strong>Manual setup</strong> provider into <code>~/.pi/agent/models.json</code>. In Pi, use <code>/model</code> to choose a model.</p>
+<p>Run <code>tollarch setup pi</code> or merge the <strong>Manual setup</strong> provider into <code>~/.pi/agent/models.json</code>. In Pi, use <code>/model</code> to choose a model.</p>
 </details>
 <details>
 <summary>
 <h4 id="deepseek-harness-dsh">DeepSeek Harness (dsh)</h4>
 </summary>
 <p><a id="deepseek-harness"></a></p>
-<p>For <code>dsh</code> 0.3.0 or later, run <code>portico setup dsh</code>. In <strong>Manual setup</strong>, run the command to save the key in <code>~/.dsh/.env</code>, then append the settings to <code>~/.dsh/cordis.patch.yml</code>.</p>
+<p>For <code>dsh</code> 0.3.0 or later, run <code>tollarch setup dsh</code>. In <strong>Manual setup</strong>, run the command to save the key in <code>~/.dsh/.env</code>, then append the settings to <code>~/.dsh/cordis.patch.yml</code>.</p>
 </details>
 <details>
 <summary>
 <h4 id="gemini-cli">Gemini CLI</h4>
 </summary>
 <p><a id="gemini-cli-and-google-genai-sdk"></a></p>
-<p>Run <code>portico setup gemini-cli</code>. For manual setup, add the key and address to <code>~/.gemini/.env</code>. <strong>Omit <code>/v1beta</code></strong>.</p>
-<pre><code class="language-sh">GEMINI_API_KEY=ptc_...
+<p>Run <code>tollarch setup gemini-cli</code>. For manual setup, add the key and address to <code>~/.gemini/.env</code>. <strong>Omit <code>/v1beta</code></strong>.</p>
+<pre><code class="language-sh">GEMINI_API_KEY=tla_...
 GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 </code></pre>
 <p>Merge these settings into <code>~/.gemini/settings.json</code>. <code>chat-base</code> omits <code>topK</code> and thinking settings that cannot be translated for non-Gemini models.</p>
@@ -608,8 +616,8 @@ GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 </summary>
 <p><a id="sdk-key"></a></p>
 <p>For personal API access, select <strong>Personal keys</strong> → <strong>Create key</strong> → enter a name → <strong>Create</strong> → <strong>Copy key</strong>.</p>
-<p>Replace <code>ptc_...</code> in the terminal where you run the examples. <strong>Keep your key out of chat and version control.</strong></p>
-<pre><code class="language-sh">export PORTICO_API_KEY=&quot;ptc_...&quot;
+<p>Replace <code>tla_...</code> in the terminal where you run the examples. <strong>Keep your key out of chat and version control.</strong></p>
+<pre><code class="language-sh">export TOLLARCH_API_KEY=&quot;tla_...&quot;
 </code></pre>
 </details>
 <details>
@@ -617,9 +625,9 @@ GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 <h4 id="openai-sdk-chat-completions">OpenAI SDK · Chat Completions</h4>
 </summary>
 <p><a id="openai-sdk-and-cursor"></a></p>
-<p>Chat Completions and Responses URLs <strong>include <code>/v1</code></strong>. Send <code>Authorization: Bearer ptc_...</code>.</p>
+<p>Chat Completions and Responses URLs <strong>include <code>/v1</code></strong>. Send <code>Authorization: Bearer tla_...</code>.</p>
 <pre><code class="language-sh">export OPENAI_BASE_URL=&quot;https://ai.example.com/v1&quot;
-export OPENAI_API_KEY=&quot;$PORTICO_API_KEY&quot;
+export OPENAI_API_KEY=&quot;$TOLLARCH_API_KEY&quot;
 </code></pre>
 <pre><code class="language-python">import os
 import httpx
@@ -627,7 +635,7 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url=&quot;https://ai.example.com/v1&quot;,
-    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    api_key=os.environ[&quot;TOLLARCH_API_KEY&quot;],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -643,9 +651,9 @@ print(reply.choices[0].message.content)
 <h4 id="anthropic-sdk-messages">Anthropic SDK · Messages</h4>
 </summary>
 <p><a id="anthropic-sdk"></a></p>
-<p>The Messages URL <strong>omits <code>/v1</code></strong>. Send <code>x-api-key: ptc_...</code> or <code>Authorization: Bearer ptc_...</code>.</p>
+<p>The Messages URL <strong>omits <code>/v1</code></strong>. Send <code>x-api-key: tla_...</code> or <code>Authorization: Bearer tla_...</code>.</p>
 <pre><code class="language-sh">export ANTHROPIC_BASE_URL=&quot;https://ai.example.com&quot;
-export ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot;
+export ANTHROPIC_API_KEY=&quot;$TOLLARCH_API_KEY&quot;
 </code></pre>
 <pre><code class="language-python">import os
 import httpx
@@ -653,7 +661,7 @@ from anthropic import Anthropic
 
 client = Anthropic(
     base_url=&quot;https://ai.example.com&quot;,
-    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    api_key=os.environ[&quot;TOLLARCH_API_KEY&quot;],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -671,13 +679,13 @@ print(msg.content[0].text)
 </summary>
 <p><a id="google-genai-sdk"></a></p>
 <p>With <code>google-genai</code>, <strong>omit <code>/v1beta</code></strong> from <code>base_url</code>. Set <code>api_version="v1beta"</code> separately.</p>
-<p>For custom models without an output cap, set <code>max_output_tokens</code> so Portico can estimate maximum cost under a monthly limit.</p>
+<p>For custom models without an output cap, set <code>max_output_tokens</code> so Tollarch can estimate maximum cost under a monthly limit.</p>
 <pre><code class="language-python">import os
 from google import genai
 from google.genai import types
 
 client = genai.Client(
-    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    api_key=os.environ[&quot;TOLLARCH_API_KEY&quot;],
     http_options=types.HttpOptions(
         base_url=&quot;https://ai.example.com&quot;,
         api_version=&quot;v1beta&quot;,
@@ -698,9 +706,9 @@ print(resp.text)
 <h4 id="gemini-api-curl">Gemini API · curl</h4>
 </summary>
 <p><a id="gemini-api"></a></p>
-<p>Use <code>x-goog-api-key: ptc_...</code> or <code>Authorization: Bearer ptc_...</code>. <strong>Keep keys in headers.</strong> Even with a header, <code>?key=</code> returns 400 before authentication, including empty or mixed-case variants.</p>
+<p>Use <code>x-goog-api-key: tla_...</code> or <code>Authorization: Bearer tla_...</code>. <strong>Keep keys in headers.</strong> Even with a header, <code>?key=</code> returns 400 before authentication, including empty or mixed-case variants.</p>
 <pre><code class="language-sh">curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gemini-2.5-pro:generateContent' \
-  -H &quot;x-goog-api-key: $PORTICO_API_KEY&quot; \
+  -H &quot;x-goog-api-key: $TOLLARCH_API_KEY&quot; \
   -H 'Content-Type: application/json' \
   --data '{&quot;contents&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;parts&quot;:[{&quot;text&quot;:&quot;Say hello in one sentence.&quot;}]}],&quot;generationConfig&quot;:{&quot;maxOutputTokens&quot;:256}}'
 </code></pre>
@@ -733,15 +741,15 @@ print(resp.text)
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
       <a href="../sitemap.xml">Sitemap</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

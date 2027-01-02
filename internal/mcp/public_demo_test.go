@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/caoergou/portico/internal/egress"
+	"github.com/caoergou/tollarch/internal/egress"
 )
 
 func TestPublicDemoReachesOnlyItsToolServer(t *testing.T) {

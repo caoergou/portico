@@ -91,6 +91,7 @@ export type FlowAlert = AlertImpact & {
   name: string
   state: string
   reason?: string
+  disabled_at?: string
   remaining_seconds: number
   recent_failures: number
   members_affected: boolean
@@ -401,7 +402,7 @@ const MAX_PARTS = 5
 export const groupLabel = (group: string, adminLabel: string) => {
   const name = group.trim()
   if (!name) return ""
-  if (name === "portico-local-admin") return adminLabel
+  if (name === "tollarch-local-admin") return adminLabel
   return name.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase())
 }
 
@@ -606,7 +607,6 @@ export const isCredentialErrorState = (state?: string) => !!state && CREDENTIAL_
 
 // --- member limits ----------------------------------------------------------
 
-export type MemberLimit = { limit: number | null; source: string; otherCurrency: boolean }
 export type MemberMonthlyLimit = { limit: number | null; currency: string; source: string; unknown?: boolean }
 
 export function memberMonthlyLimits(people: Person[], groups: Group[]) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestPrincipalNamePrefersAStoredName(t *testing.T) {

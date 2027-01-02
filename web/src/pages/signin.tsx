@@ -8,7 +8,7 @@ import { rememberSignInReturn, signedOutHereOnly, type Me } from "@/lib/session"
 import { AccountError, AccountPage, Field, useAccountAction } from "./signin/account"
 import { authenticate, demoAccounts, signInMethods, validInfo, type AuthInfo, type Credentials, type DemoAccount } from "./signin/data"
 
-type Props = { next: string; onSignedIn: (me: Me) => void }
+type Props = { next: string; onSignedIn: (me: Me, signal: AbortSignal) => Promise<void> }
 
 import { LocalDemoLink } from "@/components/demo-reason"
 import { chooseRole } from "@/lib/demo"
@@ -53,7 +53,7 @@ function StandardSignIn({ next, onSignedIn }: Props) {
   const state = info.loading ? "loading" : info.error || error ? "error" : unavailable ? "empty" : "ready"
   const submit = (credentials: Credentials) => run(async (signal) => {
     const me = await authenticate(credentials, signal)
-    if (!signal.aborted) onSignedIn(me)
+    if (!signal.aborted) await onSignedIn(me, signal)
   })
   const signInDemo = (acct: DemoAccount) => {
     if (methods?.oidc && info.data?.mock && acct.user) {

@@ -10,16 +10,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func write(t *testing.T, dir, name, body string) {
@@ -34,6 +35,33 @@ type env struct {
 	srv *httptest.Server
 	g   *Gateway
 	up  *mcp.MockUpstream
+
+	handlerMu sync.Mutex
+	routes    fixtureRoutes
+	handler   http.Handler
+}
+
+// Gateway.routes binds these when registering handlers. Tests may install
+// a mock provider, change the role or enable the public demo after setup.
+type fixtureRoutes struct {
+	g    *Gateway
+	role Role
+	mock *auth.MockIDP
+	demo *PublicDemo
+}
+
+func (e *env) requestHandler() http.Handler {
+	e.handlerMu.Lock()
+	defer e.handlerMu.Unlock()
+	routes := fixtureRoutes{g: e.g, role: e.g.Role(), demo: e.g.PublicDemo}
+	if e.g.Auth != nil {
+		routes.mock = e.g.Auth.Mock
+	}
+	if e.routes != routes {
+		e.handler = e.g.Handler()
+		e.routes = routes
+	}
+	return e.handler
 }
 
 func setup(t *testing.T) *env {
@@ -89,7 +117,7 @@ meter:
 		t.Fatal(err)
 	}
 	cfg := &config.Config{
-		PublicURL: "http://portico.test",
+		PublicURL: "http://tollarch.test",
 		Users: map[string]config.User{
 			"alice": {Groups: []string{"admins"}}, "bob": {Groups: []string{"eng"}}, "carol": {Groups: []string{"design"}},
 			"dan": {Groups: []string{"frugal"}},
@@ -107,9 +135,10 @@ meter:
 	g := New(cfg, plugins, ledger, catalog.New())
 	g.SetExperimentalCapabilityHubEnabled(true)
 	g.Access.UseStore("")
-	srv := httptest.NewServer(g.Handler())
-	t.Cleanup(srv.Close)
-	return &env{t, srv, g, up}
+	e := &env{t: t, g: g, up: up}
+	e.srv = httptest.NewServer(e.requestHandler())
+	t.Cleanup(e.srv.Close)
+	return e
 }
 
 func (e *env) do(method, path, key string, body any) (int, map[string]any, string) {
@@ -154,6 +183,55 @@ func toolNames(res map[string]any) []string {
 	return names
 }
 
+func TestFixtureHandlerReuse(t *testing.T) {
+	f := newSvcFixture(t)
+	const discovery = "/mock-idp/.well-known/openid-configuration"
+	// The fixture installed a mock provider after setup built its server.
+	f.req("GET", discovery, "", "", nil, 200)
+	mounted := f.handler
+	calls := 0
+	f.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		mounted.ServeHTTP(w, r)
+	})
+	f.req("GET", discovery, "", "", nil, 200)
+	if w := limitsResponse(f.env, "GET", discovery, "", "", ""); w.Code != 200 {
+		t.Fatalf("discovery returned %d", w.Code)
+	}
+	if w := pinCall(f.env, "", "/v1/chat/completions", pinChat, nil); w.Code != 401 {
+		t.Fatalf("anonymous chat returned %d", w.Code)
+	}
+	if calls != 3 {
+		t.Fatalf("only %d of 3 helpers used the mounted handler", calls)
+	}
+
+	f.g.SetRole(RoleProxy)
+	f.req("GET", discovery, "", "", nil, 404)
+	f.g.SetRole(RoleAll)
+	f.req("GET", discovery, "", "", nil, 200)
+	f.g.PublicDemo = &PublicDemo{}
+	f.req("GET", discovery, "", "", nil, 403)
+	f.g.PublicDemo = nil
+	f.req("GET", discovery, "", "", nil, 200)
+}
+
+func TestFixtureHandlerFollowsReplacementGateway(t *testing.T) {
+	// Some replica tests construct an env without starting a test server.
+	first, second := setup(t), setup(t)
+	second.g.SetExperimentalCapabilityHubEnabled(false)
+	e := &env{g: first.g}
+	call := func() int {
+		return pinCall(e, "ka", "/v1/images/generations", "{}", nil).Code
+	}
+	if got := call(); got != 400 {
+		t.Fatalf("missing prompt returned %d", got)
+	}
+	e.g = second.g
+	if got := call(); got != 404 {
+		t.Fatalf("disabled image route returned %d", got)
+	}
+}
+
 func TestAuthAndModels(t *testing.T) {
 	e := setup(t)
 	if code, _, _ := e.do("GET", "/v1/models", "", nil); code != 401 {
@@ -168,6 +246,33 @@ func TestAuthAndModels(t *testing.T) {
 	_, _, raw = e.do("GET", "/v1/models", "kc", nil)
 	if strings.Contains(raw, "mock/echo") {
 		t.Fatalf("carol should not see models: %s", raw)
+	}
+}
+
+func TestModelListRequestIDs(t *testing.T) {
+	e := setup(t)
+	seen := make(map[string]bool)
+	for _, tc := range []struct {
+		key  string
+		want int
+	}{
+		{"", http.StatusUnauthorized},
+		{"kb", http.StatusOK},
+		{"kb", http.StatusOK},
+		{"kc", http.StatusOK}, // no models granted
+	} {
+		w := doRecordedRequest(e.requestHandler(), e.g, http.MethodGet, "/v1/models", tc.key, "", nil)
+		if w.Code != tc.want {
+			t.Fatalf("GET /v1/models: status %d, want %d", w.Code, tc.want)
+		}
+		id := strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id"))
+		if id == "" || seen[id] {
+			t.Fatalf("GET /v1/models: missing or reused request ID on status %d", w.Code)
+		}
+		seen[id] = true
+	}
+	if rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1); len(rows) != 0 {
+		t.Fatal("listing models created a usage record")
 	}
 }
 
@@ -202,7 +307,7 @@ func TestChatStreamCapturesUsage(t *testing.T) {
 func TestSearchFallbackAndQuota(t *testing.T) {
 	e := setup(t)
 	// search-tavily has priority -1 but no key, so it is skipped; mock serves.
-	code, out, raw := e.do("POST", "/v1/search", "kc", map[string]any{"query": "portico"})
+	code, out, raw := e.do("POST", "/v1/search", "kc", map[string]any{"query": "tollarch"})
 	if code != 200 || out["vendor"] != "search-mock" {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -218,7 +323,7 @@ func TestImageEntitlementAndTieredPrice(t *testing.T) {
 	if code, _, _ := e.do("POST", "/v1/images/generations", "kb", map[string]any{"prompt": "x"}); code != 403 {
 		t.Fatalf("bob image: %d", code)
 	}
-	code, out, raw := e.do("POST", "/v1/images/generations", "kc", map[string]any{"prompt": "a portico", "size": "1K"})
+	code, out, raw := e.do("POST", "/v1/images/generations", "kc", map[string]any{"prompt": "a tollarch", "size": "1K"})
 	if code != 200 || len(out["data"].([]any)) != 1 {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -286,7 +391,7 @@ func TestAdminAPIs(t *testing.T) {
 	}
 	e.g.Catalog = catalog.NewEmbedded()
 	code, data, raw := e.do("GET", "/admin/api/plugins", "ka", nil)
-	if code != 200 || !strings.Contains(raw, "PORTICO_SECRET_SEARCH_TAVILY_API_KEY") {
+	if code != 200 || !strings.Contains(raw, "TOLLARCH_SECRET_SEARCH_TAVILY_API_KEY") {
 		t.Fatalf("%d %s", code, raw)
 	}
 	catalogStatus, ok := data["catalog"].(map[string]any)
@@ -324,7 +429,7 @@ func TestSkillsListReadPullAndMCP(t *testing.T) {
 	if code != 200 || !strings.HasPrefix(raw, "\x1f\x8b") {
 		t.Fatalf("archive: %d", code)
 	}
-	if code, _, raw := e.do("GET", "/v1/skills/pull.sh", "", nil); code != 200 || !strings.Contains(raw, "BASE='http://portico.test'") {
+	if code, _, raw := e.do("GET", "/v1/skills/pull.sh", "", nil); code != 200 || !strings.Contains(raw, "BASE='http://tollarch.test'") {
 		t.Fatalf("pull.sh: %d %s", code, raw)
 	}
 	names := strings.Join(toolNames(e.mcpCall("ka", "tools/list", nil)), ",")
@@ -431,17 +536,17 @@ func TestProviderRoutingAndFallback(t *testing.T) {
 
 	// Bare name: served by both providers, plugin priority picks "mock" first.
 	code, h, raw := chat(map[string]any{"model": "echo", "messages": user("hi")})
-	if code != 200 || h.Get("X-Portico-Provider") != "mock" {
-		t.Fatalf("default order: %d %v %s", code, h.Get("X-Portico-Provider"), raw)
+	if code != 200 || h.Get("X-Tollarch-Provider") != "mock" {
+		t.Fatalf("default order: %d %v %s", code, h.Get("X-Tollarch-Provider"), raw)
 	}
 	// provider.order overrides it.
 	code, h, _ = chat(map[string]any{"model": "echo", "messages": user("hi"), "provider": map[string]any{"order": []string{"mockb"}}})
-	if code != 200 || h.Get("X-Portico-Provider") != "mockb" {
-		t.Fatalf("order: %d %v", code, h.Get("X-Portico-Provider"))
+	if code != 200 || h.Get("X-Tollarch-Provider") != "mockb" {
+		t.Fatalf("order: %d %v", code, h.Get("X-Tollarch-Provider"))
 	}
 	// The first provider is down: fall back to the next one.
 	code, h, raw = chat(map[string]any{"model": "echo", "messages": user("hi #down:mock")})
-	if code != 200 || h.Get("X-Portico-Provider") != "mockb" || h.Get("X-Portico-Fallback-From") != "mock" {
+	if code != 200 || h.Get("X-Tollarch-Provider") != "mockb" || h.Get("X-Tollarch-Fallback-From") != "mock" {
 		t.Fatalf("fallback: %d %v %s", code, h, raw)
 	}
 	// Fallbacks off: the failure is returned as is.
@@ -486,11 +591,11 @@ func TestPrometheusMetrics(t *testing.T) {
 	resp.Body.Close()
 	body := string(b)
 	for _, want := range []string{
-		`portico_requests_total{kind="model",capability="model:mock/echo",plugin="model-mock",status="ok"} 1`,
-		`portico_requests_total{kind="tool",capability="tool:image-generation",plugin="",status="denied"} 1`,
-		`portico_gen_ai_tokens_total{gen_ai_provider_name="mock",gen_ai_request_model="echo",gen_ai_token_type="input"}`,
-		`portico_cost_total{currency="USD",kind="model",plugin="model-mock"}`,
-		`portico_request_duration_seconds_count{kind="model"} 1`,
+		`tollarch_requests_total{kind="model",capability="model:mock/echo",plugin="model-mock",status="ok"} 1`,
+		`tollarch_requests_total{kind="tool",capability="tool:image-generation",plugin="",status="denied"} 1`,
+		`tollarch_gen_ai_tokens_total{gen_ai_provider_name="mock",gen_ai_request_model="echo",gen_ai_token_type="input"}`,
+		`tollarch_cost_total{currency="USD",kind="model",plugin="model-mock"}`,
+		`tollarch_request_duration_seconds_count{kind="model"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s in:\n%s", want, body)
@@ -534,9 +639,9 @@ func TestModelRequestClientReachesUsageAndTrace(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("User-Agent", tc.userAgent)
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, req)
+			e.requestHandler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
-			id := rec.Header().Get("X-Portico-Request-Id")
+			id := rec.Header().Get("X-Tollarch-Request-Id")
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)
 			if rec.Code != http.StatusOK || id == "" || len(rows) != 1 || rows[0].RequestID != id || rows[0].Client != tc.client {
 				t.Fatalf("status %d, request %q, rows %+v, body %s", rec.Code, id, rows, rec.Body)

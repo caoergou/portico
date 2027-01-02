@@ -81,7 +81,7 @@ func (l *Ledger) VisitStatsAndTests(ctx context.Context, from, to time.Time, vis
 			emit = visitTest
 		}
 		plugin, channelID, depID, upstreamModel, _ = fillAttributionFromAttempts(plugin, channelID, depID, upstreamModel, "", attempts)
-		currency, costPending = recordedCost(currency, micro, priceSource, status, costPending)
+		currency, costPending, _ = recordedCost(currency, micro, priceSource, status, costPending, false)
 		emit(StatsRow{
 			Time:          at,
 			RequestID:     reqID,

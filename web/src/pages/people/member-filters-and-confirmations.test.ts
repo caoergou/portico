@@ -10,10 +10,10 @@ import { PortalReads } from "@/lib/portal-reads"
 import * as portal from "@/lib/portal"
 import { TimeZoneProvider } from "@/lib/time-zone"
 import People from "../people"
-import { GrantRow, Services } from "./access"
+import { GrantRow, Keys, Services } from "./access"
 import { Action, Holds, LIMITS_CHANGED, Limits } from "./actions"
 import { ChangeLimit } from "./change-limit"
-import type { Group, Person, Service } from "./data"
+import type { Group, Key, Person, Service } from "./data"
 import { Members } from "./list"
 import { MemberPage } from "./member"
 import { MemberMenu, RestoreAction } from "./member-menu"
@@ -213,14 +213,14 @@ function expandWithFibers(node: React.ReactNode, stopAt?: ReadonlySet<unknown>):
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
 const groups: Group[] = [
-  { name: "portico-local-admin", admin: true, members: ["eric@acme.dev"], allow: ["*"] },
+  { name: "tollarch-local-admin", admin: true, members: ["eric@acme.dev"], allow: ["*"] },
   { name: "engineering", admin: false, members: ["eric@acme.dev", "alice@acme.dev"], allow: ["model:*"] },
 ]
 
 const people: Person[] = [
-  { user: "eric@acme.dev", name: "Eric Cao", email: "eric@acme.dev", source: "oidc", admin: true, groups: ["portico-local-admin"], calls: 10, spent: { USD: 5 }, pending_cost_rows: 0 },
-  { user: "dana@acme.dev", name: "Dana Lin", email: "dana@acme.dev", source: "oidc", admin: true, groups: ["portico-local-admin"], calls: 5, spent: { USD: 2 }, pending_cost_rows: 0 },
-  { user: "former@acme.dev", name: "Former Ops", email: "former@acme.dev", source: "oidc", admin: true, disabled: "2026-12-01T00:00:00Z", groups: ["portico-local-admin"], calls: 0, spent: {}, pending_cost_rows: 0 },
+  { user: "eric@acme.dev", name: "Eric Cao", email: "eric@acme.dev", source: "oidc", admin: true, groups: ["tollarch-local-admin"], calls: 10, spent: { USD: 5 }, pending_cost_rows: 0 },
+  { user: "dana@acme.dev", name: "Dana Lin", email: "dana@acme.dev", source: "oidc", admin: true, groups: ["tollarch-local-admin"], calls: 5, spent: { USD: 2 }, pending_cost_rows: 0 },
+  { user: "former@acme.dev", name: "Former Ops", email: "former@acme.dev", source: "oidc", admin: true, disabled: "2026-12-01T00:00:00Z", groups: ["tollarch-local-admin"], calls: 0, spent: {}, pending_cost_rows: 0 },
   { user: "alice@acme.dev", name: "Alice Chen", email: "alice@acme.dev", source: "oidc", groups: ["engineering"], calls: 12, spent: { USD: 3 }, pending_cost_rows: 0 },
 ]
 
@@ -340,6 +340,16 @@ describe("Members filters", () => {
     expect(bar.fields).toMatchObject([{ id: "group", value: "engineering" }])
     bar.clear()
     expect(replace).toHaveBeenLastCalledWith(null, "", "/people?q=alice&show=near")
+  })
+
+  it("keeps the spent label on its line beside the administrator test note on a phone card", () => {
+    setupWindowEventTarget()
+    const members = createHarness(Members)
+    members.render({ people: [{ ...people[0], test_cost: { USD: 0.004 } }], groups: [], groupName: g => g, page: { current: null }, openGroups: vi.fn() })
+    const html = members.html()
+    expect(html).toContain('class="shrink-0 text-xs text-muted-foreground @4xl:hidden"')
+    expect(html).toContain("Spent this month</span>")
+    expect(html).toContain('<p class="text-pretty text-xs text-muted-foreground tabular-nums">Administrator tests cost')
   })
 })
 
@@ -543,7 +553,7 @@ describe("issue #635 Fix 2 & Fix 3: Service account disable confirmation and own
     expect(dialog?.props.closeLabel).toBe("Close")
     const confirmBtn = h.find((el) => el.props?.["data-testid"] === "sa-disable-confirm")!
     expect(confirmBtn.props?.variant).toBe("destructive")
-    expect(h.html()).toContain("live traffic")
+    expect(h.html()).toContain("refuse new live requests")
 
     const preventDefault = vi.fn()
     ;(dialog!.props.onCloseAutoFocus as (e: { preventDefault: () => void }) => void)({ preventDefault })
@@ -858,5 +868,38 @@ describe("issue #635 Fix 5: disclose owned active service accounts in Offboard d
     const menu = findElement(pageTree, (el) => el.type === MemberMenu)!
     const owned = menu.props.ownedServices as Service[]
     expect(owned.map((s) => s.id)).toEqual(["sa-owned-active"])
+  })
+})
+
+describe("member key limits", () => {
+  const key = (overrides: Partial<Key>): Key => ({ id: "k", name: "laptop", prefix: "tla_1", service_account: false, ...overrides })
+  function renderKeys(keys: Key[]) {
+    setupWindowEventTarget()
+    const h = createHarness(Keys)
+    h.render({ keys, path: "/admin/api/people/alice/keys", now: Date.parse("2026-01-01T00:00:00Z"), reload: vi.fn(), selected: null })
+    return h.html()
+  }
+
+  it("shows each key's limit, expiry, no limit and unreadable limits", () => {
+    mockEnglishI18n()
+    const html = renderKeys([
+      key({ id: "scoped", name: "scoped", sub_budget_micros: 12_500_000, sub_budget_currency: "USD", expires_at: "2099-01-15T00:00:00Z" }),
+      key({ id: "expired", name: "expired", expires_at: "2000-01-01T00:00:00Z" }),
+      key({ id: "models", name: "models", allowed_models: ["tollarch/coding", "demo-*"] }),
+      key({ id: "ip", name: "ip", ip_allowlist_cidr: "203.0.113.0/24" }),
+      key({ id: "plain", name: "plain" }),
+      key({ id: "service", name: "ci", service_account: true }),
+      { id: "service-api", name: "report-job", prefix: "tla_2" },
+      key({ id: "damaged", name: "damaged", limits_unreadable: true }),
+    ])
+    expect(html).toContain("Total cap $12.50")
+    expect(html).toContain("Expires ")
+    expect(html).toContain("Expired")
+    expect(html).toContain("tollarch/coding")
+    expect(html).toContain("demo-*")
+    expect(html).toContain("IP restricted")
+    expect(html).toContain("report-job")
+    expect(html.match(/No limit/g)).toHaveLength(1)
+    expect(html).toContain("cannot be read")
   })
 })

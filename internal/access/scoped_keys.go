@@ -85,6 +85,7 @@ type savedKeyLimits struct {
 }
 
 const savedKeyLimitColumns = `expires_at, allowed_models_json, sub_budget_micros, sub_budget_currency, ip_allowlist_cidr`
+const savedKeyLimitColumnsAliased = `k.expires_at, k.allowed_models_json, k.sub_budget_micros, k.sub_budget_currency, k.ip_allowlist_cidr`
 
 func (l *savedKeyLimits) dest() []any {
 	return []any{&l.expires, &l.models, &l.budget, &l.currency, &l.addresses}
@@ -143,8 +144,8 @@ func (k StoredKey) IsExpired(now time.Time) bool {
 
 // AllowsModel reports whether the key is permitted to invoke model (or capability "model:<id>").
 // An empty AllowedModels slice inherits the member's full model entitlements.
-// Entries in AllowedModels support exact matches ("portico/coding") and trailing wildcard
-// prefixes ("claude-*", "portico/*").
+// Entries in AllowedModels support exact matches ("tollarch/coding") and trailing wildcard
+// prefixes ("claude-*", "tollarch/*").
 func (k StoredKey) AllowsModel(model string) bool {
 	if len(k.AllowedModels) == 0 {
 		return true
@@ -262,7 +263,7 @@ func sanitizeKeyTelemetryUA(userAgent string) string {
 	return ClassifyKeyClient(userAgent)
 }
 
-// CreateScopedKey issues a personal ptc_ key constrained by optional expiration,
+// CreateScopedKey issues a personal tla_ key constrained by optional expiration,
 // allowed model patterns, sub-budget microdollar cap, and CIDR allowlist. by says
 // who asked, as in recordKeyTx.
 func (s *Service) CreateScopedKey(ctx context.Context, user, name string, opts ScopedKeyOptions, by ...AuditEvent) (string, StoredKey, error) {
@@ -331,7 +332,7 @@ func (s *Service) CreateScopedKey(ctx context.Context, user, name string, opts S
 		if _, execErr := tx.ExecContext(ctx, st.sql.rebind(`
 			INSERT INTO api_keys (
 				id, user_id, name, prefix, key_hash, crc32_valid,
-				scopes_json, principal_kind, team_id, created_at,
+				scopes_json, principal_kind, billing_group_id, created_at,
 				expires_at, allowed_models_json, sub_budget_micros, sub_budget_currency, ip_allowlist_cidr
 			) VALUES (?, ?, ?, ?, ?, 1, '[]', 'human', NULL, ?, ?, ?, ?, ?, ?)
 		`), k.ID, k.User, k.Name, k.Prefix, k.Hash, formatTimeRFC3339Nano(k.Created),

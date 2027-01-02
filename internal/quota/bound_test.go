@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestGeminiOutputBounds(t *testing.T) {
@@ -265,6 +265,62 @@ func TestGeminiInputBoundsRejectsNonTextCacheAndHostedTools(t *testing.T) {
 			}
 			if _, err := InputForProtocol(body, "gemini"); !errors.Is(err, ErrNoBound) {
 				t.Fatalf("%s accepted: err=%v; want ErrNoBound", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestGeminiInputWithinForHostedSearch(t *testing.T) {
+	baseContents := []any{map[string]any{"parts": []any{map[string]any{"text": "search"}}}}
+	for _, tc := range []struct {
+		name  string
+		tools any
+	}{
+		{"googleSearch_empty", []any{map[string]any{"googleSearch": map[string]any{}}}},
+		{"google_search_opts", []any{map[string]any{"google_search": map[string]any{"excludeDomains": []any{"a.com"}}}}},
+		{"mixed_fn_and_search", []any{
+			map[string]any{"functionDeclarations": []any{map[string]any{"name": "lookup"}}},
+			map[string]any{"googleSearch": map[string]any{}},
+		}},
+	} {
+		t.Run("allow/"+tc.name, func(t *testing.T) {
+			body := map[string]any{"contents": baseContents, "tools": tc.tools}
+			if n, err := InputWithinForHostedSearch(body, "gemini", 0); err != nil || n <= 0 {
+				t.Fatalf("InputWithinForHostedSearch(%s) = %d, %v; want >0, nil", tc.name, n, err)
+			}
+			// Backward compatibility: InputWithin MUST keep rejecting googleSearch.
+			if _, err := InputWithin(body, "gemini", 0); !errors.Is(err, ErrNoBound) {
+				t.Fatalf("InputWithin(%s) accepted googleSearch: err=%v", tc.name, err)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name   string
+		body   map[string]any
+		window int64
+	}{
+		{"cachedContent", map[string]any{"cachedContent": "cachedContents/1", "contents": baseContents, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}, 0},
+		{"cached_content", map[string]any{"cached_content": "cachedContents/1", "contents": baseContents, "tools": []any{map[string]any{"google_search": map[string]any{}}}}, 0},
+		{"codeExecution", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"codeExecution": map[string]any{}}}}, 0},
+		{"code_execution", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"code_execution": map[string]any{}}}}, 0},
+		{"urlContext", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"urlContext": map[string]any{}}}}, 0},
+		{"url_context", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"url_context": map[string]any{}}}}, 0},
+		{"googleSearchRetrieval", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"googleSearchRetrieval": map[string]any{}}}}, 0},
+		{"google_search_retrieval", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"google_search_retrieval": map[string]any{}}}}, 0},
+		{"mixed_search_and_codeExec", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"googleSearch": map[string]any{}, "codeExecution": map[string]any{}}}}, 0},
+		{"bool_googleSearch", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"googleSearch": true}}}, 0},
+		{"nil_googleSearch", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"googleSearch": nil}}}, 0},
+		{"slice_googleSearch", map[string]any{"contents": baseContents, "tools": []any{map[string]any{"googleSearch": []any{}}}}, 0},
+		{"inlineData_media", map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"inlineData": map[string]any{"mimeType": "image/png"}}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}, 0},
+		{"fileData_media", map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"fileData": map[string]any{"fileUri": "gs://x"}}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}, 0},
+		{"audio_part", map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"type": "audio"}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}, 0},
+		{"document_part", map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"type": "document"}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}, 0},
+		{"video_clip_no_window", map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"type": "video"}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}, 0},
+	} {
+		t.Run("reject/"+tc.name, func(t *testing.T) {
+			if n, err := InputWithinForHostedSearch(tc.body, "gemini", tc.window); !errors.Is(err, ErrNoBound) {
+				t.Fatalf("InputWithinForHostedSearch(%s) = %d, %v; want ErrNoBound", tc.name, n, err)
 			}
 		})
 	}

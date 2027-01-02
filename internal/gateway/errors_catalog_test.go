@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func actionableRequest(h http.Handler, path, key, lang, body string) *httptest.ResponseRecorder {
@@ -41,7 +41,7 @@ func readActionable(t *testing.T, w *httptest.ResponseRecorder, status int, code
 		ID    string `json:"request_id"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || w.Code != status || v.Error["code"] != code ||
-		v.ID == "" || v.ID != w.Header().Get("X-Portico-Request-Id") || v.Error["request_id"] != v.ID || v.Error["next_step"] == "" || v.Error["next_step"] == nil {
+		v.ID == "" || v.ID != w.Header().Get("X-Tollarch-Request-Id") || v.Error["request_id"] != v.ID || v.Error["next_step"] == "" || v.Error["next_step"] == nil {
 		t.Fatalf("expected HTTP %d, %s and matching request IDs: %d %v %s", status, code, w.Code, w.Header(), w.Body)
 	}
 	return v.Error
@@ -88,7 +88,7 @@ func TestActionableProtocolShape(t *testing.T) {
 			if err := json.Unmarshal([]byte(tc.fixture), &fixture); err != nil {
 				t.Fatal(err)
 			}
-			w := actionableRequest(e.g.Handler(), tc.path, "invalid", tc.lang, `{}`)
+			w := actionableRequest(e.requestHandler(), tc.path, "invalid", tc.lang, `{}`)
 			var envelope struct{ Type string }
 			if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil || envelope.Type != fixture.Type {
 				t.Fatalf("incorrect outer envelope: %s", w.Body)
@@ -112,7 +112,7 @@ func TestActionableProtocolShape(t *testing.T) {
 
 func TestActionableMemberPages(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	for _, tc := range []struct {
 		path, key, input string
 		status           int
@@ -201,7 +201,7 @@ func TestActionableBudgetDetailAndRequestID(t *testing.T) {
 	if err := e.g.Ledger.AttachStore(e.g.Access.Store()); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	model := `{"model":"mock/echo","max_tokens":10,"messages":[{"role":"user","content":"hello"}]}`
 	readActionable(t, actionableRequest(h, "/v1/messages", "bad-key", "", model), 401, "unauthenticated")
 	readActionable(t, actionableRequest(h, "/v1/chat/completions", "kb", "", `{"model":"unknown-model"}`), 400, "invalid_request")
@@ -232,7 +232,7 @@ func TestActionableBudgetDetailAndRequestID(t *testing.T) {
 		t.Fatalf("incorrect budget response: %v %s", w.Header(), w.Body)
 	}
 	e.g.Bus.Wait()
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	for _, endpoint := range []struct{ path, key string }{{"/admin/api/audit?request_id=" + id, "ka"}, {"/portal/api/usage", "kd"}} {
 		if code, _, raw := e.do("GET", endpoint.path, endpoint.key, nil); code != 200 || !strings.Contains(raw, id) {
 			t.Fatalf("request %s not found in %s: %d %s", id, endpoint.path, code, raw)
@@ -326,9 +326,9 @@ func TestActionableSpecializedWriters(t *testing.T) {
 	w = httptest.NewRecorder()
 	w.Header().Set("X-Request-Id", "provider-id")
 	w.Header().Set("Retry-After", "10")
-	writeMappedUpstreamError(&statusWriter{ResponseWriter: w, errorLang: "zh-CN"}, 401, "portico-id", true)
+	writeMappedUpstreamError(&statusWriter{ResponseWriter: w, errorLang: "zh-CN"}, 401, "tollarch-id", true)
 	body = readActionable(t, w, 502, "upstream_credential_rejected")
-	if body["request_id"] != "portico-id" || body["next_step"] != "请联系管理员更新供应商账号。" ||
+	if body["request_id"] != "tollarch-id" || body["next_step"] != "请联系管理员更新供应商账号。" ||
 		w.Header().Get("X-Request-Id") != "" || w.Header().Get("Retry-After") != "" {
 		t.Fatalf("provider account response: %v %s", w.Header(), w.Body)
 	}
@@ -343,6 +343,7 @@ func TestActionableUnsupportedItemAllowlist(t *testing.T) {
 		{"cannot translate server_tool_use content to OpenAI Chat Completions", "服务端工具调用块（server_tool_use）"},
 		{"cannot translate tool_result image content to OpenAI Chat Completions", "工具结果中的图片（tool_result）"},
 		{"cannot translate invalid image source to OpenAI Chat Completions", "无效的图片来源"},
+		{"cannot translate server tool web_search_20260318 to OpenAI Chat Completions", "联网搜索工具（web_search）"},
 		{"cannot translate server tool web_search_PRIVATE to OpenAI Chat Completions", ""},
 		{"cannot translate image content PRIVATE to OpenAI Chat Completions", ""},
 	} {
@@ -350,9 +351,22 @@ func TestActionableUnsupportedItemAllowlist(t *testing.T) {
 		writeActionableError(&statusWriter{ResponseWriter: w, errorLang: "zh-CN"}, 400,
 			"unsupported_request_format", "invalid_request_error", false, errors.New(tc.diagnostic))
 		body := readActionable(t, w, 400, "unsupported_request_format")
+		wantParam := "messages"
+		if tc.diagnostic == "cannot translate server tool web_search_20260318 to OpenAI Chat Completions" {
+			wantParam = "tools"
+		}
 		if strings.Contains(w.Body.String(), "PRIVATE") || (tc.want == "" && body["param"] != nil) ||
-			(tc.want != "" && (body["param"] != "messages" || !strings.Contains(body["message"].(string), tc.want))) {
+			(tc.want != "" && (body["param"] != wantParam || !strings.Contains(body["message"].(string), tc.want))) {
 			t.Fatalf("incorrect unsupported item: %s", w.Body)
+		}
+		if tc.diagnostic == "cannot translate server tool web_search_20260318 to OpenAI Chat Completions" {
+			wen := httptest.NewRecorder()
+			writeActionableError(&statusWriter{ResponseWriter: wen, errorLang: "en"}, 400,
+				"unsupported_request_format", "invalid_request_error", false, errors.New(tc.diagnostic))
+			enBody := readActionable(t, wen, 400, "unsupported_request_format")
+			if enBody["param"] != "tools" || !strings.Contains(enBody["message"].(string), "web_search") {
+				t.Fatalf("incorrect English unsupported item for web_search_20260318: %s", wen.Body)
+			}
 		}
 		if tc.want != "" {
 			t.Logf("unsupported response: %s", w.Body)
@@ -415,7 +429,7 @@ func TestActionableProviderToolBound(t *testing.T) {
 				r.Header.Set("Content-Type", "application/json")
 				r.Header.Set("Accept-Language", lang)
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				out := readActionable(t, w, 400, "request_cost_unbounded")
 				msg, next := fmt.Sprint(out["message"]), fmt.Sprint(out["next_step"])
 				if strings.Contains(next, "/v1/search") != tc.tool || strings.Contains(msg, words[0]) != tc.tool || strings.Contains(next, words[1]) != tc.tool || strings.Contains(next, words[2]) != tc.tool || !strings.HasSuffix(msg, next) {
@@ -452,7 +466,7 @@ func TestActionableUnpricedModelAndSetup(t *testing.T) {
 
 func TestActionableConsoleHints(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	w := actionableRequest(h, "/portal/api/requests", "kb", "", `{}`)
 	body := readActionable(t, w, 400, "invalid_request")
 	if body["next_step"] != "Say what you need it for." || !strings.HasSuffix(body["message"].(string), "Say what you need it for.") {
@@ -588,7 +602,7 @@ func TestBadRequestHintsAreSourceLiterals(t *testing.T) {
 
 func TestActionableAdminValidationHints(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	for _, tc := range []struct{ method, path, input, want string }{
 		{http.MethodDelete, "/portal/api/keys/nokey", "", "No such key; refresh your personal keys and try again."},
 		{http.MethodGet, "/admin/api/usage/export.csv?month=PRIVATE", "", "Enter month as YYYY-MM."},

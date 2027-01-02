@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestBillingGroupHEADIsReadOnly(t *testing.T) {
@@ -52,7 +52,7 @@ func TestBillingGroupHEADIsReadOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if resp.StatusCode != http.StatusOK || len(raw) != 0 || resp.Header.Get("X-Portico-Request-Id") == "" {
+		if resp.StatusCode != http.StatusOK || len(raw) != 0 || resp.Header.Get("X-Tollarch-Request-Id") == "" {
 			t.Errorf("HEAD (body=%t) = HTTP %d with %d body bytes, headers %v", body != "", resp.StatusCode, len(raw), resp.Header)
 		}
 		for _, name := range []string{"Content-Type", "Cache-Control"} {
@@ -81,7 +81,7 @@ func TestBillingGroupHEADIsReadOnly(t *testing.T) {
 		t.Errorf("GET returned %+v after PUT, want %+v", got, saved)
 	}
 	events := audit()
-	if len(events) != auditBefore+1 || events[0].RequestID != put.Header().Get("X-Portico-Request-Id") {
+	if len(events) != auditBefore+1 || events[0].RequestID != put.Header().Get("X-Tollarch-Request-Id") {
 		t.Errorf("PUT billing group audit records = %+v, want one new record for the PUT", events)
 	}
 }

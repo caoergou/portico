@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestSharedCredentialAlertImpact(t *testing.T) {
@@ -24,7 +24,7 @@ func TestSharedCredentialAlertImpact(t *testing.T) {
 		route("alpha-chat", "shared", "alpha"), route("alpha-other", "other", "alpha"),
 		route("gamma-chat", "shared", "gamma"), route("gamma-other", "other", "gamma"),
 	}
-	slots := []modelSlot{{Name: "portico/coding", PrimaryModel: "beta", FallbackModels: []string{"gamma"}}}
+	slots := []modelSlot{{Name: "tollarch/coding", PrimaryModel: "beta", FallbackModels: []string{"gamma"}}}
 	health := map[string]DeploymentHealth{"alpha-chat": {State: HealthCredentialPaused, CooldownUntil: now.Add(31500 * time.Millisecond), LastHTTPStatus: 401, Reason: "key_invalid"}}
 	alerts := func() []flowAlert {
 		return buildFlowAlerts(newRouteReach(routes, health, slots), map[string]string{"shared": "Shared"}, now, map[string]int{"alpha": 1, "beta": 3})
@@ -41,7 +41,7 @@ func TestSharedCredentialAlertImpact(t *testing.T) {
 	}
 	beta, alpha := got[0], got[1]
 	if !beta.DirectFails || !beta.MembersAffected || beta.RecentFailures != 3 || len(beta.Backups) != 0 ||
-		!slices.Equal(beta.FixedNames, []fixedNameReach{{"portico/coding", "gamma"}}) {
+		!slices.Equal(beta.FixedNames, []fixedNameReach{{"tollarch/coding", "gamma"}}) {
 		t.Errorf("wrong impact on beta: %+v", beta)
 	}
 	if alpha.DirectFails || alpha.MembersAffected || alpha.RecentFailures != 1 || len(alpha.Backups) != 1 || alpha.Backups[0].Connection != "other" {
@@ -243,7 +243,7 @@ func TestSharedCredentialAlertDuringOverlappingCooldown(t *testing.T) {
 		t.Fatalf("beta did not recover: %+v", skip)
 	}
 	done(http.StatusOK, nil, "", false)
-	if got := e.g.flowAlerts(nil, clock.at(), nil); len(got) != 0 {
+	if got := e.g.flowAlerts(nil, e.g.channels.snapshot(), clock.at(), nil); len(got) != 0 {
 		t.Fatalf("alerts after recovery: %+v", got)
 	}
 }
@@ -266,7 +266,7 @@ func TestSharedCredentialAlertAfterPaidReprioritization(t *testing.T) {
 			e.g.router().finishAttempt(e.g, ch.ConnectionID, ch.ID, ch.Revision, e.g.channelRuntimeTag(ch), false, http.StatusUnauthorized, nil, "", false)
 		}
 	}
-	got := e.g.flowAlerts(nil, e.g.router().nowTime(), nil)
+	got := e.g.flowAlerts(nil, e.g.channels.snapshot(), e.g.router().nowTime(), nil)
 	if len(got) != 1 || got[0].Model != "studio" || !got[0].DirectFails || !got[0].MembersAffected || len(got[0].Backups) > 0 || e.calls("paid") != 0 {
 		t.Fatalf("a priority edit cannot approve paid standby: %+v", got)
 	}
@@ -292,7 +292,7 @@ func TestSharedCredentialAlertWhenOnlyDirectCallsAreApproved(t *testing.T) {
 		}
 	}
 	e.call(consentBob, "studio", "old", http.StatusOK, 1)
-	got := e.g.flowAlerts(nil, e.g.router().nowTime(), nil)
+	got := e.g.flowAlerts(nil, e.g.channels.snapshot(), e.g.router().nowTime(), nil)
 	if len(got) != 1 || got[0].DirectFails || !got[0].MembersAffected || !slices.Equal(got[0].FixedNames, []fixedNameReach{{Name: slot.Name}}) {
 		t.Fatalf("approval for a direct call cannot cover the fixed name: %+v", got)
 	}
@@ -335,7 +335,7 @@ func TestSharedCredentialAlertFixedNameBoundaries(t *testing.T) {
 			} else {
 				e.call(consentBob, slot.Name, "backup", http.StatusOK, 1)
 			}
-			alerts := e.g.flowAlerts(nil, e.g.router().nowTime(), nil)
+			alerts := e.g.flowAlerts(nil, e.g.channels.snapshot(), e.g.router().nowTime(), nil)
 			if len(alerts) != 1 || !slices.Equal(alerts[0].FixedNames, []fixedNameReach{{Name: slot.Name, ServedBy: want}}) {
 				t.Errorf("expected %q to answer %s, got %+v", want, slot.Name, alerts)
 			}

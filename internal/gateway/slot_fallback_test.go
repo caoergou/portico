@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
-const slotChat = `{"model":"portico/coding","max_tokens":10,"messages":[{"role":"user","content":"test"}]}`
+const slotChat = `{"model":"tollarch/coding","max_tokens":10,"messages":[{"role":"user","content":"test"}]}`
 
 func slotRoute(t *testing.T, e *env, name string, price int64, reply http.HandlerFunc) *atomic.Int32 {
 	t.Helper()
@@ -116,7 +116,7 @@ func TestSlotFallbackChecksBeforeEgress(t *testing.T) {
 				n, target = 2, "beta"
 			}
 			if json.Unmarshal([]byte(row.AttemptsJSON), &attempts) != nil || len(attempts) != n || attempts[0].UpstreamModel != "alpha" || a.Load() != 1 || int(b.Load()) != n-1 || c.Load() != 0 ||
-				row.Capability != "model:managed/"+target || row.RequestedModel != "portico/coding" || row.SlotRevision != 1 || row.UpstreamModel != target {
+				row.Capability != "model:managed/"+target || row.RequestedModel != "tollarch/coding" || row.SlotRevision != 1 || row.UpstreamModel != target {
 				t.Fatalf("calls %d/%d/%d, row %+v", a.Load(), b.Load(), c.Load(), row)
 			}
 			if n == 2 && (row.Microdollars == nil || *row.Microdollars != 180 || row.CostPending) {
@@ -148,7 +148,7 @@ func TestSlotFallbackChecksBeforeEgress(t *testing.T) {
 func TestSlotFallbackChainAndPin(t *testing.T) {
 	e := limitsFixture(t)
 	a := slotRoute(t, e, "alpha", 1_000_000, func(w http.ResponseWriter, r *http.Request) {
-		const edit = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":1}`
+		const edit = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":1}`
 		preview := limitsResponse(e, "POST", reviewSlotURL, "alice", "", edit)
 		var decision slotDecision
 		if preview.Code != 200 || json.Unmarshal(preview.Body.Bytes(), &decision) != nil || !decision.Allowed || decision.Traffic.Members != 1 {
@@ -180,7 +180,7 @@ func TestSlotFallbackChainAndPin(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kb")
 		r.Header.Set(sessionPinHeader, pin)
 		out := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(out, r)
+		e.requestHandler().ServeHTTP(out, r)
 		e.g.Bus.Wait()
 		if out.Code != want {
 			t.Fatalf("pin: %d %s", out.Code, out.Body)
@@ -197,7 +197,7 @@ func TestSlotFallbackChainAndPin(t *testing.T) {
 	if _, err := e.g.saveChannel(offline, false); err != nil {
 		t.Fatal(err)
 	}
-	const clear = `{"name":"portico/coding","primary_model":"alpha","fallback_models":[],"revision":2}`
+	const clear = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":[],"revision":2}`
 	// Check the administrator acknowledges uncertain continuity. A pin
 	// cannot silently move to the primary after removing the standby.
 	requireSlotConfirmation(t, e, clear, "continuation")
@@ -261,7 +261,7 @@ func TestSlotFallbackNoReplayForWrappedGeminiTools(t *testing.T) {
 			}
 			limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", slotChain, 200)
 			body := fmt.Sprintf(`{%q:{"contents":[{"role":"user","parts":[{"text":"test"}]}],"tools":[{"googleSearch":{}}]}}`, wrapper)
-			limitsRequest(t, e, "POST", "/v1beta/models/portico/coding:generateContent", "", "kb", body, 429)
+			limitsRequest(t, e, "POST", "/v1beta/models/tollarch/coding:generateContent", "", "kb", body, 429)
 			if calls[0].Load() != 1 || calls[1].Load() != 0 || calls[2].Load() != 0 {
 				t.Fatalf("hosted tool replayed: %d/%d/%d", calls[0].Load(), calls[1].Load(), calls[2].Load())
 			}
@@ -273,8 +273,8 @@ func TestRemovedSlotTargetFailsOverOrReportsNoVendorInsteadOf403(t *testing.T) {
 	e := limitsFixture(t)
 	alphaHits := slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
 	betaHits := slotRoute(t, e, "beta", 1_000_000, poolReply(chatAPI))
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta"],"revision":0}`, 200)
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/solo","primary_model":"alpha","revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta"],"revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/solo","primary_model":"alpha","revision":0}`, 200)
 
 	// Archive alpha's sole route so alpha has zero active channels.
 	limitsRequest(t, e, "POST", "/admin/api/channels/archive", "alice", "", `{"routes":[{"id":"alpha","revision":1}]}`, 200)
@@ -287,7 +287,7 @@ func TestRemovedSlotTargetFailsOverOrReportsNoVendorInsteadOf403(t *testing.T) {
 	}
 
 	// 2. Entitled caller on slot with zero remaining target routes must get 503 no_vendor (not 403 not_entitled).
-	soloBody := `{"model":"portico/solo","max_tokens":10,"messages":[{"role":"user","content":"test"}]}`
+	soloBody := `{"model":"tollarch/solo","max_tokens":10,"messages":[{"role":"user","content":"test"}]}`
 	wSolo := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", soloBody, 503)
 	readActionable(t, wSolo, 503, "no_vendor")
 

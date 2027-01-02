@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func bochaFixture(t *testing.T, handler http.HandlerFunc) *manifest.Manifest {
@@ -29,11 +29,11 @@ func bochaFixture(t *testing.T, handler http.HandlerFunc) *manifest.Manifest {
 		m.Supply["egress"] != "system" || m.ProxyProfile != "" || claimsRegion {
 		t.Fatal("unexpected Bocha manifest")
 	}
-	t.Setenv("PORTICO_SECRET_SEARCH_BOCHA_API_KEY", "")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_BOCHA_API_KEY", "")
 	if len(NewRouter().Vendors([]*manifest.Manifest{m}, "web-search")) != 0 {
 		t.Fatal("Bocha available without a key")
 	}
-	t.Setenv("PORTICO_SECRET_SEARCH_BOCHA_API_KEY", "fixture-marker")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_BOCHA_API_KEY", "fixture-marker")
 	m.ProxyProfile = "direct"
 	srv := httptest.NewTLSServer(handler)
 	t.Cleanup(srv.Close)
@@ -110,11 +110,17 @@ func TestBochaValidationAndEgress(t *testing.T) {
 		{Query: " "}, {Query: "q", MaxResults: -1}, {Query: "q", MaxResults: 21}, {Query: "q", Depth: "advanced"}, {Query: "q", TimeRange: "anything"},
 		{Query: "q", IncludeDomains: []string{"foo.cn|bar.cn"}}, {Query: "q", IncludeDomains: []string{"foo.cn,bar.cn"}}, {Query: "q", IncludeDomains: make([]string, 101)},
 	} {
-		if _, _, err := r.Search(t.Context(), chain, req); !errors.Is(err, errSearchInput) {
+		if _, _, err := r.Search(t.Context(), chain, req); !errors.Is(err, ErrSearchInput) || !errors.Is(err, model.ErrProviderNotReached) {
 			t.Errorf("invalid options: %v", err)
 		}
 	}
-	t.Setenv("PORTICO_CHANNEL_PROXY_BOCHA_OFFLINE", "bad-proxy")
+	reply, at, err := r.Search(t.Context(), chain, SearchRequest{Query: "valid"})
+	checkVendor(t, m.ID, reply.Vendor, at, err)
+	if hits.Load() != 1 {
+		t.Errorf("valid follow-up after invalid Bocha input: hits=%d, want 1", hits.Load())
+	}
+	hits.Store(0)
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_BOCHA_OFFLINE", "bad-proxy")
 	m.ProxyProfile = "BOCHA_OFFLINE"
 	if _, _, err := r.Search(t.Context(), chain, SearchRequest{Query: "q"}); err == nil {
 		t.Error("invalid proxy fell back")

@@ -1,6 +1,6 @@
 # Plugin manifest reference
 
-> Static plugin manifests live in [`plugins/`](../plugins/) and are loaded at startup by `internal/manifest` (validated via `portico-server validate`). Model channels can also be created and rotated directly in the admin portal without writing YAML. Vendor endpoints and reference prices below were checked against public vendor documentation; verify current vendor terms before production billing.
+> Static plugin manifests live in [`plugins/`](../plugins/) and are loaded at startup by `internal/manifest` (validated via `tollarch-server validate`). Model channels can also be created and rotated directly in the admin portal without writing YAML. Vendor endpoints and reference prices below were checked against public vendor documentation; verify current vendor terms before production billing.
 
 ## Fields
 
@@ -24,11 +24,11 @@
 
 ## Model plugins and the models.dev catalog
 
-Model plugins do not hand-copy model lists, context limits or list prices. They point at [models.dev](https://models.dev), an open, community-maintained catalog of models across 300+ providers. Portico syncs it the way models.dev recommends for light clients: a small index with a content hash per provider, then only the provider files that changed.
+Model plugins do not hand-copy model lists, context limits or list prices. They point at [models.dev](https://models.dev), an open, community-maintained catalog of models across 300+ providers. Tollarch syncs it the way models.dev recommends for light clients: a small index with a content hash per provider, then only the provider files that changed.
 
-models.dev separates facts about a model (`models/<lab>/<model>`) from how a provider serves it (`providers/<provider>/models/<model>`: pricing, cache, reasoning controls). Portico follows the same split. The catalog says what a model is and what it lists at. `supply` says what your company actually pays: a contract price in `price_override` wins over the list price. Model IDs follow the catalog's `provider/model` form.
+models.dev separates facts about a model (`models/<lab>/<model>`) from how a provider serves it (`providers/<provider>/models/<model>`: pricing, cache, reasoning controls). Tollarch follows the same split. The catalog says what a model is and what it lists at. `supply` says what your company actually pays: a contract price in `price_override` wins over the list price. Model IDs follow the catalog's `provider/model` form.
 
-The catalog's pricing is richer than a flat per-token price. It covers input, output, reasoning and cache tokens separately, plus time-of-day multipliers. Portico's meter takes that structure as is (`price: { from: catalog }`) and does not flatten it.
+The catalog's pricing is richer than a flat per-token price. It covers input, output, reasoning and cache tokens separately, plus time-of-day multipliers. Tollarch's meter takes that structure as is (`price: { from: catalog }`) and does not flatten it.
 
 Example: [plugins/model/deepseek.yaml](../plugins/model/deepseek.yaml).
 
@@ -74,24 +74,24 @@ All three adapters forward `query` unchanged.
 
 | `web-search@1` | [Tavily](../plugins/tool/tavily.yaml) | [Exa](../plugins/tool/exa.yaml) | [Bocha](../plugins/tool/bocha.yaml) |
 | --- | --- | --- | --- |
-| `max_results` | Forwards positive values | `numResults` 1–20 | `count` 1–20 |
+| `max_results` | 1–20 | `numResults` 1–20 | `count` 1–20 |
 | `max_results` absent or 0 | Omitted | 10 | 10 |
-| `depth` | `search_depth` | `basic` or omitted → Lite, `advanced` → Auto | `basic` or omitted only |
-| `time_range` | Forwards value | `startPublishedDate`, UTC cutoff | `freshness`, e.g. `oneWeek` |
+| `depth` | `search_depth` (`basic`, `advanced`, or omitted) | `basic` or omitted → Lite, `advanced` → Auto | `basic` or omitted only |
+| `time_range` | `day`, `week`, `month`, `year` | `startPublishedDate`, UTC cutoff | `freshness`, e.g. `oneWeek` |
 | `include_domains` | Array | `includeDomains` array, up to 1,200 | `include` string, up to 100 comma-separated domains |
 | `results[].content` | `content` | Joined highlights or text | Summary or snippet |
 | `answer` | If present | Omitted | Omitted |
 | List price | USD 0.008 per credit | USD 0.004 Lite or 0.007 Auto, plus 0.001 per returned result beyond 10 | CNY 0.036 per completed call, even with zero hits |
 
-- **Dates** · Exa and Bocha accept `day`, `week`, `month`, `year` (Exa looks back 1, 7, 30, 365 days). No end date or domain exclusions.
-- **Invalid options** · With Bocha first, `advanced` stops the [router](../internal/category/category.go) before it sends the query. HTTP **502**.
-- **Fallback** · Under a limit, Portico skips a vendor if it cannot price the maximum charge. After a complete Tavily refusal without usage or results (for example 429), a backup can try. A lost reply, 500, 432 or 433 keeps the hold and stops fallback. The [Tavily reference](https://docs.tavily.com/documentation/api-reference/endpoint/search) gives no guarantee that 432 or 433 is free (checked 2026-12-27).
+- **Dates** · Tavily, Exa and Bocha accept `day`, `week`, `month`, `year` (Exa looks back 1, 7, 30, 365 days). No end date or domain exclusions.
+- **Invalid options** · The [router](../internal/category/category.go) checks vendor options before reserving quota or sending the query. When the first vendor rejects them (for example Bocha first with `advanced`), it returns HTTP **400** (`invalid_request`) without resting the vendor. After an earlier vendor fails, an incompatible backup is skipped without resting it or replacing the earlier error.
+- **Fallback** · Under a limit, Tollarch skips a vendor if it cannot price the maximum charge. After a complete Tavily refusal without usage or results (for example 429), a backup can try. A lost reply, 500, 432 or 433 keeps the hold and stops fallback. The [Tavily reference](https://docs.tavily.com/documentation/api-reference/endpoint/search) gives no guarantee that 432 or 433 is free (checked 2026-12-27).
 
 Load a manifest and set its server key. Check the system proxy before using Exa or Bocha.
 
 ### Exa web search
 
-- **Key** `PORTICO_SECRET_SEARCH_EXA_API_KEY` → `https://api.exa.ai/search`
+- **Key** `TOLLARCH_SECRET_SEARCH_EXA_API_KEY` → `https://api.exa.ai/search`
 - **Meter** counts completed calls and extra results even without `costDollars`. Highlights only, no paid AI summaries.
 - **Fallback after a response** requires a confirmed [error](https://exa.ai/docs/admin/error-codes) of 429 `RATE_LIMIT_EXCEEDED` or 503 `SERVICE_OVERLOADED`. Usage, cost or results rule out a retry.
 
@@ -99,7 +99,7 @@ Load a manifest and set its server key. Check the system proxy before using Exa 
 
 ### Bocha web search
 
-- **Key** `PORTICO_SECRET_SEARCH_BOCHA_API_KEY` → `https://api.bocha.cn/v1/web-search`
+- **Key** `TOLLARCH_SECRET_SEARCH_BOCHA_API_KEY` → `https://api.bocha.cn/v1/web-search`
 - **Residency** remains unknown. [Privacy policy §5.1](https://open.bocha.cn/privacy-policy) covers domestic storage of personal information collected domestically. The manifest omits `data_leaves_region`.
 - **Fallback after a response** requires a confirmed rate refusal.
 
@@ -142,7 +142,7 @@ defaults: { entitled: request-only, quota: { output_image_per_month: 300 } }
 
 ## Example 3: an MCP server acting as the employee (manifest only, per-user OAuth)
 
-Source: [Feishu remote MCP for developers](https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server?lang=zh-CN). The upstream takes the user's token in `X-Lark-MCP-UAT`. It exposes only the tools named in `X-Lark-MCP-Allowed-Tools`. Portico fills both headers per caller from the vault and the caller's entitlements.
+Source: [Feishu remote MCP for developers](https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server?lang=zh-CN). The upstream takes the user's token in `X-Lark-MCP-UAT`. It exposes only the tools named in `X-Lark-MCP-Allowed-Tools`. Tollarch fills both headers per caller from the vault and the caller's entitlements.
 
 ```yaml
 id: mcp-feishu-docs
@@ -168,9 +168,9 @@ defaults: { entitled: everyone, tools: read }
 
 ## Example 4. Share a skill
 
-[`plugin_dirs`](../examples/demo/portico.yaml) → [`skill-release.yaml`](../examples/demo/plugins/skill-release.yaml) → `path` → [`SKILL.md`](../examples/demo/skills/release-checklist/SKILL.md)
+[`plugin_dirs`](../examples/demo/tollarch.yaml) → [`skill-release.yaml`](../examples/demo/plugins/skill-release.yaml) → `path` → [`SKILL.md`](../examples/demo/skills/release-checklist/SKILL.md)
 
-1. **Register** the folder with a `kind: skill` manifest. Portico skips standalone `SKILL.md` files.
+1. **Register** the folder with a `kind: skill` manifest. Tollarch skips standalone `SKILL.md` files.
 2. **Grant** the plugin ID in the reader group with `allow: ["skill:skill-release-checklist"]`. External MCP tools need separate grants.
 3. **Check** `GET /v1/skills`, then `GET /v1/skills/{id}` by ID or name (`release-checklist`). For authenticated readers without a grant, the skill stays hidden and direct reads return **404**.
 

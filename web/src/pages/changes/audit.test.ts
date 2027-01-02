@@ -89,7 +89,7 @@ describe("audit page", () => {
     expect(auditChangeText(en, { subject: "EMAIL", field: "guardrail_kind", from: "false", to: "true" })).toBe("Email address: Off → On")
     expect(auditChangeText(zh, { subject: "EMAIL", field: "guardrail_kind", from: "false", to: "true" })).toBe("邮箱：关 → 开")
     expect(auditChangeText(en, { field: "enable_pii", from: "unknown", to: "true" })).toBe("Personal data: unknown → On")
-    expect(auditChangeText(zh, { field: "guardrail_action", from: "unknown", to: "block" })).toBe("处理方式：未知 → 拦截")
+    expect(auditChangeText(zh, { field: "guardrail_action", from: "unknown", to: "block" })).toBe("处理方式：未知 → 拒绝请求")
     expect(auditChangeText(zh, { field: "min_score", from: "unknown", to: "0" })).toBe("算作命中的最低分数：未知 → 0")
     expect(auditChangeText(zh, { field: "members_added", to: "bob" })).toBe("加入：bob")
   })
@@ -196,17 +196,17 @@ describe("issue #507: human names, non-empty changes, and paging", async () => {
   })
 
   it("formats key, member status, and grant changes clearly without leaking secrets", () => {
-    expect(auditChangeText(en, { field: "key_created", to: "laptop (ptc_1a2b…)" })).toBe("Key created: laptop (ptc_1a2b…)")
-    expect(auditChangeText(zh, { field: "key_revoked", to: "laptop (ptc_1a2b…)" })).toBe("已撤销密钥：laptop (ptc_1a2b…)")
+    expect(auditChangeText(en, { field: "key_created", to: "laptop (tla_1a2b…)" })).toBe("Key created: laptop (tla_1a2b…)")
+    expect(auditChangeText(zh, { field: "key_revoked", to: "laptop (tla_1a2b…)" })).toBe("已撤销密钥：laptop (tla_1a2b…)")
     expect(auditChangeText(en, { field: "status", from: "active", to: "suspended" })).toBe("Status: active → suspended")
     expect(auditChangeText(zh, { field: "status", from: "suspended", to: "active" })).toBe("状态：已停用 → 正常")
     expect(auditChangeText(en, { field: "keys_revoked", to: "2" })).toBe("Keys revoked: 2")
     expect(auditChangeText(en, { field: "grant_revoked", to: "model:managed/gpt-5" })).toBe("Access revoked: gpt-5")
     // Defensive secret redaction
-    const leaked = "ptc_12345678abcdefghijklmnop"
+    const leaked = "tla_12345678abcdefghijklmnop"
     const rendered = auditChangeText(en, { field: "key_created", to: leaked })
     expect(rendered).not.toContain("abcdefghijklmnop")
-    expect(rendered).toContain("ptc_12345678…")
+    expect(rendered).toContain("tla_12345678…")
   })
 
   it("builds gateway-backed pagination and period filter query URLs", () => {
@@ -240,7 +240,7 @@ describe("issue #507: human names, non-empty changes, and paging", async () => {
       [{ field: "billing_mode", from: "paygo", to: "free_pool" }, "赠金池", "billing.free_pool"],
       [{ field: "limit_monthly", to: "unlimited" }, "不限额", "unlimited"],
       [{ field: "guardrail_action", from: "unknown", to: "block" }, "未知", "unknown"],
-      [{ field: "guardrail_action", from: "unknown", to: "block" }, "拦截", "guardrail.block"],
+      [{ field: "guardrail_action", from: "unknown", to: "block" }, "拒绝请求", "guardrail.block"],
       [{ field: "guardrail_kind", subject: "PRIVATE_KEY", from: "true", to: "false" }, zh("guardrail.rule.PRIVATE_KEY"), "rule.PRIVATE_KEY"],
       [{ field: "secret", replaced: true }, "已更换", "replaced"],
       [{ field: "browser_session", from: "unknown" }, "未知设备", "device.unknown"],

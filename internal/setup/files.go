@@ -64,7 +64,7 @@ func checkDir(dir string) error {
 
 func Read(dir, name string) (string, error) { return read(dir, name, time.Time{}) }
 
-var errExpired = errors.New("setup token has expired, restart an uninitialized Portico to generate a new token")
+var errExpired = errors.New("setup token has expired, restart an uninitialized Tollarch to generate a new token")
 
 // The database remains authoritative. This empty file lets the separate CLI
 // distinguish a completed installation from a server still starting up.
@@ -108,7 +108,7 @@ func ReadToken(dir string, now time.Time) (string, error) {
 		}
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
-			return "", errors.New("no setup token found: the server may still be starting, the token may have expired, or setup may be complete. Try again after startup. Restart only an uninitialized Portico with an expired token")
+			return "", errors.New("no setup token found: the server may still be starting, the token may have expired, or setup may be complete. Try again after startup. Restart only an uninitialized Tollarch with an expired token")
 		}
 		time.Sleep(min(remaining, 100*time.Millisecond))
 		now = time.Now()

@@ -24,7 +24,7 @@ import { AccountDetail } from "./vendors/detail"
 import { AccountEditor } from "./vendors/editor"
 import type { History, Attempts } from "./vendors/history-data"
 import { AccountList, validHistory } from "./vendors/list"
-import { ResultRefresh, Results, type Report } from "./vendors/results"
+import { ResultRefresh, Results, useInviteAvailable, type Report } from "./vendors/results"
 
 const directoryPath = "/admin/api/channels"
 type Accounts = { connections: Account[] }
@@ -109,6 +109,7 @@ export default function VendorsPage() {
   const [edited, setEdited] = React.useState<Account>()
   // Report readers and fixed name reviews also need fresh evidence when the page is refreshed.
   const [turn, setTurn] = React.useState(0)
+  const [reportsBusy, setReportsBusy] = React.useState(false)
   const open = (value: string, edit = false) => {
     launcher.current = document.activeElement as HTMLElement
     navigate(value, false, edit)
@@ -162,7 +163,11 @@ export default function VendorsPage() {
   </>
   const inboxBack = inboxReturnFrom(loc.split("?")[1] ?? "")
   const back = inboxBack ? { label: t("inbox.back"), href: inboxBack } : fullPage ? { label: t(subscriptions ? "vendors.subHome" : "vendors.back"), href: vendorPath(null), onClick: close } : undefined
-  const refreshAction = { busy: accounts.loading || catalog.loading, onClick: () => { reload(); setTurn(turn + 1) } }
+  const refreshAction = {
+    busy: accounts.loading || !!accounts.refreshing || catalog.loading || !!catalog.refreshing ||
+      history.loading || !!history.refreshing || group.busy || reports.loading || !!reports.refreshing || reportsBusy,
+    onClick: () => { reload(); setTurn(turn + 1) },
+  }
   if (startSubscription) {
     const destination = "/vendors?subscriptions=access"
     return <DraftContext value={{ hold: drafts.hold, error, retry: reload }}>
@@ -176,7 +181,7 @@ export default function VendorsPage() {
   if (subscriptions && id === null) return <PortalPage title={t("vendors.subHome")} testId="vendors-page"
     back={{ label: t("vendors.back"), href: listParams.size ? "/vendors?" + listParams : "/vendors" }} refresh={refreshAction}>
     {error ? <PortalErrorView error={error} retry={reload} /> : !list || !directory ? <PortalLoading /> :
-      <Subscriptions accounts={list} usage={usage} refresh={reload} turn={turn} />}
+      <Subscriptions accounts={list} usage={usage} refresh={reload} turn={turn} onReportsBusy={setReportsBusy} />}
   </PortalPage>
   return <DraftContext value={{ hold: drafts.hold, error, retry: reload }}>
     <ResultRefresh value={{ turn, locked: !!(error || accounts.loading || catalog.loading || accounts.refreshing || catalog.refreshing) }}>
@@ -234,6 +239,7 @@ function Workspace({ missing, edited, onEdit, fullPage, back, refreshAction, sta
   const account = savedOverride && savedOverride.base === original ? savedOverride.value : original
   const [edit, setEdit] = React.useState(!account || !!initialEdit)
   const [reports, setReports] = React.useState<Report[]>()
+  const invite = useInviteAvailable(directory, !!reports)
   function complete(items: Report[]) {
     changed()
     if (items[0]?.account) onEdit?.(items[0].account)
@@ -242,7 +248,7 @@ function Workspace({ missing, edited, onEdit, fullPage, back, refreshAction, sta
   const title = reports ? t(account && edit ? (reports[0]?.account ? "vendors.saved" : "vendors.account") : "vendors.results") :
     !account ? t("vendors.add") : edit ? t("vendors.edit") : account.name
   const description = account?.base_url || t("vendors.choose")
-  const content = reports ? <Results fullPage={fullPage} reports={reports} directory={directory} added={!original} done={close} /> :
+  const content = reports ? <Results fullPage={fullPage} reports={reports} directory={directory} added={!original} done={close} invite={invite} /> :
     edit ? <AccountEditor missing={missing} fullPage={fullPage} account={account} accounts={accounts} directory={directory} groupNames={groupNames}
       completed={complete} changed={changed} close={close} cancel={account && !fullPage ? () => setEdit(false) : close} /> :
       account && <AccountDetail edited={edited} fullPage={fullPage} back={back} refreshAction={refreshAction} stats={stats} account={account} directory={directory}

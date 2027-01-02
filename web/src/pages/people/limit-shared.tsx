@@ -7,7 +7,7 @@ import { useI18n } from "@/i18n"
 import { money } from "@/lib/currency"
 import { dayText, namedZone } from "@/lib/time"
 import { useTime } from "@/lib/time-zone"
-import { formPeriods, formatPoolMicros, type AffectedMember, type LimitEffect, type Period, type Person, type Quota } from "./data"
+import { formPeriods, formatPoolMicros, type AffectedMember, type Group, type LimitEffect, type Period, type Person, type Quota } from "./data"
 import type { GroupName } from "./service-writes"
 
 type Translate = ReturnType<typeof useI18n>["t"]
@@ -59,6 +59,29 @@ export function useOpener() {
 }
 
 const shownMembers = 5
+
+const limitText = (t: Translate, l: Quota["limits"][number]) =>
+  l.amount === 0 ? t("people.pausedSpend") : money(l.amount / 1_000_000, l.currency)
+
+/** The amount each member gets, as the gateway decided it: the group's own, and the default for everyone in the other periods. */
+export function EachMember({ limits }: { limits: Group["member_limits"] }) {
+  const { t } = useI18n()
+  if (!limits) return <p className="text-warning">{t("people.limitUnknown")}</p>
+  const of = (layer: string) => formPeriods.flatMap((period) => limits.filter((l) => l.layer === layer && l.period === period))
+  const own = of("group")
+  // One amount of zero refuses everything, whatever the other periods say.
+  if (own.some((l) => l.amount === 0)) return <p>{t("people.pausedSpend")}</p>
+  return <>
+    {own.map((l) => <div key={l.period + l.currency} className="flex flex-wrap items-baseline gap-x-1.5">
+      <span className="tabular-nums">{limitText(t, l)}</span>
+      <span className="text-xs text-muted-foreground">{t(`people.${l.period}`)}</span>
+    </div>)}
+    {!limits.length && <p className="text-muted-foreground">{t("people.none")}</p>}
+    {of("everyone").map((l) => <p key={l.period + l.currency} className="text-xs text-muted-foreground tabular-nums">
+      {t("people.everyoneApplies", t(`people.${l.period}`), limitText(t, l))}
+    </p>)}
+  </>
+}
 
 export function usedText(t: Translate, m: Pick<AffectedMember, "period" | "currency" | "used">) {
   if (m.used === undefined || !m.period || !m.currency) return ""

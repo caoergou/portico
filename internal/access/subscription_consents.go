@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // The setting kind is also the audit kind, so decisions appear in the history
@@ -136,6 +136,10 @@ type StoredAccount struct {
 	Plan               SubscriptionPlan
 	revision           int64
 	document           string
+	directRev          int64
+	directDoc          string
+	aliasRev           int64
+	aliasDoc           string
 }
 
 // ReadStoredAccount returns the account as other replicas see it, or nil when it
@@ -161,22 +165,26 @@ func ReadStoredAccount(ctx context.Context, repo ConfigRepository, id, deploymen
 			args = append(args, model)
 		}
 	}
-	args = append(args, deployment, asked, subscriptionConsentKind, billingSubscription, id)
+	args = append(args, deployment, asked, subscriptionConsentKind, billingSubscription, subscriptionOnlyKind, subscriptionOnlyKind, asked, id)
 	err = s.readDB().QueryRowContext(ctx, s.rebind(`SELECT c.name, c.base_url, c.created_at, c.credential_env, c.secret_updated_at,
 		COALESCE(b.billing_mode, '') = ?, COALESCE(b.billing_mode, '') = 'free_pool', COALESCE(p.provider_id, ''), COALESCE(q.revision, 0), COALESCE(q.value, ''),
 		COALESCE(d.revision, -1), COALESCE(m.revision, 0),
 		EXISTS (SELECT 1 FROM channel_billing_policies bp
 			JOIN deployments sub ON sub.channel_id=bp.channel_id
 			JOIN channels owner ON owner.id=bp.channel_id
-			WHERE bp.billing_mode=? AND sub.archived_at IS NULL AND owner.archived_at IS NULL AND (`+condition+`))
+			WHERE bp.billing_mode=? AND sub.archived_at IS NULL AND owner.archived_at IS NULL AND (`+condition+`)),
+		COALESCE(bd.revision, 0), COALESCE(bd.value, ''),
+		COALESCE(ba.revision, 0), COALESCE(ba.value, '')
 		FROM channels c
 		LEFT JOIN deployments d ON d.channel_id=c.id AND d.id=? AND d.enabled=1 AND d.archived_at IS NULL
 		LEFT JOIN model_slots m ON m.name=? AND m.primary_model<>''
 		LEFT JOIN channel_billing_policies b ON b.channel_id = c.id
 		LEFT JOIN channel_providers p ON p.channel_id = c.id
 		LEFT JOIN quota_settings q ON q.kind = ? AND q.target = c.id AND b.billing_mode = ?
+		LEFT JOIN quota_settings bd ON bd.kind = ? AND bd.target = d.public_model
+		LEFT JOIN quota_settings ba ON ba.kind = ? AND ba.target = ?
 		WHERE c.id = ? AND c.archived_at IS NULL`), args...).
-		Scan(&a.Name, &a.Plan.BaseURL, &created, &env, &saved, &a.Subscription, &a.Free, &a.Plan.Provider, &a.revision, &own, &a.DeploymentRevision, &a.SlotRevision, &a.MeteredStandby)
+		Scan(&a.Name, &a.Plan.BaseURL, &created, &env, &saved, &a.Subscription, &a.Free, &a.Plan.Provider, &a.revision, &own, &a.DeploymentRevision, &a.SlotRevision, &a.MeteredStandby, &a.directRev, &a.directDoc, &a.aliasRev, &a.aliasDoc)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, true, nil
 	}
@@ -185,6 +193,24 @@ func ReadStoredAccount(ctx context.Context, repo ConfigRepository, id, deploymen
 	}
 	a.document = own
 	return a, true, err
+}
+
+// SpendingBoundaries decodes the subscription_only rows joined into ReadStoredAccount.
+func (a *StoredAccount) SpendingBoundaries(publicModel, asked string) (direct, alias SpendingBoundary, err error) {
+	if a == nil {
+		return SpendingBoundary{}, SpendingBoundary{}, nil
+	}
+	if a.directRev != 0 {
+		if err = decodeSpendingBoundary(a.directRev, a.directDoc, &direct); err != nil {
+			return SpendingBoundary{}, SpendingBoundary{}, err
+		}
+	}
+	if asked != "" && asked != publicModel && a.aliasRev != 0 {
+		if err = decodeSpendingBoundary(a.aliasRev, a.aliasDoc, &alias); err != nil {
+			return SpendingBoundary{}, SpendingBoundary{}, err
+		}
+	}
+	return direct, alias, nil
 }
 
 // Consent is the decision that was stored with the account of this ID.
@@ -314,6 +340,19 @@ type SpendingBoundary struct {
 	Paid           map[string]string `json:"paid,omitempty"`
 }
 
+func decodeSpendingBoundary(rev int64, raw string, out *SpendingBoundary) error {
+	if rev == 0 {
+		return nil
+	}
+	if err := json.Unmarshal([]byte(raw), out); err != nil {
+		return err
+	}
+	if out.Owner == "" {
+		return ErrStoreUnreadable
+	}
+	return nil
+}
+
 func ReadSpendingBoundary(ctx context.Context, repo ConfigRepository, name string) (SpendingBoundary, error) {
 	var boundary SpendingBoundary
 	if repo == nil || name == "" {
@@ -324,6 +363,80 @@ func ReadSpendingBoundary(ctx context.Context, repo ConfigRepository, name strin
 		return SpendingBoundary{}, ErrStoreUnreadable
 	}
 	return boundary, err
+}
+
+// ReadSpendingBoundaries reads multiple subscription_only boundaries in batched queries.
+func ReadSpendingBoundaries(ctx context.Context, repo ConfigRepository, names ...string) (map[string]SpendingBoundary, error) {
+	out := map[string]SpendingBoundary{}
+	if repo == nil {
+		return out, nil
+	}
+	var unique []string
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		unique = append(unique, name)
+	}
+	if len(unique) == 0 {
+		return out, nil
+	}
+	s, ok := repo.(*SQLiteStore)
+	if !ok {
+		for _, name := range unique {
+			b, err := ReadSpendingBoundary(ctx, repo, name)
+			if err != nil {
+				return nil, err
+			}
+			if b.Owner != "" {
+				out[name] = b
+			}
+		}
+		return out, nil
+	}
+	if s == nil || s.closed.Load() || s.readDB() == nil {
+		return nil, ErrStoreUnreadable
+	}
+	for start := 0; start < len(unique); start += groupLookupChunkSize {
+		chunk := unique[start:min(start+groupLookupChunkSize, len(unique))]
+		args := make([]any, 0, 1+len(chunk))
+		args = append(args, subscriptionOnlyKind)
+		for _, name := range chunk {
+			args = append(args, name)
+		}
+		query := `SELECT target, revision, value FROM quota_settings WHERE kind = ? AND target IN (` + strings.Repeat("?,", len(chunk)-1) + `?)`
+		rows, err := s.readDB().QueryContext(ctx, s.rebind(query), args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var target, raw string
+			var rev int64
+			if err := rows.Scan(&target, &rev, &raw); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			var b SpendingBoundary
+			if err := decodeSpendingBoundary(rev, raw, &b); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			if b.Owner != "" {
+				out[target] = b
+			}
+		}
+		err = rows.Err()
+		_ = rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // SpendingBoundaryNames reads the public names reserved by subscription

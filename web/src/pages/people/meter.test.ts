@@ -34,10 +34,17 @@ describe("member usage", () => {
   beforeEach(() => { LOCALES["zh-CN"] = zhCN; setDisplayCurrency({ display: "CNY", rates: { CNY: 0.125 } }) })
   afterEach(() => { vi.unstubAllGlobals(); setDisplayCurrency(undefined) })
 
+  it("identifies the estimated part of personal spending even with another request unpriced", () => {
+    const mixed = { ...person, estimated_requests: 1, unpriced_requests: 1 }
+    expect(spentText(translate, mixed)).toBe("31.20 CNY，不完整 · 含 1 笔估算费用")
+    expect(validPeople({ people: [{ ...mixed, estimated_requests: -1 }] })).toBe(false)
+  })
+
   it("shows used and limit with held money, the percentage and the source", () => {
     const { text, label } = render(MemberUsage, person)
-    expect(text).toBe("|128.81 / 500.00 CNY|25%|本月 · 个人上限|其中暂占 8.81 CNY|")
+    expect(text).toBe("|128.81 / 500.00 CNY|25%|本月 · 个人上限|其中 8.81 CNY 是为进行中或费用未定的请求暂占的|")
     expect(label).toBe("128.81 / 500.00 CNY · 25% · 本月 · 个人上限")
+    expect(render(MemberUsage, person, "en").text).toBe("|128.81 / 500.00 CNY|25%|This month · Personal limit|Includes 8.81 CNY held for requests in progress or without a final cost|")
     expect(render(MemberUsage, person, "en").label).toBe("128.81 / 500.00 CNY · 25% · This month · Personal limit")
     expect(render(MemberUsage, withLimit({ layer: "group", group: "Staff" })).text).toContain("每人上限 · Staff")
     expect(render(MemberUsage, withLimit({ layer: "everyone" })).text).toContain("全员默认上限")
@@ -61,8 +68,8 @@ describe("member usage", () => {
     expect(render(MemberUsage, withLimit({ layer: "group_pool", group: "Research", state: "near", used_percent: 99 })).text).toBe("|Research 的共用额度|99% 接近上限|本月|")
     expect(render(MemberUsage, withLimit({ layer: "group_pool", group: "Research", state: "unknown", spent: null, held: null, used_percent: null }), "en").text).toContain("|Usage unknown|")
     const Large = ({ person }: { person: Person }) => h(MemberUsage, { person, large: true })
-    expect(render(Large, shared).text).toBe("|全组成员和服务账号合计 128.81\u00a0/\u00a0500.00 CNY|25%|本月 · 组共用额度 · Research|其中暂占 8.81 CNY|")
-    expect(render(Large, shared, "en").text).toBe("|All members and service accounts together 128.81\u00a0/\u00a0500.00 CNY|25%|This month · Shared group limit · Research|Includes 8.81 CNY held|")
+    expect(render(Large, shared).text).toBe("|全组成员和服务账号合计 128.81\u00a0/\u00a0500.00 CNY|25%|本月 · 组共用额度 · Research|其中 8.81 CNY 是为进行中或费用未定的请求暂占的|")
+    expect(render(Large, shared, "en").text).toBe("|All members and service accounts together 128.81\u00a0/\u00a0500.00 CNY|25%|This month · Shared group limit · Research|Includes 8.81 CNY held for requests in progress or without a final cost|")
   })
 
   it("says near and reached in words as well as color", () => {
@@ -104,14 +111,14 @@ describe("member usage", () => {
 
   it("never presents a total with unknown costs as exact", () => {
     const { text, label } = render(MemberUsage, withLimit({ unpriced_requests: 2, used_is_lower_bound: true }))
-    expect(text).toBe("|128.81 / 500.00 CNY，不完整|至少 25%|本月 · 个人上限|其中暂占 8.81 CNY|另有 2 笔已结束的请求费用未知|")
+    expect(text).toBe("|128.81 / 500.00 CNY，不完整|至少 25%|本月 · 个人上限|其中 8.81 CNY 是为进行中或费用未定的请求暂占的|另有 2 笔已结束的请求费用未知|")
     expect(label).toContain("至少 25%")
     expect(spentText(translate, { ...person, unpriced_requests: 1 })).toBe("31.20 CNY，不完整")
   })
 
   it("takes money that a finished request still holds as covered", () => {
     const { text, label } = render(MemberUsage, withLimit({ unpriced_requests: 1, used_is_lower_bound: false }))
-    expect(text).toBe("|128.81 / 500.00 CNY|25%|本月 · 个人上限|其中暂占 8.81 CNY|另有 1 笔已结束的请求费用未知|")
+    expect(text).toBe("|128.81 / 500.00 CNY|25%|本月 · 个人上限|其中 8.81 CNY 是为进行中或费用未定的请求暂占的|另有 1 笔已结束的请求费用未知|")
     expect(label).not.toContain("至少")
   })
 
@@ -120,7 +127,7 @@ describe("member usage", () => {
       vi.stubGlobal("localStorage", { getItem: () => locale })
       return renderToStaticMarkup(h(I18nProvider, null, h(MemberUsage, { person: withLimit(change), large: true }))).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|")
     }
-    expect(large({ remaining: 371_190_000 })).toBe("|128.81 / 500.00 CNY|25% · 还剩 371.19 CNY|本月 · 个人上限|其中暂占 8.81 CNY|")
+    expect(large({ remaining: 371_190_000 })).toBe("|128.81 / 500.00 CNY|25% · 还剩 371.19 CNY|本月 · 个人上限|其中 8.81 CNY 是为进行中或费用未定的请求暂占的|")
     expect(large({ state: "near", used_percent: 86, remaining: 7_000_000, held: 0, unpriced_requests: 272 }, "en")).toContain("272 finished requests have an unknown cost and are not included in spent")
     expect(large({ remaining: undefined })).not.toContain("还剩")
   })
@@ -132,8 +139,11 @@ describe("member usage", () => {
     for (const not_counted of [undefined, {}, { USD: 0 }] as Record<string, number>[]) expect(render(MemberUsage, withLimit({ not_counted })).text).not.toContain("不计入")
   })
 
-  it("shows tests beside what was spent, only when they cost something", () => {
-    expect(render(TestCost, { ...person, test_cost: { CNY: 2 } }, "en").text).toBe("|Tests 2.00 CNY, not included|")
+  it("shows administrator tests beside what was spent, only when they cost something", () => {
+    expect(render(TestCost, { ...person, test_cost: { CNY: 2 } }, "en").text)
+      .toBe("|Administrator tests cost 2.00 CNY, not counted as spending or toward the limit|")
+    expect(render(TestCost, { ...person, test_cost: { CNY: 2 } }).text)
+      .toBe("|管理员测试花费 2.00 CNY，不计入已花费和上限|")
     expect(render(TestCost, { ...person, test_cost: {} }).text).toBe("")
     expect(spentText(translate, { ...person, test_cost: { CNY: 2 } })).toBe("31.20 CNY")
   })
@@ -156,14 +166,14 @@ describe("member usage", () => {
   it("names a last request that a limit refused and leads to its record", () => {
     const Refused = ({ person }: { person: Person }) => h(LastRefusal, { refusal: person.last_refusal })
     const refused = render(Refused, { ...person, last_refusal: { request_id: "a/1", cause: "limit" } }, "en")
-    expect(refused.text).toBe("|Limit blocked last request|")
+    expect(refused.text).toBe("|Last request refused · Limit reached|")
     expect(refused.html).toContain('href="/traces?id=a%2F1"')
     expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "spending_paused" } }).text).toBe("|上次请求被拒 · 消费已暂停|")
-    expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "limit" } }).text).toBe("|上次请求因超额被拒|")
+    expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "limit" } }).text).toBe("|上次请求被拒 · 额度用完|")
     expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "key_limit" } }, "en").text).toBe("|Last request refused · Personal key limit|")
     const uncertain = { ...person, last_refusal: { request_id: "a/1", cause: "unknown" as const } }
     expect(validPeople({ people: [uncertain] })).toBe(true)
-    expect(render(Refused, uncertain, "en").text).toBe("|Last request · unclear if a limit blocked it|")
+    expect(render(Refused, uncertain, "en").text).toBe("|Last request · unclear if a limit refused it|")
     const unknown = render(Refused, uncertain)
     expect(unknown.text).toBe("|无法确认上次请求是否因额度被拒|")
     expect(unknown.html).toContain('href="/traces?id=a%2F1"')

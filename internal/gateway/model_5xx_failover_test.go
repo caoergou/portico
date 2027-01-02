@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func poolClientRequest(t *testing.T, e *env, client modelAPI) *httptest.ResponseRecorder {
@@ -26,7 +26,7 @@ func poolClientRequest(t *testing.T, e *env, client modelAPI) *httptest.Response
 	request := httptest.NewRequest("POST", path, strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer kb")
 	response := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(response, request)
+	e.requestHandler().ServeHTTP(response, request)
 	e.g.Bus.Wait()
 	return response
 }
@@ -98,7 +98,7 @@ func TestManagedRegisteredServerErrorFailover(t *testing.T) {
 			}
 			response := poolClientRequest(t, e, tc.client)
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 10)
-			if len(rows) != 1 || rows[0].RequestID != response.Header().Get("X-Portico-Request-Id") || len(rows[0].Attempts) == 0 {
+			if len(rows) != 1 || rows[0].RequestID != response.Header().Get("X-Tollarch-Request-Id") || len(rows[0].Attempts) == 0 {
 				t.Fatalf("want one ledger row for the request: %+v", rows)
 			}
 			first := rows[0].Attempts[0]
@@ -192,7 +192,7 @@ func TestGeminiRegisteredServerErrorFailover(t *testing.T) {
 				}
 			}
 			setRouteProvider(t, e, "gem-a", "gemini")
-			rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, tc.path, map[string]string{"X-Goog-Api-Key": "kb"}, body)
+			rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, tc.path, map[string]string{"X-Goog-Api-Key": "kb"}, body)
 			if tc.failover {
 				if rec.Code != http.StatusOK || primary.Load() != 1 || standby.Load() != 1 {
 					t.Fatalf("code=%d primary=%d standby=%d body=%s", rec.Code, primary.Load(), standby.Load(), rec.Body)

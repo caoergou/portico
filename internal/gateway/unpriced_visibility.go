@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // withoutUnpricedRefusals drops the model capabilities that the spend

@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestOIDCSignInProvisionsAndSelfServiceKeys(t *testing.T) {
@@ -98,7 +98,7 @@ func TestOIDCSignInProvisionsAndSelfServiceKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, page = loginDave()
-	if code != 200 || !strings.Contains(page, "<title>Portico") {
+	if code != 200 || !strings.Contains(page, "<title>Tollarch") {
 		t.Fatalf("after callback: %d %.200s", code, page)
 	}
 	code, me := get(srv.URL + "/portal/api/me")
@@ -266,13 +266,15 @@ func TestSelfhostKeysRequireOIDCSession(t *testing.T) {
 		t.Fatalf("key creation with session: %d %s", created.Code, created.Body.String())
 	}
 	var key struct {
+		Key  string           `json:"key"`
 		Meta access.StoredKey `json:"meta"`
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &key); err != nil || key.Meta.ID == "" {
-		t.Fatal("create response missing key ID")
+	if err := json.Unmarshal(created.Body.Bytes(), &key); err != nil || key.Key == "" || key.Meta.ID == "" {
+		t.Fatal("create response missing key or ID")
 	}
 	for _, route := range []struct{ method, path string }{
 		{"GET", path}, {"POST", path}, {"DELETE", path + "/" + key.Meta.ID},
+		{"POST", previewPage},
 	} {
 		for _, credentials := range []struct {
 			header, value string
@@ -281,6 +283,8 @@ func TestSelfhostKeysRequireOIDCSession(t *testing.T) {
 		}{
 			{"", "", false, 401},
 			{"Authorization", "Bearer configured-key", false, 403},
+			{"Authorization", "Bearer " + key.Key, false, 403},
+			{"Authorization", "Bearer " + key.Key, true, 403},
 			{"Authorization", "bearer configured-key", true, 403},
 			{"Authorization", "Bearer", true, 403},
 			{"X-API-Key", "configured-key", true, 403},
@@ -356,7 +360,7 @@ func TestSelfServiceKeyPersistence(t *testing.T) {
 		t.Fatal("create response must include the plaintext key and sanitized metadata")
 	}
 	_, _ = g.Access.SQLiteStore().DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-	dbPath := filepath.Join(filepath.Dir(statePath), "portico.db")
+	dbPath := filepath.Join(filepath.Dir(statePath), "tollarch.db")
 	persisted, err := os.ReadFile(dbPath)
 	if err != nil {
 		t.Fatal(err)
@@ -376,7 +380,7 @@ func TestSelfServiceKeyPersistence(t *testing.T) {
 	}
 	w = request("POST", path, key, `{"name":"failed-create"}`)
 	checkStatus(w, 500)
-	if strings.Contains(w.Body.String(), "ptc_") || strings.Contains(w.Body.String(), "pk-") || strings.Contains(w.Body.String(), statePath) {
+	if strings.Contains(w.Body.String(), "tla_") || strings.Contains(w.Body.String(), "pk-") || strings.Contains(w.Body.String(), statePath) {
 		t.Fatal("failed creation returned a key or exposed the local state path")
 	}
 	checkStatus(request("DELETE", path+"/"+created.Meta.ID, key, ""), 500)
@@ -446,7 +450,7 @@ func TestAuthInfoEnabledMethods(t *testing.T) {
 	}
 }
 
-func TestServedPullScriptReadsPorticoAPIKey(t *testing.T) {
+func TestServedPullScriptReadsTollarchAPIKey(t *testing.T) {
 	g := &Gateway{Cfg: &config.Config{PublicURL: "https://gateway.example.test"}}
 	w := httptest.NewRecorder()
 	g.handlePullScript(w, httptest.NewRequest("GET", "/v1/skills/pull.sh", nil))
@@ -459,7 +463,7 @@ func TestServedPullScriptReadsPorticoAPIKey(t *testing.T) {
 		{"new-fixture", "old-fixture", "new-fixture"}, {"", "old-fixture", "old-fixture"}, {"new-fixture", "", "new-fixture"},
 	} {
 		cmd := exec.Command("sh")
-		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "PORTICO_API_KEY="+tc.current, "PORTICO_KEY="+tc.legacy)
+		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "TOLLARCH_API_KEY="+tc.current, "TOLLARCH_KEY="+tc.legacy)
 		cmd.Stdin = strings.NewReader(w.Body.String())
 		output, err := cmd.CombinedOutput()
 		var exit *exec.ExitError

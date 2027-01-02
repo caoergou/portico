@@ -3,14 +3,14 @@ import { KeyRound, MoreHorizontal, Plus } from "lucide-react"
 
 import { Heading } from "@/components/heading"
 import { IPPlace } from "@/components/ip-place"
+import { KeyLimits } from "@/components/key-limits"
 import { focusWriteError, Pager, PortalEmpty, PortalErrorView, PortalLoading, PortalPage, SearchBox } from "@/components/portal"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
 import { clientName, namesClient } from "@/lib/client-name"
-import { displayCurrency, formatMoney, money } from "@/lib/currency"
+import { displayCurrency, formatMoney } from "@/lib/currency"
 import { Time, useNow, useRecentZone } from "@/components/time"
 import { useTime } from "@/lib/time-zone"
 import { hasPortalKey, PortalError, portalJSON, setPortalKey, useDebounced, useLastGood, usePortal } from "@/lib/portal"
@@ -34,7 +34,9 @@ import {
   type Profile,
 } from "./keys/data"
 import { Resources } from "./keys/tools"
-import { ManagedServices } from "./keys/managed-services"
+import { ManagedServices, type ServiceRequestState } from "./keys/managed-services"
+
+export { KeyLimits } from "@/components/key-limits"
 
 type Issuance = { id?: string; revoked: Set<string> }
 
@@ -67,48 +69,6 @@ function ClientLabel({ name }: { name: string }) {
       {client && <ClientIcon client={client} />}
       <span>{clientName(name, t)}</span>
     </span>
-  )
-}
-
-// The limits set on a key, or an explicit "No limit" so an empty cell is never ambiguous.
-export function KeyLimits({ item, now }: { item: Key; now: number }) {
-  const { t } = useI18n()
-  const time = useTime()
-  if (item.limits_unreadable) return <span className="text-destructive">{t("keys.limits_unreadable")}</span>
-  const hasBudget = item.sub_budget_micros != null
-  const models = item.allowed_models ?? []
-  const hasExpiry = !!item.expires_at
-  const expired = hasExpiry && Date.parse(item.expires_at!) <= now
-  const hasIp = !!item.ip_allowlist_cidr?.trim()
-  if (!hasBudget && !models.length && !hasExpiry && !hasIp) return <span className="text-muted-foreground">{t("keys.no_limit")}</span>
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {hasBudget && (
-        <Badge variant="outline" className="tabular-nums">
-          {t("keys.badge_budget", money(item.sub_budget_micros! / 1_000_000, item.sub_budget_currency || "USD"))}
-        </Badge>
-      )}
-      {models.slice(0, 3).map((modelId) => (
-        <Badge key={modelId} variant="outline" className="font-mono text-xs">
-          {modelId}
-        </Badge>
-      ))}
-      {models.length > 3 && (
-        <Badge variant="outline" title={models.slice(3).join(", ")}>
-          +{models.length - 3}
-        </Badge>
-      )}
-      {hasExpiry && (
-        <Badge variant="outline" className={expired ? "border-destructive/40 text-destructive" : "tabular-nums"}>
-          {expired ? t("keys.badge_expired") : t("keys.badge_expires", time.minute(item.expires_at!))}
-        </Badge>
-      )}
-      {hasIp && (
-        <Badge variant="outline" title={item.ip_allowlist_cidr!}>
-          {t("keys.badge_ip")}
-        </Badge>
-      )}
-    </div>
   )
 }
 
@@ -204,6 +164,7 @@ function KeyRows({
   confirmRevoke,
   search,
   highlightKeyId,
+  verified,
 }: {
   search: string
   highlightKeyId?: string
@@ -217,6 +178,8 @@ function KeyRows({
   select: (key: Key, opener: HTMLButtonElement) => void
   cancelRevoke: () => void
   confirmRevoke: () => void
+  /** Writes need the profile that was read now, not the last one. */
+  verified: boolean
 }) {
   const { t } = useI18n()
   const recentZone = useRecentZone(now)
@@ -273,8 +236,8 @@ function KeyRows({
             {visibleRows.map((key, i) => {
               const confirming = target?.id === key.id
               return (
-                <KeyRow key={key.id} item={key} now={now} current={current} highlighted={!!highlightKeyId && key.id === highlightKeyId} rowRef={highlightKeyId && key.id === highlightKeyId ? highlightedRow : undefined} confirming={confirming} confirm={confirming && confirm}
-                  onReplace={replace && !key.limits_unreadable && (!key.expires_at || Date.parse(key.expires_at) > now) ? el => replace(key, el) : undefined}
+                <KeyRow key={key.id} item={key} now={now} current={current} highlighted={!!highlightKeyId && key.id === highlightKeyId} rowRef={highlightKeyId && key.id === highlightKeyId ? highlightedRow : undefined} confirming={confirming} confirm={confirming && confirm} actions={verified}
+                  onReplace={replace && verified && !key.limits_unreadable && (!key.expires_at || Date.parse(key.expires_at) > now) ? el => replace(key, el) : undefined}
                   onRevoke={(el) => select(key, el)}
                   onArrow={(down) => list.current?.querySelectorAll<HTMLButtonElement>("button[data-revoke-opener]")[i + (down ? 1 : -1)]?.focus()} />
               )
@@ -287,7 +250,7 @@ function KeyRows({
   )
 }
 
-function KeyRow({ item, now, current, highlighted, rowRef, confirming, confirm, onRevoke, onReplace, onArrow }: {
+function KeyRow({ item, now, current, highlighted, rowRef, confirming, confirm, actions, onRevoke, onReplace, onArrow }: {
   item: Key
   now: number
   current?: string
@@ -295,6 +258,7 @@ function KeyRow({ item, now, current, highlighted, rowRef, confirming, confirm, 
   rowRef?: React.RefObject<HTMLTableRowElement | null>
   confirming: boolean
   confirm: React.ReactNode
+  actions: boolean
   onReplace?: (opener: HTMLButtonElement) => void
   onRevoke: (opener: HTMLButtonElement) => void
   onArrow: (down: boolean) => void
@@ -333,7 +297,7 @@ function KeyRow({ item, now, current, highlighted, rowRef, confirming, confirm, 
         <TableCell className="hidden py-3 text-xs whitespace-normal md:table-cell"><MonthUse month={item.month} /></TableCell>
         <TableCell className="hidden py-3 text-xs whitespace-normal md:table-cell"><KeyLimits item={item} now={now} /></TableCell>
         <TableCell className="py-2 text-end">
-          {!confirming && (
+          {actions && !confirming && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button ref={trigger} variant="ghost" size="icon" aria-label={t("keys.actions", item.name)}
@@ -367,10 +331,12 @@ function KeyRow({ item, now, current, highlighted, rowRef, confirming, confirm, 
   )
 }
 
-function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCreating, onCount, createButton }: {
+function PersonalKeys({ refresh, owner, verified, search, highlightKeyId, creating, setCreating, onCount, createButton }: {
   /** Counts up when the page is refreshed. */
   refresh: number
   owner: Owner
+  /** The profile has been read for this view; without it writes stay closed. */
+  verified: boolean
   search: string
   highlightKeyId?: string
   createButton: React.RefObject<HTMLButtonElement | null>
@@ -386,15 +352,26 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
   const list = usePortal<{ keys: Key[] }>(allowed ? keysPath : null, 0, validKeys)
   useRefresh(refresh, list.reload)
   const now = useNow()
-  const create = useWrite<string | undefined>()
+  const create = useWrite<{ text: string; id: string } | undefined>()
   // A list refresh can expose a new row before the POST body arrives. Track
   // successful revocations until we know which ID belongs to this receipt.
   const issuance = useRef<Issuance | null>(null)
   const revoke = useWrite()
   const [deleted, setDeleted] = useState(false)
+  const deletedNotice = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (deleted) deletedNotice.current?.focus() }, [deleted])
   const [replacement, setReplacement] = useState<Key>()
   const [target, setTarget] = useState<Key>()
   const opener = useRef<HTMLButtonElement>(null)
+  // A temporary profile failure closes every write path at once and drops
+  // one-time key material and pending writes. Recovery needs a fresh profile.
+  if (!verified) {
+    if (create.value || create.pending || create.error) create.clear()
+    if (revoke.pending || revoke.error) revoke.clear()
+    if (target) setTarget(undefined)
+    if (replacement) setReplacement(undefined)
+    if (deleted) setDeleted(false)
+  }
   const current = bearer ? owner.key_id : undefined
   const keys = list.data?.keys
   const count = allowed ? keys?.length : undefined
@@ -416,7 +393,7 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
           (!replacement || value.meta.id === replacement.id),
       })
       receipt.id = issued.meta.id
-      return receipt.revoked.has(receipt.id) ? undefined : issued.key
+      return receipt.revoked.has(receipt.id) ? undefined : { text: issued.key, id: receipt.id }
     }, () => list.reload())
   }
 
@@ -468,18 +445,19 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
         </div>
       )}
       <CreateKeyDialog
-        open={creating && !!(keys || create.value || create.pending || create.error)}
+        open={creating && verified && !!(keys || create.value || create.pending || create.error)}
         replacement={replacement}
         onReplace={hours => replacement && issue({ prefix: replacement.prefix, grace_hours: hours })}
         suggestedName={suggestedName}
         pending={Boolean(create.pending)}
         error={create.error}
         issued={create.value}
+        user={owner.user}
         returnFocus={replacement ? opener : createButton}
         onClose={closeDialog}
         onCreate={issue}
       />
-      {deleted && <p role="status" className="text-success">{t("keys.deleted")}</p>}
+      {deleted && <p ref={deletedNotice} tabIndex={-1} role="status" className="text-success outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("keys.deleted")}</p>}
       {bearer && owner.key_name && keys && !keys.some((k) => k.id === current) &&
         <p>{owner.key_name} · {t("keys.current")}</p>}
       {list.loading ? <PortalLoading /> : list.error ? <PortalErrorView error={list.error} retry={list.reload} /> :
@@ -488,7 +466,7 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
             <KeyRound aria-hidden className="size-6 text-muted-foreground" />
             <Heading level={2}>{t("keys.empty")}</Heading>
             <p className="max-w-120 text-muted-foreground">{t("keys.empty_hint")}</p>
-            <Button ref={createButton} onClick={() => setCreating(true)}><Plus />{t("keys.new")}</Button>
+            {verified && <Button ref={createButton} onClick={() => setCreating(true)}><Plus />{t("keys.new")}</Button>}
           </div>
         ) : (
           <KeyRows
@@ -500,6 +478,7 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
             target={target}
             revokePending={Boolean(revoke.pending)}
             revokeError={revoke.error}
+            verified={verified}
             replace={bearer ? undefined : (key, el) => {
               opener.current = el
               setReplacement(key)
@@ -522,15 +501,18 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
 export default function KeysPage({ hash }: PageProps) {
   const { t } = useI18n()
   const profile = usePortal<Profile>("/portal/api/me", 0, validOwner)
-  // Only the draft's owner survives a temporary profile failure. Never use
-  // this name to authorize a read or a write.
-  const draftOwner = useLastGood({
-    data: profile.data?.principal.user,
-    error: profile.error instanceof PortalError && [401, 403].includes(profile.error.status) ? profile.error : null,
-  })
+  // Only the last verified profile survives a temporary failure, and a 401 or
+  // 403 clears it at once so an ended session never keeps the page open. Never
+  // use this name to authorize a read or a write.
+  const lost = profile.error instanceof PortalError && [401, 403].includes(profile.error.status)
+  const shownProfile = useLastGood({ data: profile.data, error: lost ? profile.error : null })
+  const draftOwner = shownProfile?.principal.user
   const params = new URLSearchParams(hash.split("?")[1])
   // The tool in the address is that of a panel. The keys above stay as they are.
   const showTools = params.has("open")
+  // Coordinate a single page leave question without sharing either input.
+  const [trial, setTrial] = useState(false)
+  const [request, setRequest] = useState<ServiceRequestState>()
   const own = new URLSearchParams(params)
   own.delete("open")
   const scroller = useRef<HTMLDivElement>(null)
@@ -546,6 +528,9 @@ export default function KeysPage({ hash }: PageProps) {
     setSeenHash(hash)
     if (newKeyRequested) setCreating(true)
   }
+  // A temporary profile failure closes an open create dialog with the rest of
+  // the one-time key material. A later profile read does not reopen it.
+  if (profile.error && shownProfile && creating) setCreating(false)
   return (
     <PortalPage ref={scroller} title={t("nav.member-tools")} testId="keys-page"
       refresh={{ onClick: () => { profile.reload(); refresh() } }}
@@ -553,12 +538,17 @@ export default function KeysPage({ hash }: PageProps) {
         {profile.data && !!count && <Button ref={createButton} onClick={() => setCreating(true)}><Plus />{t("keys.new")}</Button>}
       </>}>
       <div className="space-y-6 wrap-anywhere">
-        {profile.error ? <PortalErrorView error={profile.error} retry={profile.reload} /> :
-          profile.data ? <PersonalKeys key={JSON.stringify([profile.data.principal.user, own.toString()])} refresh={turn} owner={profile.data.principal} search={params.get("q") ?? ""} highlightKeyId={highlightKeyId} creating={creating} setCreating={setCreating} onCount={setCount} createButton={createButton} /> : <PortalLoading />}
+        {profile.error && !shownProfile ? <PortalErrorView error={profile.error} retry={profile.reload} /> :
+          shownProfile ? <>
+            {profile.error && <PortalErrorView error={profile.error} retry={profile.reload} message={t("usage.stale")} />}
+            <PersonalKeys key={JSON.stringify([shownProfile.principal.user, own.toString()])} refresh={turn} owner={shownProfile.principal} verified={!!profile.data} search={params.get("q") ?? ""} highlightKeyId={highlightKeyId} creating={creating} setCreating={setCreating} onCount={setCount} createButton={createButton} />
+          </> : <PortalLoading />}
         {draftOwner && !hasPortalKey() && <div hidden={!profile.data}>
-          <ManagedServices key={draftOwner} refresh={turn} unavailable={!profile.data} />
+          <ManagedServices key={draftOwner} refresh={turn} unavailable={!profile.data}
+            trial={showTools && trial} onRequest={setRequest} />
         </div>}
-        {showTools && <Resources page="member-tools" search={params.toString()} scroller={scroller} profile={profile.data} refresh={profile.reload} />}
+        {showTools && draftOwner && <Resources key={draftOwner} page="member-tools" search={params.toString()} scroller={scroller}
+          profile={profile.data} refresh={profile.reload} request={request} onTrial={setTrial} />}
       </div>
     </PortalPage>
   )

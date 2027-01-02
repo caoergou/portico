@@ -1,4 +1,4 @@
-// Package ext implements Portico's Three-Ring typed extension pipeline v2.
+// Package ext implements Tollarch's Three-Ring typed extension pipeline v2.
 //
 // Extensions run in compile-time registered Go modules (Ring 1), declarative
 // packs (Ring 2), or egress-governed out-of-process HTTP webhooks / OTLP sinks
@@ -100,42 +100,101 @@ func (e *HookError) Error() string {
 
 func (e *HookError) Unwrap() error { return e.Err }
 
-// runHook executes fn with a bounded timeout and panic recovery.
-func runHook[T any](ctx context.Context, stage string, meta HookMeta, fn func(context.Context) (T, error)) (out T, hErr *HookError) {
+var (
+	errHookPanicked          = errors.New("hook panicked")
+	errModuleCleanupPanicked = errors.New("module cleanup panicked")
+	errSnapshotClosed        = errors.New("extension snapshot closed")
+)
+
+type hookResult[T any] struct {
+	out      T
+	err      error
+	panicked bool
+}
+
+// runHook executes fn with a hard timeout, panic containment, and a retained
+// snapshot reference until fn returns so Module.Cleanup never races a slow hook.
+func runHook[T any](s *Snapshot, ctx context.Context, stage string, meta HookMeta, fn func(context.Context) (T, error)) (T, *HookError) {
+	var zero T
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	hctx, cancel := context.WithTimeout(ctx, meta.Timeout)
 	defer cancel()
-
-	var err error
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				hErr = &HookError{
-					Stage:    stage,
-					HookID:   meta.ID,
-					Policy:   meta.Policy,
-					Panicked: true,
-					Err:      fmt.Errorf("%v", r),
-				}
-			}
-		}()
-		out, err = fn(hctx)
-	}()
-	if hErr != nil {
-		return out, hErr
-	}
-	if err != nil {
-		return out, &HookError{
+	if err := hctx.Err(); err != nil {
+		return zero, &HookError{
 			Stage:    stage,
 			HookID:   meta.ID,
 			Policy:   meta.Policy,
-			TimedOut: errors.Is(err, context.DeadlineExceeded) || errors.Is(hctx.Err(), context.DeadlineExceeded),
+			TimedOut: errors.Is(err, context.DeadlineExceeded),
 			Err:      err,
 		}
 	}
-	return out, nil
+
+	release, ok := s.acquire()
+	if !ok {
+		return zero, &HookError{
+			Stage:  stage,
+			HookID: meta.ID,
+			Policy: meta.Policy,
+			Err:    errSnapshotClosed,
+		}
+	}
+	done := make(chan hookResult[T], 1)
+	go func() {
+		var res hookResult[T]
+		completed := false
+		// Defer order (LIFO): recover fn panics, release snapshot ref, then notify
+		// caller so non-timed-out callers observe released refs before returning.
+		defer func() {
+			if !completed {
+				res.panicked = true
+				res.err = errHookPanicked
+			}
+			done <- res
+		}()
+		defer release()
+		defer func() {
+			if r := recover(); r != nil {
+				res.panicked = true
+				res.err = errHookPanicked
+			}
+		}()
+		res.out, res.err = fn(hctx)
+		completed = true
+	}()
+
+	select {
+	case res := <-done:
+		if res.panicked {
+			return zero, &HookError{
+				Stage:    stage,
+				HookID:   meta.ID,
+				Policy:   meta.Policy,
+				Panicked: true,
+				Err:      errHookPanicked,
+			}
+		}
+		if res.err != nil {
+			return res.out, &HookError{
+				Stage:    stage,
+				HookID:   meta.ID,
+				Policy:   meta.Policy,
+				TimedOut: errors.Is(res.err, context.DeadlineExceeded) || errors.Is(hctx.Err(), context.DeadlineExceeded),
+				Err:      res.err,
+			}
+		}
+		return res.out, nil
+	case <-hctx.Done():
+		err := hctx.Err()
+		return zero, &HookError{
+			Stage:    stage,
+			HookID:   meta.ID,
+			Policy:   meta.Policy,
+			TimedOut: errors.Is(err, context.DeadlineExceeded),
+			Err:      err,
+		}
+	}
 }
 
 // Snapshot is an immutable, reference-counted extension pipeline configuration.
@@ -151,6 +210,7 @@ type Snapshot struct {
 	streamXforms    []streamTransformEntry
 	modules         []Module
 
+	unpublished atomic.Bool
 	refs        atomic.Int64
 	cleanupOnce sync.Once
 	cleanupErr  error
@@ -159,20 +219,56 @@ type Snapshot struct {
 
 func newSnapshot(modules []Module) *Snapshot {
 	s := &Snapshot{modules: append([]Module(nil), modules...)}
-	s.refs.Store(1) // owned by Pipeline until replaced
+	s.refs.Store(1) // transferred to one Pipeline on the first Swap
+	s.unpublished.Store(true)
 	return s
+}
+
+func (s *Snapshot) acquire() (func(), bool) {
+	if s == nil {
+		return func() {}, true
+	}
+	for {
+		refs := s.refs.Load()
+		if refs <= 0 {
+			return func() {}, false
+		}
+		if s.refs.CompareAndSwap(refs, refs+1) {
+			var once sync.Once
+			return func() {
+				once.Do(s.release)
+			}, true
+		}
+	}
 }
 
 // Acquire increments the snapshot reference count and returns a Release func.
 func (s *Snapshot) Acquire() func() {
-	if s == nil {
-		return func() {}
+	release, _ := s.acquire()
+	return release
+}
+
+// Recover one module at a time so the others still run. A panic value can
+// contain private data and must not reach the host's cleanup callback.
+func cleanupModule(m Module) (err error) {
+	// With GODEBUG=panicnil=1 even a recovered panic can yield nil.
+	// Only a normal return from Cleanup replaces the failure.
+	err = errModuleCleanupPanicked
+	defer func() { _ = recover() }()
+	return m.Cleanup()
+}
+
+func cleanupModules(modules []Module) error {
+	var errs []error
+	for i := len(modules) - 1; i >= 0; i-- {
+		if modules[i] == nil {
+			continue
+		}
+		if err := cleanupModule(modules[i]); err != nil {
+			errs = append(errs, err)
+		}
 	}
-	s.refs.Add(1)
-	var once sync.Once
-	return func() {
-		once.Do(s.release)
-	}
+	return errors.Join(errs...)
 }
 
 func (s *Snapshot) release() {
@@ -181,13 +277,7 @@ func (s *Snapshot) release() {
 	}
 	if s.refs.Add(-1) == 0 {
 		s.cleanupOnce.Do(func() {
-			var errs []error
-			for i := len(s.modules) - 1; i >= 0; i-- {
-				if err := s.modules[i].Cleanup(); err != nil {
-					errs = append(errs, err)
-				}
-			}
-			s.cleanupErr = errors.Join(errs...)
+			s.cleanupErr = cleanupModules(s.modules)
 			if s.onCleanup != nil {
 				s.onCleanup(s.cleanupErr)
 			}
@@ -203,7 +293,7 @@ type Pipeline struct {
 // NewPipeline creates a Pipeline initialized with an empty Snapshot.
 func NewPipeline() *Pipeline {
 	p := &Pipeline{}
-	p.cur.Store(newSnapshot(nil))
+	_ = p.Swap(nil)
 	return p
 }
 
@@ -218,25 +308,32 @@ func (p *Pipeline) Acquire() (*Snapshot, func()) {
 		if s == nil {
 			return nil, func() {}
 		}
-		if s.refs.Load() <= 0 {
+		refs := s.refs.Load()
+		if refs <= 0 {
 			continue
 		}
-		if s.refs.Add(1) > 1 {
+		if s.refs.CompareAndSwap(refs, refs+1) {
 			var once sync.Once
 			return s, func() { once.Do(s.release) }
 		}
-		s.refs.Add(-1)
 	}
 }
 
 // Swap atomically replaces the active Snapshot. The previous Snapshot's modules
 // are cleaned up only after its last in-flight reference is released.
+// Pass a fresh snapshot from Builder.Build or nil to reset the pipeline.
+// A snapshot can be installed only once, even across different pipelines.
 func (p *Pipeline) Swap(next *Snapshot) error {
 	if p == nil {
 		return errors.New("ext: nil pipeline")
 	}
 	if next == nil {
 		next = newSnapshot(nil)
+	}
+	// A retired snapshot may still have request references. They do not
+	// confer ownership of the original reference on another pipeline.
+	if !next.unpublished.CompareAndSwap(true, false) {
+		return errors.New("ext: swap requires a fresh snapshot")
 	}
 	prev := p.cur.Swap(next)
 	if prev != nil {

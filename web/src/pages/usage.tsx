@@ -19,7 +19,7 @@ import type { PageProps } from "./index"
 import { spendingPaused, validLimits, type Limit } from "./connect/data"
 import { validKeys, type Key } from "./keys/data"
 import {
-  incompleteCosts, dailyPoint, groupedKeyOptions, knownTotal, publicNames, rangeDayBounds, ranges, record, requestCost, tightestLimits, validRecent,
+  costNotes, dailyPoint, groupedKeyOptions, knownTotal, publicNames, rangeDayBounds, ranges, record, requestCost, tightestLimits, validRecent,
   sortDirs, sortFields, type Catalog, type Filter, type Range, type SortBy, type SortDir, type Usage,
 } from "./usage/data"
 import { LiveSessions } from "./sessions/control"
@@ -30,8 +30,8 @@ import { Trend } from "./usage/trend"
 
 type Snapshot = { usage: Usage; at: Date; queryKey: string }
 type State = { snapshot?: Snapshot; error?: unknown; attempt: number; queryKey?: string }
-const AUTO = "portico-mr-auto", SIZE = 50
-const initial: Filter = { range: "week", model: "", client: "", key: "", failed: false, query: "", sort: "time", dir: "desc", uncounted: undefined }
+const AUTO = "tollarch-mr-auto", SIZE = 50
+const initial: Filter = { range: "week", model: "", client: "", key: "", failed: false, estimated: false, query: "", sort: "time", dir: "desc", uncounted: undefined }
 // The names that the address has used since before the shared periods.
 const periods = { today: "today", week: "7d", days30: "30d", month: "month" } as const satisfies Record<Range, PeriodId>
 
@@ -64,6 +64,7 @@ export function parseUsageFilter(rawSearch: string): Filter {
     ...(sort ? { sort } : {}),
     ...(dir ? { dir } : {}),
     ...(uncounted ? { uncounted } : {}),
+    ...(params.get("cost") === "estimated" ? { estimated: true } : {}),
   }
 }
 
@@ -81,6 +82,7 @@ export function serializeUsageSearch(filter: Filter, currentSearch = ""): string
   if (filter.sort && filter.sort !== "time") next.set("sort", filter.sort)
   if (filter.dir && filter.dir !== "desc") next.set("dir", filter.dir)
   if (filter.uncounted) for (const [k, v] of Object.entries({ cost: "uncounted", ...filter.uncounted })) next.set(k, v)
+  else if (filter.estimated) next.set("cost", "estimated")
   const qs = next.toString()
   return qs ? `?${qs}` : ""
 }
@@ -93,6 +95,7 @@ export function buildUsageParams(filter: Filter, query: string, page: number, zo
   params.set("to", toISO)
   for (const at of dayStarts(fromISO, toISO, zone)) params.append("day_start", at)
   if (filter.uncounted) params.set("cost", "uncounted")
+  else if (filter.estimated) params.set("cost", "estimated")
   if (filter.range === "today" || filter.uncounted) params.set("hourly", "1") // the gateway uses days for longer periods
   params.set("limit", String(SIZE))
   params.set("offset", String(page * SIZE))
@@ -157,6 +160,8 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
   const { active } = sessionMode(hash)
   const [live, reloadLive] = React.useReducer(n => n + 1, 0)
   const [sessionsRefresh, reloadSessions] = React.useReducer(n => n + 1, 0)
+  const [liveBusy, setLiveBusy] = React.useState(false)
+  const [sessionsBusy, setSessionsBusy] = React.useState(false)
   const [filter, setFilter] = React.useState<Filter>(() => parseUsageFilter(rawSearch))
   const [page, setPage] = React.useState(() => usagePage(rawSearch))
   // Every period ends today. A refresh or another filter finds out which day that is.
@@ -246,7 +251,7 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
     const nextDir: SortDir = currentSort === field ? (currentDir === "desc" ? "asc" : "desc") : "desc"
     change({ sort: field, dir: nextDir })
   }
-  const filtered = filter.range !== initial.range || !!(filter.model || filter.client || filter.key || filter.failed || query || filter.uncounted)
+  const filtered = filter.range !== initial.range || !!(filter.model || filter.client || filter.key || filter.failed || filter.estimated || query || filter.uncounted)
   const totalCalls = summary?.calls ?? matched
   const totalFailed = summary?.unsuccessful ?? 0
   const state = error ? "error" : !current ? "loading" : totalCalls ? "ready" : "empty"
@@ -258,8 +263,9 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
 
   const statItems: StatStripItem[] = []
   if (summary) {
+    const notes = costNotes(summary, t, locale)
     statItems.push(
-      { label: t("usage.spent"), value: knownTotal(summary), sub: incompleteCosts(summary, t, locale) },
+      { label: t("usage.spent"), value: knownTotal(summary), sub: notes.length ? notes.map(note => <span key={note} className="block">{note}</span>) : undefined },
       { label: t("usage.calls"), value: totalCalls.toLocaleString(locale) },
       { label: t("usage.not_ok"), value: totalFailed.toLocaleString(locale) },
     )
@@ -318,13 +324,15 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
     // A key is chosen by its ID. A revoked one says so, and a name that several keys have has the start of the key.
     { id: "key", kind: "choice", label: t("usage.key"), value: filter.key, options: [...keyGroups.ungrouped, ...keyGroups.active].map(k => ({ value: k.id, label: k.label }))
       .concat(keyGroups.revoked.map(k => ({ value: k.id, label: k.label, note: t("usage.keys_revoked") }))) },
-    { id: "failed", kind: "choice", label: t("usage.result_label"), value: filter.failed ? "1" : "", options: [{ value: "1", label: t("usage.failed") }] },
+    { id: "failed", kind: "flag", label: t("usage.failed"), value: filter.failed ? "1" : "", on: t("usage.failed") },
   ]
+  if (!filter.uncounted) fields.push({ id: "estimated", kind: "flag", label: t("usage.estimatedOnly"), value: filter.estimated ? "1" : "", on: t("usage.estimatedOnly") })
   const readSessions = () => { renew(); reloadLive(); reloadSessions() }
 
   return (
-    <PortalPage ref={scroller} testId="usage-page" title={t("nav.usage")} refresh={active ? { onClick: readSessions } : {
-      busy: loading, onClick: () => { refresh(); catalog.reload(); reloadLive() },
+    <PortalPage ref={scroller} testId="usage-page" title={t("nav.usage")} refresh={active ? { busy: liveBusy || sessionsBusy, onClick: readSessions } : {
+      busy: loading || limits.loading || catalog.loading || !!catalog.refreshing,
+      onClick: () => { refresh(); catalog.reload(); reloadLive() },
       every: demoVersion ? undefined : { seconds: auto, choices: [15, 30, 60], change: n => { setAuto(n); writePref(AUTO, String(n)) } },
     }}>
       {!hasPortalKey() && (
@@ -352,13 +360,14 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
       )}
       {active ? (
         <div className="space-y-4">
-          <LiveSessions scope="portal" refresh={live} onPauseChange={reloadSessions} />
+          <LiveSessions scope="portal" refresh={live} onPauseChange={reloadSessions} onBusy={setLiveBusy} />
           <Sessions
             scope="portal"
             period={rangeDayBounds(filter.range, now, time.zone)}
             periodControl={periodControl}
             refresh={sessionsRefresh}
             onPauseChange={reloadLive}
+            onBusy={setSessionsBusy}
             inlineRequest={(step) => <StepDetails step={step} admin={admin} />}
           />
         </div>
@@ -366,9 +375,9 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
         <section className="space-y-5 wrap-anywhere max-md:space-y-3" aria-busy={loading || state === "loading"} data-state={state}>
           <ListFilters period={periodControl} fields={fields}
             search={<SearchBox fill inputRef={searchRef} label={t("usage.search")} value={filter.query} onChange={query => change({ query })} />}
-            change={(id, value) => change(id === "failed" ? { failed: value === "1" } : { [id]: value })}
-            clear={() => change({ model: "", client: "", key: "", failed: false })}
-            plain={t("traces.showAny")} action={!listed ? t("traces.showAny") : matched === 1 ? t("traces.showOne") : t("traces.show", matched.toLocaleString("en-US"))} />
+            change={(id, value) => change({ [id]: id === "failed" || id === "estimated" ? value === "1" : value })}
+            clear={() => change({ model: "", client: "", key: "", failed: false, estimated: false })}
+            plain={t("traces.showAny")} action={!listed ? t("traces.showAny") : matched === 1 ? t("traces.showOne") : t("traces.show", matched.toLocaleString(locale))} />
           {filter.uncounted && <p className="flex flex-wrap items-center gap-x-3 text-muted-foreground" data-testid="usage-uncounted">
             {t("usage.uncounted", time.minute(filter.uncounted.from), time.minute(filter.uncounted.to))}
             <Button variant="link" className="px-0" onClick={clear}>{t("usage.clear")}</Button>

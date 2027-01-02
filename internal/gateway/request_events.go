@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const maxRequestEvents = 100
@@ -27,6 +27,7 @@ type requestAlert struct {
 	Model            string           `json:"model"`
 	State            HealthState      `json:"state"`
 	Reason           string           `json:"reason,omitempty"`
+	DisabledAt       *time.Time       `json:"disabled_at,omitempty"`
 	RemainingSeconds int64            `json:"remaining_seconds"`
 	Backups          []flowBackup     `json:"backups"`
 	DirectFails      bool             `json:"direct_fails"`
@@ -47,6 +48,7 @@ type requestEvent struct {
 	Status         string             `json:"status"`
 	Cost           map[string]float64 `json:"cost"`
 	Pending        bool               `json:"pending"`
+	CostEstimated  bool               `json:"cost_estimated,omitempty"`
 	Unbilled       bool               `json:"unbilled"`
 	// Charge is the verdict of memberCharge, empty when the cost is a known amount.
 	// Pending and Unbilled say less and stay for older pages.
@@ -116,7 +118,7 @@ func (g *Gateway) handleRequestEvents(w http.ResponseWriter, r *http.Request) {
 		kind, status string
 	}
 	var latest []*match
-	routes := g.channels.snapshot()
+	conns, routes := g.routingSnapshot()
 	calls := newRecentCalls(routes, now)
 	err := g.Ledger.VisitRequestEvents(r.Context(), calls.from, now, func(row meter.Row) {
 		calls.add(row)
@@ -146,13 +148,16 @@ func (g *Gateway) handleRequestEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conns := g.listConnections()
 	names := map[string]string{}
 	for _, c := range conns {
 		names[c.ID] = c.Name
 	}
-	for _, a := range g.flowAlerts(conns, now, nil) {
-		out.Alerts = append(out.Alerts, requestAlert{a.Connection, a.Name, a.Model, a.State, a.Reason, a.RemainingSeconds, a.Backups, a.DirectFails, a.FixedNames, a.MembersAffected})
+	for _, a := range g.flowAlerts(conns, routes, now, nil) {
+		out.Alerts = append(out.Alerts, requestAlert{
+			Connection: a.Connection, Name: a.Name, Model: a.Model, State: a.State, Reason: a.Reason,
+			DisabledAt: a.DisabledAt, RemainingSeconds: a.RemainingSeconds, Backups: a.Backups,
+			DirectFails: a.DirectFails, FixedNames: a.FixedNames, MembersAffected: a.MembersAffected,
+		})
 	}
 	out.HealthVerdict = g.currentHealth(conns, routes, g.completeCalls(r.Context(), calls), now, len(out.Alerts))
 	people := map[string]string{}
@@ -171,7 +176,7 @@ func (g *Gateway) handleRequestEvents(w http.ResponseWriter, r *http.Request) {
 			RequestID: row.RequestID, Time: row.Time.UTC(), Model: row.RequestedModel,
 			User: row.User, ServiceAccount: accounts(row.PrincipalKind, row.User), Client: row.Client,
 			Kind: m.kind, Status: m.status,
-			Unbilled: unbilled, Charge: charge,
+			Unbilled: unbilled, Charge: charge, CostEstimated: row.CostEstimated && charge == "",
 			Cost: cost.Cost, Pending: !unbilled && cost.PendingCostRows > 0, Attempts: []eventAttempt{},
 		}
 		if event.ServiceAccount == nil {

@@ -38,6 +38,7 @@ export type Step = RequestInfo & {
   microdollars: number | null
   currency?: string
   cost_pending: boolean
+  cost_estimated?: boolean
   // The gateway's verdict when the cost is not a known amount.
   charge?: Charge
 }
@@ -68,6 +69,7 @@ export type Summary = RequestInfo & {
   cost_microdollars: Amounts
   most_expensive_request_id: Record<string, string> | null
   pending_cost_rows: number
+  estimated_requests?: number
   unpriced_rows: number
   ttft_p50_ms: number | null
   diagnostic_model?: string
@@ -152,6 +154,7 @@ function validSummary(r: Summary, infer: boolean) {
     && date(r.started_at) && date(r.last_at)
     && [r.requests, r.errors, r.denied, r.pending_cost_rows, r.unpriced_rows,
       r.cache_reports, r.cache_input_reports, r.cache_savings_pending].every(count)
+    && (r.estimated_requests === undefined || (count(r.estimated_requests) && r.estimated_requests <= r.requests))
     && (r.active === undefined || typeof r.active === "boolean")
     && (r.cache_warning_since === undefined || (count(r.cache_warning_since) && r.cache_warning_since > 0 && r.cache_warning_since <= r.requests))
     && validHealth(r)
@@ -172,6 +175,7 @@ function validStep(r: Step) {
     && (r.cache_read_tokens === undefined || (r.input_tokens !== undefined && r.cache_read_tokens <= r.input_tokens))
     && (r.reason === undefined || (r.status !== "ok" && typeof r.reason === "string"))
     && (r.currency === undefined || (typeof r.currency === "string" && currency(r.currency)))
+    && (r.cost_estimated === undefined || typeof r.cost_estimated === "boolean")
     && (r.charge === undefined || typeof r.charge === "string") && typeof r.cost_pending === "boolean" && (r.microdollars === null || count(r.microdollars))
 }
 
@@ -202,7 +206,7 @@ export function amount(micro: number, code: string) {
 /** The cost of a step in the words of the other pages. */
 export function charge(r: Step, t: Parameters<typeof costWords>[3], format = amount) {
   const known = !r.cost_pending && r.microdollars !== null && r.currency ? [format(r.microdollars, r.currency)] : []
-  return costWords(known, r.charge, true, t)
+  return costWords(known, r.charge, true, t, r.cost_estimated)
 }
 
 export function ratio(r: Summary, locale: string) {

@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 type Period string
@@ -222,20 +222,27 @@ func reserveTx(ctx context.Context, tx *sql.Tx, ownOnly bool, requestID, user, c
 	if err := cleanUp(deleteOldReleases, at.Add(-HoldDuration)); err != nil {
 		return err
 	}
-	if err := releasedTx(ctx, tx, requestID); err != nil {
+	var (
+		released    bool
+		oldUser     sql.NullString
+		oldCurrency sql.NullString
+		oldAmount   sql.NullInt64
+	)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM quota_released WHERE request_id=?),
+			r.user_id, r.currency, r.amount
+		FROM (SELECT 1) AS _probe
+		LEFT JOIN quota_reservations r ON r.request_id=?`, requestID, requestID).Scan(&released, &oldUser, &oldCurrency, &oldAmount)
+	if err != nil {
 		return err
 	}
-	var oldUser, oldCurrency string
-	var oldAmount int64
-	err := tx.QueryRowContext(ctx, `SELECT user_id,currency,amount FROM quota_reservations WHERE request_id=?`, requestID).Scan(&oldUser, &oldCurrency, &oldAmount)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+	if released {
+		return ErrReservationReleased
 	}
-	if err == nil && oldUser != user {
+	if oldUser.Valid && oldUser.String != user {
 		return errOwnerChanged
 	}
-	if oldCurrency == currency {
-		amount = max(amount, oldAmount)
+	if oldUser.Valid && oldCurrency.String == currency {
+		amount = max(amount, oldAmount.Int64)
 	}
 	expires := at.Add(HoldDuration)
 	for _, limit := range limits {
@@ -262,7 +269,7 @@ func reserveTx(ctx context.Context, tx *sql.Tx, ownOnly bool, requestID, user, c
 		return err
 	}
 	// A fallback can replace a foreign hold with a USD or unconvertible one.
-	if oldCurrency != "" && oldCurrency != "USD" {
+	if oldCurrency.String != "" && oldCurrency.String != "USD" {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM quota_reservation_usd WHERE hold_id=?`, requestID); err != nil {
 			return err
 		}
@@ -544,11 +551,18 @@ func reserveTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID st
 	}
 	bStart := timestamp(start.UTC().Truncate(time.Hour))
 	bEnd := timestamp(end.UTC().Truncate(time.Hour))
-	rows, err := tx.QueryContext(ctx, `SELECT currency, CAST(COALESCE(SUM(settled_micros), 0) AS BIGINT), COALESCE(SUM(request_count), 0),
-			MIN(CASE WHEN settled_micros<0 OR settled_micros<>CAST(settled_micros AS BIGINT) THEN bucket_start END)
+	rows, err := tx.QueryContext(ctx, `SELECT 0 AS kind, currency,
+			CAST(COALESCE(SUM(settled_micros), 0) AS BIGINT) AS amount,
+			CAST(COALESCE(SUM(request_count), 0) AS BIGINT) AS cnt,
+			MIN(CASE WHEN settled_micros<0 OR settled_micros<>CAST(settled_micros AS BIGINT) THEN bucket_start END) AS damaged,
+			CAST(NULL AS TEXT) AS usd_rate
 		FROM usage_window_rollups
 		WHERE `+userRollupSQL+`
-		GROUP BY currency`, user, bStart, bEnd)
+		GROUP BY currency
+		UNION ALL
+		SELECT 1 AS kind, currency, amount, CAST(0 AS BIGINT) AS cnt, CAST(NULL AS TEXT) AS damaged, usd_rate`+holdSource+`
+		WHERE user_id=? AND request_id<>? AND created_at>=? AND created_at<? AND `+hold.Live,
+		user, bStart, bEnd, user, requestID, timestamp(start), timestamp(end), timestamp(at))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -556,29 +570,41 @@ func reserveTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID st
 		cur    string
 		micros int64
 	}
+	type holdEntry struct {
+		cur    string
+		amount int64
+		rate   sql.NullFloat64
+	}
 	var pairs []rollupPair
+	var holds []holdEntry
 	hasForeignRollup := false
 	for rows.Next() {
+		var kind int
 		var cur string
-		var micros, cnt int64
+		var amount, cnt int64
 		var damaged sql.NullString // as in sameCurrencySQL
-		if err := rows.Scan(&cur, &micros, &cnt, &damaged); err != nil {
+		var rate sql.NullFloat64
+		if err := rows.Scan(&kind, &cur, &amount, &cnt, &damaged, &rate); err != nil {
 			rows.Close()
 			return 0, 0, err
 		}
-		if damaged.Valid {
-			rows.Close()
-			slog.Error("an hourly total has an amount that cannot be counted", "user", user, "hour", damaged.String, "currency", cur)
-			return 0, 0, errInvalidTotals
-		}
-		cur = cost.SettlementCurrency(cur)
-		if cur == "" || (cnt <= 0 && micros == 0) {
+		if kind == 0 {
+			if damaged.Valid {
+				rows.Close()
+				slog.Error("an hourly total has an amount that cannot be counted", "user", user, "hour", damaged.String, "currency", cur)
+				return 0, 0, errInvalidTotals
+			}
+			cur = cost.SettlementCurrency(cur)
+			if cur == "" || (cnt <= 0 && amount == 0) {
+				continue
+			}
+			if cur != currency {
+				hasForeignRollup = true
+			}
+			pairs = append(pairs, rollupPair{cur: cur, micros: amount})
 			continue
 		}
-		if cur != currency {
-			hasForeignRollup = true
-		}
-		pairs = append(pairs, rollupPair{cur: cur, micros: micros})
+		holds = append(holds, holdEntry{cur: cur, amount: amount, rate: rate})
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -612,22 +638,8 @@ func reserveTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID st
 		}
 		rollupSpent += conv
 	}
-
-	hRows, err := tx.QueryContext(ctx, `SELECT currency, amount, usd_rate`+holdSource+`
-		WHERE user_id=? AND request_id<>? AND created_at>=? AND created_at<? AND `+hold.Live,
-		user, requestID, timestamp(start), timestamp(end), timestamp(at))
-	if err != nil {
-		return 0, 0, err
-	}
-	defer hRows.Close()
-	for hRows.Next() {
-		var hCur string
-		var hAmt int64
-		var rate sql.NullFloat64
-		if err := hRows.Scan(&hCur, &hAmt, &rate); err != nil {
-			return 0, 0, err
-		}
-		conv, cerr := convertSpend(hAmt, hCur, currency, true, rate, rates)
+	for _, h := range holds {
+		conv, cerr := convertSpend(h.amount, h.cur, currency, true, h.rate, rates)
 		if cerr != nil {
 			return 0, 0, cerr
 		}
@@ -636,5 +648,5 @@ func reserveTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID st
 		}
 		held += conv
 	}
-	return rollupSpent, held, hRows.Err()
+	return rollupSpent, held, nil
 }

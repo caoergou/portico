@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // officialPrice is an entry of a maker's price list with the amounts that it
@@ -26,7 +26,11 @@ func (g *Gateway) officialPrice(ch Channel, catalogID string, link pricing.Offic
 	price := g.resolveAdminModelPrice(ch, catalogID)
 	peakOnly := false
 	if price != nil && g.Catalog != nil && link.List != "" {
-		if card, ok := g.Catalog.LookupCard(link.List, link.Model); ok && card.OffPeak != nil && !card.Prices[price.Currency].Flat {
+		currency := price.Currency
+		if price.OfficialPricing != nil {
+			currency = price.OfficialPricing.From // the terms start from this price
+		}
+		if card, ok := g.Catalog.LookupCard(link.List, link.Model); ok && card.OffPeak != nil && !card.Prices[currency].Flat {
 			peakOnly = true
 		}
 	}
@@ -37,11 +41,10 @@ func (g *Gateway) officialPrice(ch Channel, catalogID string, link pricing.Offic
 	}
 }
 
-// officialOffers returns the prices of the maker that an administrator can
-// choose for a route. Nothing applies one by itself: a reseller can charge more
-// or less. A plan costs nothing per request, so there is nothing to choose.
+// A contract matches prices automatically. Existing links remain readable
+// through officialPrice, but there are no new choices while the policy is on.
 func (g *Gateway) officialOffers(ch Channel, catalogID string) (offers []officialPrice) {
-	if ch.billingPolicy.Mode == pricing.BillingSubscriptionQuota || ch.billingPolicy.Mode == pricing.BillingFreePool {
+	if ch.billingPolicy.Official != nil || ch.billingPolicy.Mode == pricing.BillingSubscriptionQuota || ch.billingPolicy.Mode == pricing.BillingFreePool {
 		return nil
 	}
 	for _, p := range g.Catalog.OfficialPrices(ch.effectiveCatalogModel(), catalogID) {
@@ -55,11 +58,22 @@ func (g *Gateway) officialOffers(ch Channel, catalogID string) (offers []officia
 	return offers
 }
 
+// A batch must check the policy before skipping saved links or reporting price conflicts.
+func (c *Connection) checkManualOfficialPrice() error {
+	if c.OfficialPricing != nil {
+		return badRequestHint("This account matches official prices automatically. Set a custom price to override the match.")
+	}
+	return nil
+}
+
 // checkOfficialPrice refuses a link to anything but an offer. The amounts come
 // from the catalog, never from the request.
 func (g *Gateway) checkOfficialPrice(c Connection, d Deployment, s supplierSettings) error {
 	if s.OfficialPrice == nil {
 		return nil
+	}
+	if err := c.checkManualOfficialPrice(); err != nil {
+		return err
 	}
 	row, err := c.channel(d)
 	if err != nil {
@@ -89,9 +103,12 @@ func (g *Gateway) chooseOfficialPrices(models []officialChoice, actor auditActor
 	list := make([]supplierChange, len(models))
 	for i, m := range models {
 		list[i] = supplierChange{m.Routes, func(c *Connection, first Deployment, routes []*Deployment) error {
+			if err := c.checkManualOfficialPrice(); err != nil {
+				return err
+			}
 			var todo []*Deployment
 			for _, d := range routes {
-				if d.rateCardID == nil && d.OfficialPrice.Same(&m.OfficialPrice) {
+				if !parseRateCard(d.rateCardID).HasOwnTokenPrice() && d.OfficialPrice.Same(&m.OfficialPrice) {
 					continue
 				}
 				row, err := c.channel(*d)

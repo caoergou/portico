@@ -125,7 +125,7 @@ func (m Model) at(now time.Time) Model {
 	return m
 }
 
-// Model is what Portico uses from a models.dev entry.
+// Model is what Tollarch uses from a models.dev entry.
 type Model struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -469,7 +469,7 @@ func (c *Catalog) loadWithClient(ctx context.Context, rawURL string, client *htt
 	if err != nil {
 		return c.setErr(err)
 	}
-	req.Header.Set("User-Agent", "portico/0 (+https://github.com/caoergou/portico)")
+	req.Header.Set("User-Agent", "tollarch/0 (+https://github.com/caoergou/tollarch)")
 	req.Header.Set("Accept", "application/json")
 	if client == nil {
 		client = c.httpClient()
@@ -762,15 +762,11 @@ func CanonicalModelKey(raw string) string {
 	if s == "" {
 		return ""
 	}
-	if _, rest, ok := strings.Cut(s, "/"); ok && rest != "" {
-		s = rest
+	if idx := strings.LastIndexByte(s, '/'); idx >= 0 && idx+1 < len(s) {
+		s = s[idx+1:]
 	}
-	for _, pfx := range []string{"us.", "eu.", "apac.", "global.", "au.", "in.", "jp."} {
-		s = strings.TrimPrefix(s, pfx)
-	}
-	for _, vendor := range []string{"anthropic.", "amazon.", "meta.", "mistral.", "cohere.", "ai21."} {
-		s = strings.TrimPrefix(s, vendor)
-	}
+	s = stripCloudPrefixes(s)
+	s = normalizePDecimal(s, '.')
 	s = bedrockVersionSuffixRe.ReplaceAllString(s, "")
 	s = dateSnapshotSuffixRe.ReplaceAllString(s, "")
 	return s
@@ -778,41 +774,54 @@ func CanonicalModelKey(raw string) string {
 
 // LookupCanonicalDisplay 按规范模型名查找内置目录的展示元数据（能力与上下文），不影响精确路由或计费。
 func (c *Catalog) LookupCanonicalDisplay(providerHint, target string) (Model, bool) {
+	_, m, ok := c.LookupCanonicalDisplayEntry(providerHint, target)
+	return m, ok
+}
+
+// LookupCanonicalDisplayEntry also returns the catalog provider that owns the
+// matched entry, for callers that need its published price as a suggestion.
+func (c *Catalog) LookupCanonicalDisplayEntry(providerHint, target string) (string, Model, bool) {
 	if c == nil {
-		return Model{}, false
+		return "", Model{}, false
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.lookupCanonicalDisplayLocked(providerHint, target)
+	return c.lookupCanonicalDisplayEntryLocked(providerHint, target)
 }
 
 func (c *Catalog) lookupCanonicalDisplayLocked(providerHint, target string) (Model, bool) {
+	_, m, ok := c.lookupCanonicalDisplayEntryLocked(providerHint, target)
+	return m, ok
+}
+
+func (c *Catalog) lookupCanonicalDisplayEntryLocked(providerHint, target string) (string, Model, bool) {
 	want := CanonicalModelKey(target)
 	if want == "" {
-		return Model{}, false
+		return "", Model{}, false
 	}
 	index := c.index
 
 	hint := strings.ToLower(strings.TrimSpace(providerHint))
-	var fallback *Model
+	var fallback *SearchEntry
 	for _, at := range index.byCanonical[want] {
 		entry := index.entries[at]
 		m := entry.Model
 		if hint != "" && strings.EqualFold(entry.ProviderID, hint) {
-			return cloneModel(m.at(c.now())), true
+			return entry.ProviderID, cloneModel(m.at(c.now())), true
 		}
 		if entry.ProviderID == "anthropic" || entry.ProviderID == "amazon-bedrock" || entry.ProviderID == "openai" || entry.ProviderID == "google" {
-			return cloneModel(m.at(c.now())), true
+			return entry.ProviderID, cloneModel(m.at(c.now())), true
 		}
 		if fallback == nil {
-			copyM := cloneModel(m.at(c.now()))
-			fallback = &copyM
+			copyEntry := entry
+			copyEntry.Model = cloneModel(m.at(c.now()))
+			fallback = &copyEntry
 		}
 	}
 	if fallback != nil {
-		return *fallback, true
+		return fallback.ProviderID, fallback.Model, true
 	}
-	return Model{}, false
+	return "", Model{}, false
 }
 
 var (

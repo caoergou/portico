@@ -1,4 +1,4 @@
-# Portico 渠道、模型版本与用量账本设计
+# Tollarch 渠道、模型版本与用量账本设计
 
 > 本文保留早期设计背景。当前接入、计费和版本范围分别见[供应商指南](../docs/guide/connect-provider.zh-CN.md)、[上限与账单](../docs/guide/limits-and-billing.zh-CN.md)和[路线图](../docs/roadmap.zh-CN.md)。
 
@@ -8,7 +8,7 @@
 
 源码版渠道支持可选字段 `input_modalities`。管理员可在模型页的供应商设置里分别勾选「图片」和「视频」，文本始终允许，例如 `["text"]`、`["text","image"]` 和 `["text","image","video"]`。网关先检查消息内容，包括工具返回的图片。内容超出允许范围时，网关在出站前返回 HTTP 400 和请求 ID，账本保留拒绝原因，上游渠道、部署及用量为空。允许图片或视频后，还需入口协议和具体模型都能处理。旧渠道未设置此项时沿用已有协议路径。
 
-使用 Chat 客户端访问 Messages 上游时，网关保留供应商默认的思考设置，只返回最终回答及上游已报告的用量。思考块和签名不会作为回答文本返回。若工具续接需要回传签名，Chat 路径会报告 `incompatible_tool_history`；这类工作流应使用原生 Messages 入口。使用 Messages 客户端访问 Chat 上游时，`thinking` 与 `output_config.effort` 转成 `reasoning_effort`（`budget_tokens` 按 4096、16384 两档分成 low、medium、high，`disabled` 不发送），同时去掉非 1 的 `temperature` 和 `top_p`；历史里带签名的思考块只能回放给 Anthropic，会被丢弃并在 `X-Portico-Compat-Warnings` 里注明。`output_config.format` 的 `json_schema` 转成 Chat 的 `response_format`。[DeepSeek 工具续接要求](https://api-docs.deepseek.com/guides/anthropic_api/) · [Anthropic 思考配置限制](https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting)
+使用 Chat 客户端访问 Messages 上游时，网关保留供应商默认的思考设置，只返回最终回答及上游已报告的用量。思考块和签名不会作为回答文本返回。若工具续接需要回传签名，Chat 路径会报告 `incompatible_tool_history`；这类工作流应使用原生 Messages 入口。使用 Messages 客户端访问 Chat 上游时，`thinking` 与 `output_config.effort` 转成 `reasoning_effort`（`budget_tokens` 按 4096、16384 两档分成 low、medium、high，`disabled` 不发送），同时去掉非 1 的 `temperature` 和 `top_p`；历史里带签名的思考块只能回放给 Anthropic，会被丢弃并在 `X-Tollarch-Compat-Warnings` 里注明。`output_config.format` 的 `json_schema` 转成 Chat 的 `response_format`。[DeepSeek 工具续接要求](https://api-docs.deepseek.com/guides/anthropic_api/) · [Anthropic 思考配置限制](https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting)
 
 ## 管理员可以选哪些供应商
 
@@ -25,7 +25,7 @@
 
 管理员点击「读取供应商模型」才会查询官方目录。返回的名称用于选择部署；能否用该凭证执行所选协议，以「测试推理」结果为准。五个模板支持目录查询；百炼按工作空间填地址。自定义地址可用于已有中转或自托管服务。Azure 的资源部署、Bedrock 的 IAM 签名和 Gemini 原生协议当前均未提供专用适配。
 
-自托管默认在启动时和之后每六小时从 `https://models.dev/api.json` 同步目录。可在 Compose 的环境文件中把 `PORTICO_CATALOG_URL` 改为组织自己的 v1 镜像，重建容器后生效；设为 `off` 可关闭联网同步，离线快照仍可搜索。创建渠道时可展开「从 models.dev 选模型」，按供应商、模型名或家族查找；选中后只带入模型 ID，连接地址、协议和凭证仍取当前表单。路由图的「目录规格」展示匹配条目的模态、工具与推理支持、上下文与基础目录价。合同价、阶梯价、当前账号的模型权限以及实时可用性各自取决于供应商与实际部署。[models.dev API](https://github.com/anomalyco/models.dev#api)
+自托管默认在启动时和之后每六小时从 `https://models.dev/api.json` 同步目录。可在 Compose 的环境文件中把 `TOLLARCH_CATALOG_URL` 改为组织自己的 v1 镜像，重建容器后生效；设为 `off` 可关闭联网同步，离线快照仍可搜索。创建渠道时可展开「从 models.dev 选模型」，按供应商、模型名或家族查找；选中后只带入模型 ID，连接地址、协议和凭证仍取当前表单。路由图的「目录规格」展示匹配条目的模态、工具与推理支持、上下文与基础目录价。合同价、阶梯价、当前账号的模型权限以及实时可用性各自取决于供应商与实际部署。[models.dev API](https://github.com/anomalyco/models.dev#api)
 
 「路由图」按成员调用名列出候选部署，分别标识供应商和目标模型，例如 OpenRouter 可以承载 Claude。图上的优先级来自当前配置。进入侧栏「追踪」可查看最近的模型请求，按「多次尝试」筛选或输入完整请求 ID。点开记录可看每次实际出站的连接、部署、上游模型、返回状态和已报告用量。旧记录缺少的供应商信息保留为空。
 
@@ -47,15 +47,15 @@
 
 1. 在「渠道」选择供应商及模型模板，检查自动填写的公开模型名和凭证引用；自定义部署可手工填写端点和上游模型。选择上游实际提供的协议。默认仅文本、停用；保存后点「测试推理」，收到文本并核对请求 ID 再启用。
 2. 在主渠道卡点「添加备用渠道」。门户沿用公开模型名和协议，并预填更低的优先级。填写备用部署的地址和凭证引用，测试并启用。两条渠道要能满足同一客户端的这笔请求，才具备主备关系。
-3. 在「路由与输入选项」选择出口。「使用网关默认设置」遵从进程的 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY`。「直连」绕过这些设置。源码版可在「组织管理 → 出站代理」创建和检测出口，多个连接可选同一代理。已被引用时需要先移除引用，才能删除。代理不可用时该部署停止出站；显式设置的备用出口按原主备规则处理。运维可继续在网关进程中注入只读命名配置，例如 `PORTICO_CHANNEL_PROXY_SINGAPORE`，管理员只看到 `SINGAPORE`。支持 HTTP、HTTPS、SOCKS5、SOCKS5h；这版 Go 的两种 SOCKS5 都由代理解析目标域名。在更换部署前，请[备份凭证封存密钥](../deploy/selfhost/README.zh-CN.md)。HTTPS 入口前的反向代理单独部署。容器里的 `127.0.0.1` 指该容器；Magpie 在宿主或其他容器时，填网关可达的地址，并按该地址的信任边界配置凭证。[Go HTTP Transport](https://pkg.go.dev/net/http#Transport)
-4. 成员用个人 key 调用公开名。管理员在「审计」填请求 ID，查看各次尝试的渠道、配置修订、出口和上游状态。首个响应体字节的时间包含协议起始事件，可能早于首个正文 token。上游已开始输出后断流，本次请求记错。需要回传供应商签名或加密思考历史时，使用只有一个部署的公开名，或把上一轮成功回复里的 `X-Portico-Session-Pin` 原样放进下一轮请求的 `X-Portico-Channel`，网关会回到同一部署。这个固定令牌不含部署和账号信息，只对本人和该公开名有效，24 小时后失效，每次成功回复都会换发新值；每次出站前照常检查授权。令牌无效、过期或被 `provider.only`／`provider.ignore` 排除时返回 `400 invalid_session_pin`，不会出站。管理员仍可直接填部署 ID。
+3. 在「路由与输入选项」选择出口。「使用网关默认设置」遵从进程的 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY`。「直连」绕过这些设置。源码版可在「组织管理 → 出站代理」创建和检测出口，多个连接可选同一代理。已被引用时需要先移除引用，才能删除。代理不可用时该部署停止出站；显式设置的备用出口按原主备规则处理。运维可继续在网关进程中注入只读命名配置，例如 `TOLLARCH_CHANNEL_PROXY_SINGAPORE`，管理员只看到 `SINGAPORE`。支持 HTTP、HTTPS、SOCKS5、SOCKS5h；这版 Go 的两种 SOCKS5 都由代理解析目标域名。在更换部署前，请[备份凭证封存密钥](../deploy/selfhost/README.zh-CN.md)。HTTPS 入口前的反向代理单独部署。容器里的 `127.0.0.1` 指该容器；Magpie 在宿主或其他容器时，填网关可达的地址，并按该地址的信任边界配置凭证。[Go HTTP Transport](https://pkg.go.dev/net/http#Transport)
+4. 成员用个人 key 调用公开名。管理员在「审计」填请求 ID，查看各次尝试的渠道、配置修订、出口和上游状态。首个响应体字节的时间包含协议起始事件，可能早于首个正文 token。上游已开始输出后断流，本次请求记错。需要回传供应商签名或加密思考历史时，使用只有一个部署的公开名，或把上一轮成功回复里的 `X-Tollarch-Session-Pin` 原样放进下一轮请求的 `X-Tollarch-Channel`，网关会回到同一部署。这个固定令牌不含部署和账号信息，只对本人和该公开名有效，24 小时后失效，每次成功回复都会换发新值；每次出站前照常检查授权。令牌无效、过期或被 `provider.only`／`provider.ignore` 排除时返回 `400 invalid_session_pin`，不会出站。管理员仍可直接填部署 ID。
 5. 管理员点「查询供应商余额」可查询 DeepSeek 官方账号余额。界面显示币种、可用状态和查询时间，其他未适配供应商的余额显示未知。供应商账上可用金额、暂时的速率限制（429）和成员月预算分别记录。只读余额查询不会自动停用渠道。[DeepSeek 余额 API](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/)
 
 ## 怎样判断缓存与中转质量
 
 - **缓存。** 首版使用供应商的提示词前缀缓存。把可重复的系统说明和工具定义放前面，顺序保持稳定，把每轮变化的输入放后面。原生协议保留供应商支持的缓存标记。固定部署更有利于复用，故障切到另一部署后重新观察命中。网关不保存并跨成员复用模型答案。[DeepSeek 上下文缓存](https://api-docs.deepseek.com/guides/kv_cache/)
 - **缓存指标。** 渠道卡按供应商同时报告了两项输入计数的尝试，计算「缓存读取 token ÷（缓存读取 token ＋ 非缓存输入 token）」。旁边显示回报覆盖数。未报、明确为零和提供了不一致的数据分别处理；实际省了多少钱还需要采购合同中的读缓存和普通输入价。
-- **监控。** 渠道卡覆盖当前保留的至多 5,000 条账本记录，显示出站次数、失败、429 和主备切换。管理员可以一直抓取 `/metrics` 的 `portico_model_attempts_total` 和 `portico_model_fallback_attempts_total` 并通过 `rate` 按时间看走势；`portico_requests_total` 统计逻辑请求。Prometheus 只使用低基数标签，请求 ID 与供应商请求 ID 留在审计详情。需要按渠道长期保存 P95 首正文时延、区分缓存写入单价等能力时，应扩展采集口径后衡量。
+- **监控。** 渠道卡覆盖当前保留的至多 5,000 条账本记录，显示出站次数、失败、429 和主备切换。管理员可以一直抓取 `/metrics` 的 `tollarch_model_attempts_total` 和 `tollarch_model_fallback_attempts_total` 并通过 `rate` 按时间看走势；`tollarch_requests_total` 统计逻辑请求。Prometheus 只使用低基数标签，请求 ID 与供应商请求 ID 留在审计详情。需要按渠道长期保存 P95 首正文时延、区分缓存写入单价等能力时，应扩展采集口径后衡量。
 - **扩大使用前。** 主备目前按管理员明确排序，对每一笔合格请求判断是否切换。持续故障的渠道仍可能收到新请求。下一步结合连续失败、Retry-After 和恢复探测做暂时避让，再实施并发硬预算预留、幂等结算和告警。运维应分别验持续限流、供应商余额耗尽和成员预算耗尽三个场景。
 
 ## 从一笔调用看设计
@@ -147,9 +147,9 @@ SQLite 事务只覆盖本地状态。请求入账、预留和首次尝试意图�
 
 ## 扩展方式与依据
 
-继续复用 Portico 的 Go 网关和清单。渠道对象负责描述“这一次能去哪里”，路由核心负责确认“这个身份现在可不可以去”，协议适配器负责请求转换、终止事件与用量提取，账本负责持久化和结算。新增同协议供应商只添加渠道及绑定；新增协议实现适配器并跑同一组完成、中断和结算契约。后续 MCP 工具和独立 worker 可复用身份、请求与尝试记录，而工具写操作有自己的幂等和审批规则。
+继续复用 Tollarch 的 Go 网关和清单。渠道对象负责描述“这一次能去哪里”，路由核心负责确认“这个身份现在可不可以去”，协议适配器负责请求转换、终止事件与用量提取，账本负责持久化和结算。新增同协议供应商只添加渠道及绑定；新增协议实现适配器并跑同一组完成、中断和结算契约。后续 MCP 工具和独立 worker 可复用身份、请求与尝试记录，而工具写操作有自己的幂等和审批规则。
 
-- New API 的请求循环维护跨渠道的尝试上下文，流读取器区分协议完成、EOF 与客户端离开，结算会话负责预留、结算与退款。Portico 借鉴这些机制，内部分配额度与供应商成本各有自己的账。[请求循环](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/relay.go#L193) · [流读取器](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/relay/helper/stream_scanner.go) · [结算会话](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/service/billing_session.go)
+- New API 的请求循环维护跨渠道的尝试上下文，流读取器区分协议完成、EOF 与客户端离开，结算会话负责预留、结算与退款。Tollarch 借鉴这些机制，内部分配额度与供应商成本各有自己的账。[请求循环](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/relay.go#L193) · [流读取器](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/relay/helper/stream_scanner.go) · [结算会话](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/service/billing_session.go)
 - magpie 在候选临时失败时调整顺序，并限制为回答尚未交给客户端时才能切换。团队网关在每次尝试时还要核对成员授权与渠道策略。[故障切换](https://github.com/yetone/magpie/blob/2c6739d45719cc3735d034cb232a4ea7ad3b0e95/internal/gateway/fallback.go#L3)
 - 现有代码提供别名、Chat 多供应商候选、近期统计与持久 JSONL。这些是兼容和迁移的起点。[路由](../internal/gateway/routing.go) · [模型处理](../internal/gateway/handlers.go) · [账本](../internal/meter/meter.go)
 
@@ -159,5 +159,5 @@ SQLite 事务只覆盖本地状态。请求入账、预留和首次尝试意图�
 
 - **先选线路，再选格式**：优先级、权重和会话保持都按线路计算，多一种格式不会多分流量。线路内优先用和客户端相同的格式，没有时按固定顺序选，不随会话内容变化。
 - **停用一种格式**：请求改走同一线路的其他格式，不会因此换到别的供应商。
-- **一种格式被拒绝**：供应商返回未归类的 400 或 422，且没有计费、没有开始输出时，Portico 会换另一种格式再试，每种格式最多一次。上下文过长和内容审核拒绝不会重试。请求记录里能看到每次尝试。
+- **一种格式被拒绝**：供应商返回未归类的 400 或 422，且没有计费、没有开始输出时，Tollarch 会换另一种格式再试，每种格式最多一次。上下文过长和内容审核拒绝不会重试。请求记录里能看到每次尝试。
 - **返回成功但没有使用工具定义**：这种情况没有报错，要靠测试发现。在模型页打开供应商的菜单，选「测试工具、图片等功能」，会对每种格式各测一次「工具调用」；某家供应商测试失败、另一家通过时，带工具的请求只走通过的供应商。设置改动后要重新测试。

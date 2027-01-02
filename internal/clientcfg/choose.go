@@ -11,10 +11,10 @@ import (
 // holds the cases for both.
 
 var (
-	codingName  = regexp.MustCompile(`(?i)^portico/(?:coding|code|default)$`)
-	porticoName = regexp.MustCompile(`(?i)^portico/`)
-	smallWords  = []string{"haiku", "mini", "flash", "fast", "nano", "lite", "small", "micro", "instant"}
-	deepWords   = []string{"opus", "o1", "o3", "o4", "r1", "reasoner", "reasoning", "thinking", "pro", "ultra", "max"}
+	codingName   = regexp.MustCompile(`(?i)^tollarch/(?:coding|code|default)$`)
+	tollarchName = regexp.MustCompile(`(?i)^tollarch/`)
+	smallWords   = []string{"haiku", "mini", "flash", "fast", "nano", "lite", "small", "micro", "instant"}
+	deepWords    = []string{"opus", "o1", "o3", "o4", "r1", "reasoner", "reasoning", "thinking", "pro", "ultra", "max"}
 )
 
 func (m Model) words() []string {
@@ -28,7 +28,7 @@ func (m Model) has(words ...string) bool {
 func (m Model) small() bool { return m.has(smallWords...) }
 
 // fixed also knows the names of a gateway that does not mark them.
-func (m Model) fixed() bool { return m.Fixed || porticoName.MatchString(m.ID) }
+func (m Model) fixed() bool { return m.Fixed || tollarchName.MatchString(m.ID) }
 
 // first returns the first model that passes one of the tests, in their order.
 func first(models []Model, tests ...func(Model) bool) string {

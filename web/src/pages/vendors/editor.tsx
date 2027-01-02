@@ -11,19 +11,22 @@ import { Input } from "@/components/ui/input"
 import { useI18n } from "@/i18n"
 import { useHeldDraft, useKept } from "@/lib/drafts"
 import { demoMessage, originMismatch, usePortal } from "@/lib/portal"
-import { groupLabel, isCredentialErrorState } from "../overview/overview-data"
+import { cn } from "@/lib/utils"
+import { isCredentialErrorState } from "../overview/overview-data"
 import {
-  addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
+  accountRates, addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
   iamAddress, knownCredential, matchingPreset, matchingPresetRegion, parseBillingPolicy, parsePaste, protocolAddress,
-  rateFields, rateInDisplay, rates, regionChoiceValue, serviceAccountAddress, shouldInterceptSmartPaste, validKey, type Draft,
+  rateFields, rateInDisplay, rates, regionChoiceValue, sameTerms, serviceAccountAddress, shouldInterceptSmartPaste, priceRequest, validKey, OfficialPricingError,
+  vendorGroupChoices, vendorGroupDefaults, vendorGroupLabel, type Draft,
 } from "./account"
 import { AccountSaveError, BlockedAddress, RateLimited, directoryPost, publish, save, sync, testExplicit, validCard } from "./actions"
 import { CatalogPicker } from "./catalog"
 import type { Account, BillingMode, Directory, Entitlements, Model, Preset, Rate } from "./contract"
 import { presetDisplayName } from "./mainstream"
 import { AccountOptions, BaseAddress, EndpointFields, ProviderPicker, SettlementField, type InvalidVendorField } from "./options"
-import { Results, SaveFailure, type Report } from "./results"
+import { Results, SaveFailure, useInviteAvailable, type Report } from "./results"
 import { SelectionBar } from "./selection-bar"
+import { CONTROL_SCROLL_CLASS, useStickySpace } from "./sticky-space"
 import { useVendorWrite } from "./use-vendor-write"
 
 type Props = {
@@ -35,8 +38,8 @@ type Live = { model_cards: Model[]; truncated: boolean }
 type FeedbackKey =
   | "resetOrigin" | "reject" | "pasted" | "invalid" | "imported" | "ambiguous"
   | "refreshKey" | "vertexOnly" | "replacement" | "selectAtLeastOne"
-  | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates"
-  | "invalidCostFactor" | "trimmedSuffix" | "priceCurrencyChanged"
+  | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates" | "suggestionConflict"
+  | "invalidCostFactor" | OfficialPricingError["key"] | "officialWait" | "trimmedSuffix" | "priceCurrencyChanged"
 
 const validEntitlements = (e: Entitlements) => Array.isArray(e.groups) && Array.isArray(e.default_groups)
 
@@ -54,6 +57,12 @@ function nextName(preset: Preset | undefined, accounts: Account[], locale?: stri
   const label = presetDisplayName(preset, locale)
   const count = accounts.filter(a => a.provider === preset.id).length
   return count ? label + " · " + (count + 1) : label
+}
+
+class InvalidField extends Error {
+  readonly field: InvalidVendorField
+  readonly text: FeedbackKey
+  constructor(field: InvalidVendorField, text: FeedbackKey) { super(text); this.field = field; this.text = text }
 }
 
 const isSearch = (field: HTMLElement) => field.getAttribute("type") === "search" || field.getAttribute("role") === "combobox"
@@ -82,6 +91,8 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const held = useHeldDraft(false)
   const lock = refused && lockOf(readFailed, current?.revision !== account?.revision, true)
   const { form: editor, message } = useLockFocus<HTMLFormElement>(lock)
+  const footerRef = React.useRef<HTMLElement>(null)
+  useStickySpace(!!fullPage, editor, footerRef)
   const unread = readFailed || !!lock
   const { presets } = directory
   const [pid, setPid] = React.useState(() => account ? account.provider ?? "" : presets.find(p => !accounts.some(a => a.provider === p.id))?.id ?? "")
@@ -98,19 +109,19 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const [protocol, setProtocol] = React.useState("openai-chat")
 
   const defaultGroups = React.useMemo(
-    () => (account ? account.default_groups ?? [] : entitlements.default_groups),
-    [account, entitlements.default_groups],
+    () => vendorGroupDefaults(entitlements, account),
+    [account, entitlements],
   )
   const adminLabel = t("overview.flow.admin_group")
+  const defaultLabel = t("people.defaultGroup")
   const groupLabels = React.useMemo(() => new Map(entitlements.groups.map(g => {
-    const label = groupNames?.get(g.name) || (g as { label?: string }).label || groupLabel(g.name, adminLabel)
+    const label = groupNames?.get(g.name) || (g as { label?: string }).label || vendorGroupLabel(g.name, adminLabel, defaultLabel)
     return [g.name, label] as const
-  })), [entitlements.groups, groupNames, adminLabel])
-  const groupChoiceList = React.useMemo(() => {
-    const choices = new Set(entitlements.groups.filter(g => !g.admin && g.name !== "selfhost").map(g => g.name))
-    defaultGroups.forEach(groupName => { choices.add(groupName) })
-    return [...choices]
-  }, [entitlements.groups, defaultGroups])
+  })), [entitlements.groups, groupNames, adminLabel, defaultLabel])
+  const groupChoiceList = React.useMemo(
+    () => vendorGroupChoices(entitlements, account),
+    [entitlements, account],
+  )
 
   const [chosen, setChosen] = React.useState<string[]>()
   const [narrowest, setNarrowestGroups] = React.useState<string[]>()
@@ -120,11 +131,14 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   )
   const [billingTouched, setBillingTouched] = React.useState(false)
   const [prices, setPrices] = React.useState(new Map<string, Rate>())
+  // Keep reviewed prices with their draft, including a draft restored by Undo.
+  const reviewedPrices = React.useRef(new WeakSet<Rate>())
   const billing = React.useMemo(() => ({ ...account, billing_mode: billingMode }), [account, billingMode])
   const [baseModels, setBaseModels] = React.useState(new Map<string, string>())
   const [selected, setSelected] = React.useState<string[]>([])
   const [names, setNames] = React.useState<ReadonlyMap<string, string>>()
   const [live, setLive] = React.useState<Live>()
+  const [hasDefaultPrice, setHasDefaultPrice] = React.useState(false)
   const [feedback, setFeedback] = React.useState<FeedbackKey>()
   const [invalidField, setInvalidField] = React.useState<InvalidVendorField>()
   const [error, setError] = React.useState<unknown>()
@@ -132,6 +146,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const [reading, setReading] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [interrupted, setInterrupted] = React.useState<Report[]>()
+  const invite = useInviteAvailable(directory, !!interrupted)
   const begin = useVendorWrite("/admin/api/entitlements")
   const [confirm, setConfirm] = React.useState(false)
   const [impact, setImpact] = React.useState({ routes: false, id: false })
@@ -166,6 +181,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const billingMismatch = !planAddress && billingTouched && billingMode !== inferredBillingMode
   const expandedGroups = groups.filter(g => !defaultGroups.includes(g) || (narrowest && !narrowest.includes(g)))
   const hasCredErr = !!account?.deployments.some(d => d.enabled && isCredentialErrorState(directory.channel_status[d.id]?.state))
+  const keyHintId = React.useId()
   const credentialFormatHint = preset?.id === "amazon-bedrock"
     ? t("vendors.keyHintBedrock")
     : preset?.id === "google-vertex"
@@ -178,6 +194,10 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       : !preset && !account
         ? t("vendors.keyHintOptional")
         : credentialFormatHint ?? t("vendors.keyHint")
+  // Keep the provider's credential format visible next to a saved-key or error instruction.
+  const keyHints = credentialFormatHint && credentialFormatHint !== keyHint
+    ? [keyHint, credentialFormatHint]
+    : [keyHint]
 
   function updateGroups(next: string[]) {
     const nextSet = new Set(next)
@@ -186,7 +206,19 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     setNarrowestGroups(prev => (prev ?? defaultGroups).filter(item => nextSet.has(item)))
     setConfirm(false)
   }
+  function updatePrices(next: Map<string, Rate>, reviewed: Rate[] = []) {
+    for (const rate of reviewed) reviewedPrices.current.add(rate)
+    // Editing a reviewed price replaces its object. Keep checking the new cache
+    // amounts against account defaults until the model price is removed.
+    for (const [id, rate] of next) {
+      const previous = prices.get(id)
+      if (previous && previous !== rate && reviewedPrices.current.has(previous)) reviewedPrices.current.add(rate)
+    }
+    if (feedback === "suggestionConflict") clearFieldError()
+    setPrices(next)
+  }
   function pick(next: string[]) {
+    if (feedback === "suggestionConflict") clearFieldError()
     setSelected(next)
     if (feedback === "selectAtLeastOne" && next.length) setFeedback(undefined)
   }
@@ -368,6 +400,14 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     return () => scope?.removeEventListener("paste", read, true)
   }, [])
 
+  // Default prices are uncontrolled and remount when the provider changes.
+  // Re-read them on discovery as well as when a price is typed or cleared.
+  function readDefaultPrice() {
+    if (!editor.current) return
+    const data = new FormData(editor.current)
+    setHasDefaultPrice(rateFields.some(([key]) => !!String(data.get(key) ?? "").trim()))
+  }
+
   async function discover() {
     if (unread || conflict || planAddress) return
     const key = password.current?.value.trim()
@@ -397,6 +437,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         validate: r => Array.isArray(r.model_cards) && r.model_cards.every(validCard),
       })
       if (controller.signal.aborted) return
+      readDefaultPrice()
       setLive(list)
       const retired = new Set(list.model_cards.filter(m => m.retired).map(m => m.id))
       setSelected(current => current.filter(id => !retired.has(id)))
@@ -407,11 +448,54 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     }
   }
 
+  /** What the form says now. A save sends it, and the prices are asked for with it. */
+  function draftOf(form: FormData): Draft {
+    form.set("billing_mode", billingMode)
+    const origin = endpoint(base)
+    if (!origin) throw new InvalidField("base", "invalidAddress")
+    let card
+    try {
+      // Absent when the account charges official prices.
+      if (form.has("rate_currency")) card = rates(form, account?.rate_card)
+    } catch {
+      throw new InvalidField("rates", "invalidRates")
+    }
+    if (!account && card) {
+      // Defaults entered after review can replace or remove cache prices at save time.
+      const reviewed = new Map([...prices].filter(([id, rate]) => selected.includes(id) && reviewedPrices.current.has(rate)))
+      for (const [id, effective] of accountRates(reviewed, card)) {
+        const price = reviewed.get(id)
+        if (rateFields.some(([key]) => price?.[key] !== effective[key])) throw new InvalidField("rates", "suggestionConflict")
+      }
+    }
+    let policy
+    try {
+      policy = parseBillingPolicy(form, account)
+    } catch (err) {
+      throw err instanceof OfficialPricingError ? new InvalidField("official", err.key) : new InvalidField("costFactor", "invalidCostFactor")
+    }
+    return {
+      name: name.trim() || origin.hostname, provider: preset?.id || String(form.get("provider") || "").trim() || undefined, base_url: base,
+      credential_env: env, proxy, default_groups: groups, auto_sync: form.has("auto"),
+      weight: Number(form.get("weight")), icon: String(form.get("icon") ?? ""), rate_card: card,
+      ...policy,
+    }
+  }
+
+  function askedPrices() {
+    if (!account || !editor.current) return ""
+    try {
+      const draft = draftOf(new FormData(editor.current))
+      return draft.official_pricing ? priceRequest(account, draft) : ""
+    } catch {
+      return "" // the form is not complete
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (unread || pending.current || busy || interrupted || reading || uploading || conflict || planAddress) return
     const form = new FormData(event.currentTarget)
-    form.set("billing_mode", billingMode)
     const origin = endpoint(base)
     const keys = [password.current?.value.trim() || "", ...extras.current]
     const slug = String(form.get("provider") || "").trim()
@@ -458,22 +542,19 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       setFeedback("invalidSlug")
       return
     }
-    let card
+    let draft: Draft
     try {
-      card = rates(form, account?.rate_card)
-    } catch {
+      draft = draftOf(form)
+    } catch (err) {
+      if (!(err instanceof InvalidField)) throw err
       setMoreOpen(true)
-      setInvalidField("rates")
-      setFeedback("invalidRates")
+      setInvalidField(err.field)
+      setFeedback(err.text)
       return
     }
-    let policy
-    try {
-      policy = parseBillingPolicy(form, account)
-    } catch {
+    if (account && draft.official_pricing && form.get("official_previewed") !== priceRequest(account, draft)) {
       setMoreOpen(true)
-      setInvalidField("costFactor")
-      setFeedback("invalidCostFactor")
+      setFeedback("officialWait")
       return
     }
     const asks = {
@@ -484,12 +565,6 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       setImpact(asks)
       setConfirm(true)
       return
-    }
-    const draft: Draft = {
-      name: name.trim() || origin.hostname, provider: preset?.id || slug || undefined, base_url: base,
-      credential_env: env, proxy, default_groups: groups, auto_sync: form.has("auto"),
-      weight: Number(form.get("weight")), icon: String(form.get("icon") ?? ""), rate_card: card,
-      ...policy,
     }
     const explicit = (!preset && protocol !== "openai-chat") || !!rules?.stage_each_model
     const reports: Report[] = []
@@ -571,7 +646,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     completed(reports)
   }
 
-  if (interrupted) return <Results fullPage={fullPage} reports={interrupted} directory={directory} added={!account} done={close} />
+  if (interrupted) return <Results fullPage={fullPage} reports={interrupted} directory={directory} added={!account} done={close} invite={invite} />
 
   function keep() {
     if (!current || !account || !refused) return
@@ -600,6 +675,10 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     }
     if (refused.cost_factor_bps !== undefined && refused.cost_factor_bps !== account.cost_factor_bps) next.cost_factor_bps = refused.cost_factor_bps
     if (refused.preferred_currency !== undefined && refused.preferred_currency !== account.preferred_currency) next.preferred_currency = refused.preferred_currency
+    if (refused.official_pricing !== undefined && !sameTerms(refused.official_pricing, account.official_pricing)) {
+      next.official_pricing = refused.official_pricing ?? undefined
+      if (refused.cost_factor_bps !== undefined) next.cost_factor_bps = refused.cost_factor_bps // stated together
+    }
     if (name === account.name) setName(current.name)
     setRestoreDestination(!!(password.current?.value || reseal) &&
       (current.base_url !== account.base_url || current.proxy !== account.proxy || current.credential_env !== account.credential_env))
@@ -664,11 +743,12 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
             className="inline-flex items-center gap-1 text-xs text-primary underline">{t("vendors.getKey")}<ArrowUpRightIcon className="size-3" /></a>}
         </div>
         <Input id="provider-key" type="password" ref={password} disabled={reseal} maxLength={4096}
-          autoComplete="new-password" placeholder={keyHint} spellCheck={false}
+          autoComplete="new-password" placeholder={t("vendors.keyPlaceholder")} spellCheck={false}
           aria-invalid={hasCredErr || invalidField === "key" || undefined}
+          aria-describedby={keyHints.map((_, i) => `${keyHintId}-${i}`).join(" ")}
           className={hasCredErr || invalidField === "key" ? "border-destructive" : undo ? "border-primary" : ""}
           onInput={() => { clearLive(); extras.current = []; setCount(1); setUndo(undefined); clearFieldError() }} />
-        {credentialFormatHint && <p className="text-xs text-muted-foreground">{credentialFormatHint}</p>}
+        {keyHints.map((hint, i) => <p key={i} id={`${keyHintId}-${i}`} className="text-xs text-muted-foreground">{hint}</p>)}
         {preset && (account || base !== endpoint(base)?.origin) && <p className="text-xs wrap-anywhere text-muted-foreground">{base}</p>}
         {account?.subscription?.state === "approved" &&
           <p className="text-sm text-warning">{t("vendors.subRotate")}</p>}
@@ -689,14 +769,18 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         billingMode={billingMode}
         onTrimmedSuffix={() => setFeedback("trimmedSuffix")}
         moreOpen={moreOpen} onMoreOpenChange={setMoreOpen}
-        invalidField={invalidField} clearInvalidField={clearFieldError} />
+        invalidField={invalidField} clearInvalidField={clearFieldError} askedPrices={askedPrices} />
     </>
   )
 
   return <form ref={editor} tabIndex={-1} onSubmit={submit} className={fullPage ? "space-y-6 py-4" : "flex min-h-0 flex-1 flex-col"} autoComplete="off"
     // What was confirmed is what is sent, so any edit asks again.
     // A search only looks for something: it changes nothing that is sent.
-    onInput={e => { if (confirm && !isSearch(e.target as HTMLElement)) setConfirm(false) }}
+    onInput={e => {
+      const field = e.target as HTMLInputElement
+      if (confirm && !isSearch(field)) setConfirm(false)
+      if (live && rateFields.some(([key]) => key === field.name)) readDefaultPrice()
+    }}
     onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault() }}
     onInvalidCapture={e => { const target = e.target as HTMLElement; const d = target.closest("details"); if (d) { setMoreOpen(true); d.open = true } }}>
     {!missing && refused && current && account && <div className={fullPage ? undefined : "px-4 md:px-6"}>
@@ -705,7 +789,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         <LatestAccount before={account} current={current} directory={directory} groupNames={groupNames} />
       </DraftReview>
     </div>}
-    <fieldset className={fullPage ? "min-w-0 space-y-6" : "min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6"} disabled={unread || busy}>
+    <fieldset className={fullPage ? cn("min-w-0 space-y-6", CONTROL_SCROLL_CLASS) : "min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6"} disabled={unread || busy}>
       {account ? (
         <div className={fullPage ? "max-w-180 space-y-4" : "mx-auto max-w-2xl space-y-4"}>{configSection}</div>
       ) : (
@@ -724,13 +808,13 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
                 data-testid="vendor-discover" onClick={discover}><DownloadIcon />{reading ? t("shell.loading") : t("vendors.fetch")}</Button>}
               </div>
               {preset?.model_catalog !== false && !endpoint(base) && <p className="text-xs text-muted-foreground">{t("vendors.fetchAddress")}</p>}
-              <CatalogPicker billing={billing} draft prices={prices} setPrices={setPrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} />
+              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={updatePrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} scrollWithPage={!!fullPage} />
             </section>}
           </div>
         </div>
       )}
     </fieldset>
-    <footer className={fullPage ? "sticky bottom-0 z-10 mt-auto space-y-2 border-t bg-background/95 py-3 backdrop-blur" : "space-y-2 border-t bg-popover p-4"}>
+    <footer ref={footerRef} className={fullPage ? "sticky bottom-0 z-10 mt-auto space-y-2 border-t bg-background/95 py-3 backdrop-blur" : "space-y-2 border-t bg-popover p-4"}>
       {conflict && <p role="alert" className="text-warning">{t("models.wrongAPI")}</p>}
       {error instanceof BlockedAddress && <p className="text-xs text-warning">{t("vendors.egress")}</p>}
       {refused || missing ? null : error instanceof AccountSaveError ? <SaveFailure error={error} /> :

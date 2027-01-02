@@ -156,7 +156,7 @@ describe("Cross-page pre-filtered triage deep-links and URL state hydration", ()
       expect(chips("status=unsent")).not.toContain(model)
     })
 
-  it.each([["en", "Model in Portico", "Provider model"], ["zh-CN", "Portico 中的模型", "供应商模型"]])(
+  it.each([["en", "Model in Tollarch", "Provider model"], ["zh-CN", "Tollarch 中的模型", "供应商模型"]])(
     "tells the model of the list from the one at the provider (%s)", (language, listed, provider) => {
       vi.stubGlobal("localStorage", { getItem: () => language })
       vi.stubGlobal("window", { location: new URL("https://portal.invalid/traces?resolved_model=gpt-6&provider_model=lab%2Fgpt-6") })
@@ -230,6 +230,13 @@ describe("Cross-page pre-filtered triage deep-links and URL state hydration", ()
       }),
     ).toBe("")
 
+    const estimated = parseUsageFilter("?cost=estimated&failed=1&key=laptop")
+    const saved = serializeUsageSearch(estimated)
+    expect(new URLSearchParams(saved).get("cost")).toBe("estimated")
+    expect(serializeUsageSearch({ ...estimated, estimated: false }, saved)).not.toContain("cost=")
+    const page = buildUsageParams(estimated, "", 1, "UTC", { from: "2026-12-24", to: "2026-12-24" })
+    expect(Object.fromEntries(new URLSearchParams(page))).toMatchObject({ cost: "estimated", failed: "1", key: "laptop" })
+
     // The number beside a limit opens its requests in the exact period of the limit.
     const uncounted = { from: "2026-12-01T00:00:00+08:00", to: "2027-01-01T00:00:00+08:00" }
     const search = "?" + new URLSearchParams({ cost: "uncounted", ...uncounted })
@@ -248,7 +255,8 @@ describe("Cross-page pre-filtered triage deep-links and URL state hydration", ()
     })
     const usageHtml = renderToStaticMarkup(createElement(I18nProvider, null, createElement(UsagePage, { hash: "#usage" })))
     expect(usageHtml).toContain('value="err_42"')
-    for (const name of ["Model: gpt-5", "Client: Codex", "Result: Unsuccessful"]) expect(usageHtml).toContain(`aria-label="${name}, filter on"`)
+    for (const name of ["Model: gpt-5", "Client: Codex"]) expect(usageHtml).toContain(`aria-label="${name}, filter on"`)
+    expect(usageHtml).toMatch(/<button[^>]*data-filter="failed"[^>]*data-value="1"[^>]*aria-pressed="true"[^>]*>.*?Unsuccessful/)
     expect(usageHtml).toContain('data-filter="key" data-value=""')
     expect(usageHtml).toContain('aria-label="Date range: Today"')
   })

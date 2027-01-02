@@ -1,12 +1,12 @@
 # Archive Record Format (`ARC0`)
 
-> **Deployment boundary (INV-08)**: Archiving is **disabled by default** (`archive.enabled: false`). When opted in by an operator, `archive.dir` must point to a dedicated volume strictly separate from Portico's `data` (`state`/`ledger`) and `keys` directories, and `Reader.Query`/`Reader.Get` require an explicit non-empty `Principal` scope.
+> **Deployment boundary (INV-08)**: Archiving is **disabled by default** (`archive.enabled: false`). When opted in by an operator, `archive.dir` must point to a dedicated volume strictly separate from Tollarch's `data` (`state`/`ledger`) and `keys` directories, and `Reader.Query`/`Reader.Get` require an explicit non-empty `Principal` scope.
 
 Status: Draft specification (`arc0/v1`), tracking card `ARC0` (`Refs #30`).
 
 ## Purpose and Invariant Scope
 
-Portico's core invariant `INV-08 NO-CONTENT-AT-REST` states that request and reply bodies are not written to disk and do not enter logs. The official request/response archive plugin (`plugins/archive`) is the sole, explicit, **off-by-default** opt-in exception to `INV-08`.
+Tollarch's core invariant `INV-08 NO-CONTENT-AT-REST` states that request and reply bodies are not written to disk and do not enter logs. The official request/response archive plugin (`plugins/archive`) is the sole, explicit, **off-by-default** opt-in exception to `INV-08`.
 
 When the archive plugin is disabled (the default), no archive routes are exposed, no archive sink is opened, and no request or response body touches disk or logs. When an administrator explicitly enables archiving for a group or key, only matching calls enter the plugin pipeline.
 
@@ -29,7 +29,7 @@ On local directories (`LocalDirSink`):
 
 ## Record Schema (`arc0/v1`)
 
-`arc0/v1` is a versioned JSON object designed as a strict superset of legacy gateway archive records. Unknown fields from future versions may be ignored by older readers; missing fields remain empty/omitted rather than coerced to fabricated zeros (`INV-03`).
+`arc0/v1` is a versioned JSON object. Unknown fields from future versions may be ignored by older readers; missing fields remain empty/omitted rather than coerced to fabricated zeros (`INV-03`). A record without `schema_version` is rejected on read with `ErrMissingSchemaVersion`.
 
 ```json
 {
@@ -75,10 +75,6 @@ On local directories (`LocalDirSink`):
 
 - `complete`: full request and final response captured and persisted.
 - `incomplete`: response or sink write did not finish cleanly; `incomplete_reason` records why (for example, mid-response write failure or truncated stream).
-
-### Legacy Record Compatibility
-
-Legacy unversioned records produced by an earlier gateway omit `schema_version` and may use simpler field names (`prompt` / `request_body`, `reply` / `response_body`, `key`, `user`, `created_at`). `LegacyReader` normalizes legacy records into the `arc0/v1` `Record` struct on read while preserving original identity fields so callers query legacy and `arc0/v1` records through one interface.
 
 ## Integrity Tiers
 

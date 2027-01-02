@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 	_ "modernc.org/sqlite"
 )
 
 func TestLedgerReportsDamagedStorage(t *testing.T) {
-	st := openTestSQLiteStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	st := openTestSQLiteStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	l, err := NewWithStore(st)
 	if err != nil {
 		t.Fatal(err)
@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS ledger_events (
 	currency TEXT NOT NULL DEFAULT '',
 	price_source TEXT NOT NULL DEFAULT 'unknown',
 	cost_pending INTEGER NOT NULL DEFAULT 0,
+	cost_estimated INTEGER NOT NULL DEFAULT 0 CHECK (cost_estimated IN (0, 1)),
 	quota_exempt INTEGER NOT NULL DEFAULT 0 CHECK (quota_exempt IN (0, 1)),
 	latency_ms INTEGER NOT NULL DEFAULT 0,
 	error_code TEXT NOT NULL DEFAULT '',
@@ -146,7 +147,7 @@ CREATE TABLE IF NOT EXISTS ledger_events (
 	skipped_json TEXT NOT NULL DEFAULT '[]',
 	raw_json TEXT NOT NULL DEFAULT '',
 	principal_kind TEXT NULL,
-	team_id TEXT NULL,
+	billing_group_id TEXT NULL,
 	run_id TEXT NULL,
 	created_at TEXT NOT NULL,
 	settled_at TEXT NULL,
@@ -204,7 +205,7 @@ func TestQuotaExemptLedgerRoundTrip(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var store LedgerStore
 			if name == "sqlite" {
-				st := openTestSQLiteStore(t, filepath.Join(t.TempDir(), "portico.db"))
+				st := openTestSQLiteStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 				t.Cleanup(func() { _ = st.Close() })
 				store = st
 			}
@@ -249,7 +250,7 @@ func TestQuotaExemptLedgerRoundTrip(t *testing.T) {
 func TestW2C_PreIntentSyncSettlementAndRestartRehydrate(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "portico.db")
+	dbPath := filepath.Join(dir, "tollarch.db")
 	st := openTestSQLiteStore(t, dbPath)
 	t.Cleanup(func() { _ = st.Close() })
 
@@ -259,7 +260,7 @@ func TestW2C_PreIntentSyncSettlementAndRestartRehydrate(t *testing.T) {
 	}
 
 	kindBot := "service_account"
-	teamEng := "team-platform"
+	groupEng := "team-platform"
 	runID := "run-w2c-1"
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 
@@ -276,7 +277,7 @@ func TestW2C_PreIntentSyncSettlementAndRestartRehydrate(t *testing.T) {
 		UpstreamModel:  "claude-sonnet-4-5",
 		Protocol:       "anthropic",
 		PrincipalKind:  &kindBot,
-		TeamID:         &teamEng,
+		BillingGroupID: &groupEng,
 		RunID:          &runID,
 		CreatedAt:      now,
 	})
@@ -474,7 +475,7 @@ func TestW2C_PreIntentSyncSettlementAndRestartRehydrate(t *testing.T) {
 
 func TestInterruptedIntentRecoveryIsIdempotent(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "portico.db")
+	path := filepath.Join(t.TempDir(), "tollarch.db")
 	st := openTestSQLiteStore(t, path)
 	t.Cleanup(func() { _ = st.Close() })
 	l, err := NewWithStore(st)
@@ -520,7 +521,7 @@ func TestInterruptedIntentRecoveryIsIdempotent(t *testing.T) {
 
 func TestW2C_SoftMonthlyBudgetThresholdsAndScopes(t *testing.T) {
 	ctx := context.Background()
-	st := openTestSQLiteStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	st := openTestSQLiteStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	t.Cleanup(func() { _ = st.Close() })
 
 	l, err := NewWithStore(st)
@@ -630,7 +631,7 @@ func TestW2C_FailoverSettlementUpdatesAttributionAndSurvivesRestart(t *testing.T
 
 	for _, mode := range []string{"memory", "sqlite"} {
 		t.Run(mode, func(t *testing.T) {
-			dbPath := filepath.Join(t.TempDir(), "portico.db")
+			dbPath := filepath.Join(t.TempDir(), "tollarch.db")
 			var store LedgerStore
 			var st *testSQLiteStore
 			if mode == "sqlite" {
@@ -792,7 +793,7 @@ func TestW2C_SettlementWithoutAttributionChangePreservesIntent(t *testing.T) {
 
 	for _, mode := range []string{"memory", "sqlite"} {
 		t.Run(mode, func(t *testing.T) {
-			dbPath := filepath.Join(t.TempDir(), "portico.db")
+			dbPath := filepath.Join(t.TempDir(), "tollarch.db")
 			var store LedgerStore
 			var st *testSQLiteStore
 			if mode == "sqlite" {
@@ -1209,7 +1210,7 @@ func TestSlotRevisionLedgerRoundTrip(t *testing.T) {
 	}
 	for _, r := range []Row{
 		{RequestID: "old", Status: "ok", Time: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
-		{RequestID: "slot", Status: "ok", Time: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), RequestedModel: "portico/coding", SlotRevision: 3},
+		{RequestID: "slot", Status: "ok", Time: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), RequestedModel: "tollarch/coding", SlotRevision: 3},
 	} {
 		if err := l.Record(r); err != nil {
 			t.Fatal(err)
@@ -1226,7 +1227,7 @@ func TestSlotRevisionLedgerRoundTrip(t *testing.T) {
 }
 
 func TestSlotRevisionSurvivesSettlementAndRestart(t *testing.T) {
-	const name = "portico/coding"
+	const name = "tollarch/coding"
 	ctx := t.Context()
 	dir := t.TempDir()
 	st, err := access.OpenSQLiteStore(dir)

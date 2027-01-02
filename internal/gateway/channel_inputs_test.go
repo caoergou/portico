@@ -36,7 +36,7 @@ func TestChannelInputPolicyAcrossProtocols(t *testing.T) {
 					fmt.Sprintf(`{"model":"trial-model","max_tokens":16,"messages":[%s]}`, turn)))
 				req.Header.Set("Authorization", "Bearer kb")
 				rec := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(rec, req)
+				e.requestHandler().ServeHTTP(rec, req)
 				e.g.Bus.Wait()
 				return rec
 			}
@@ -62,7 +62,7 @@ func TestChannelInputPolicyAcrossProtocols(t *testing.T) {
 					if w.Code != 400 || !strings.Contains(w.Body.String(), "image input is disabled") || calls.Load() != 1 {
 						t.Fatalf("%s through %s: %d %s, supplier calls=%d", client, upstream, w.Code, w.Body.String(), calls.Load())
 					}
-					id := w.Header().Get("X-Portico-Request-Id")
+					id := w.Header().Get("X-Tollarch-Request-Id")
 					row := mustLedgerRecent(t, e.g.Ledger, "bob", 1)[0]
 					if id == "" || row.RequestID != id || row.RequestedModel != channel.PublicModel ||
 						row.Error != errChannelInput.Error() || row.Status != "error" || row.UpstreamModel != "" || row.Plugin != "" || len(row.Dims) != 0 {
@@ -125,7 +125,7 @@ func TestChannelInputPolicyPersistence(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer ka")
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("invalid policy %s: %d %s", policy, w.Code, w.Body.String())
 		}

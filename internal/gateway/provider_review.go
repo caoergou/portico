@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const pendingProvider = "provider_change"
@@ -164,7 +164,9 @@ type reviewUsageCache struct {
 	items []changeImpact
 }
 
-func (g *Gateway) loadReviewUsage(ctx context.Context, items []changeImpact, now time.Time) error {
+func (g *Gateway) loadReviewUsage(ctx context.Context, items []changeImpact, reportTime time.Time) error {
+	// The demo can freeze the reporting window. Cache age still follows elapsed time.
+	now := time.Now()
 	cached := g.reviewUsage.Load()
 	if cached != nil && now.Before(cached.until) && slices.EqualFunc(items, cached.items, func(a, b changeImpact) bool {
 		return a.ID == b.ID && a.hourRatio == b.hourRatio && a.explicitRatio == b.explicitRatio && slices.Equal(a.upstream, b.upstream) && sameCheckTime(a.Checked, b.Checked)
@@ -175,7 +177,7 @@ func (g *Gateway) loadReviewUsage(ctx context.Context, items []changeImpact, now
 		}
 		return nil
 	}
-	if err := g.addChangeUsage(ctx, items, now); err != nil {
+	if err := g.addChangeUsage(ctx, items, reportTime); err != nil {
 		return err
 	}
 	g.reviewUsage.Store(&reviewUsageCache{until: now.Add(30 * time.Second), items: slices.Clone(items)})

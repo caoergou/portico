@@ -10,7 +10,7 @@ const dim = { dim: "input_tokens", quantity: 4, currency: "USD", cost: 0 }
 
 describe("member usage", () => {
   it.each([false, true])("keeps retired slot history separate from a matching model suffix (providers=%s)", show_providers => {
-    const name = "portico/coding", capability = "model:" + name
+    const name = "tollarch/coding", capability = "model:" + name
     const request = { ...row, capability, requested_model: name, is_slot: true }
     const day = { day: "2026-12-10", calls: 1, errors: 0, cost: { USD: 3 }, pending_cost_rows: 0, by_capability: { [capability]: 3 } }
     const daily = { daily: [day], by_capability: [{ ...day, capability }], slot_names: [name] }
@@ -92,9 +92,9 @@ describe("key choices", () => {
 
   it("groups keys into active and revoked and appends prefixes for duplicate names", () => {
     const listed = [
-      { id: "k-1", name: "laptop", prefix: "ptc_aaa111…" },
-      { id: "k-2", name: "laptop", prefix: "ptc_bbb222…" },
-      { id: "k-3", name: "desktop", prefix: "ptc_ccc333…" },
+      { id: "k-1", name: "laptop", prefix: "tla_aaa111…" },
+      { id: "k-2", name: "laptop", prefix: "tla_bbb222…" },
+      { id: "k-3", name: "desktop", prefix: "tla_ccc333…" },
     ]
     const seen = [
       { id: "k-1", name: "laptop" },
@@ -104,8 +104,8 @@ describe("key choices", () => {
     const grouped = groupedKeyOptions(listed, seen, "", "Unnamed")
     expect(grouped.active.map(k => [k.id, k.label])).toEqual([
       ["k-3", "desktop"],
-      ["k-1", "laptop (ptc_aaa111…)"],
-      ["k-2", "laptop (ptc_bbb222…)"],
+      ["k-1", "laptop (tla_aaa111…)"],
+      ["k-2", "laptop (tla_bbb222…)"],
     ])
     expect(grouped.revoked.map(k => [k.id, k.label])).toEqual([
       ["k-old-1234", "laptop (k-old-12)"],

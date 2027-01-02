@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // schemaDomainDDL returns the canonical Schema v1 domain and metadata table DDL
@@ -19,7 +19,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 		oidcClaimsCol = "claims_json TEXT NOT NULL CHECK (json_type(claims_json) = 'array')"
 	}
 	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS portico_upgrade_metadata (
+		`CREATE TABLE IF NOT EXISTS tollarch_upgrade_metadata (
 			name TEXT PRIMARY KEY,
 			value TEXT NOT NULL
 		)`,
@@ -31,7 +31,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			source TEXT NOT NULL DEFAULT 'sign-in',
 			provisioned INTEGER NOT NULL DEFAULT 1,
 			principal_kind TEXT NOT NULL DEFAULT 'human',
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			run_id TEXT NULL,
 			soft_budget_microdollars BIGINT NULL,
 			disabled_at TEXT NULL,
@@ -59,7 +59,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			crc32_valid INTEGER NOT NULL DEFAULT 0,
 			scopes_json TEXT NOT NULL DEFAULT '[]',
 			principal_kind TEXT NOT NULL DEFAULT 'human',
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			created_at TEXT NOT NULL,
 			last_used_at TEXT NULL,
 			expires_at TEXT NULL,
@@ -109,6 +109,13 @@ func schemaDomainDDL(d db.Dialect) []string {
 			auto_sync INTEGER NOT NULL DEFAULT 1,
 			sync_state_json TEXT NULL
 		)`,
+		// Empty public_model identifies the account as a whole.
+		`CREATE TABLE IF NOT EXISTS channel_disabled_at (
+			channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+			public_model TEXT NOT NULL,
+			disabled_at TEXT NOT NULL,
+			PRIMARY KEY(channel_id, public_model)
+		)`,
 		`CREATE TABLE IF NOT EXISTS channel_providers (
 			channel_id TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
 			provider_id TEXT NOT NULL
@@ -118,6 +125,13 @@ func schemaDomainDDL(d db.Dialect) []string {
 			billing_mode TEXT NOT NULL DEFAULT 'paygo',
 			cost_factor_bps BIGINT NOT NULL DEFAULT 10000,
 			preferred_currency TEXT NOT NULL DEFAULT ''
+		)`,
+		// A row says that an account charges the official prices of the makers, in
+		// currency at rate_micros for one USD, times cost_factor_bps above.
+		`CREATE TABLE IF NOT EXISTS channel_official_pricing (
+			channel_id TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+			currency TEXT NOT NULL,
+			rate_micros BIGINT NOT NULL
 		)`,
 		`CREATE TABLE IF NOT EXISTS deployments (
 			id TEXT PRIMARY KEY NOT NULL,
@@ -157,6 +171,18 @@ func schemaDomainDDL(d db.Dialect) []string {
 		)`,
 		`CREATE TABLE IF NOT EXISTS deployments_off_with_supplier (
 			deployment_id TEXT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE
+		)`,
+		// A row says that the route has been enabled at least once, so a disabled
+		// route that never carried traffic can be told apart from a paused one.
+		`CREATE TABLE IF NOT EXISTS deployments_ever_enabled (
+			deployment_id TEXT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE
+		)`,
+		// A row records when the route became off: turned off, or created off.
+		// An enabled route, and an older disabled route with no recorded time,
+		// has no row.
+		`CREATE TABLE IF NOT EXISTS deployments_disabled_at (
+			deployment_id TEXT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE,
+			disabled_at TEXT NOT NULL
 		)`,
 		`CREATE TABLE IF NOT EXISTS proxies (
 			id TEXT PRIMARY KEY NOT NULL,
@@ -211,6 +237,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			currency TEXT NOT NULL DEFAULT '',
 			price_source TEXT NOT NULL DEFAULT 'unknown',
 			cost_pending INTEGER NOT NULL DEFAULT 0,
+			` + costEstimatedColumn + `,
 			quota_exempt INTEGER NOT NULL DEFAULT 0 CHECK (quota_exempt IN (0, 1)),
 			latency_ms BIGINT NOT NULL DEFAULT 0,
 			error_code TEXT NOT NULL DEFAULT '',
@@ -219,7 +246,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			skipped_json TEXT NOT NULL DEFAULT '[]',
 			raw_json TEXT NOT NULL DEFAULT '',
 			principal_kind TEXT NULL,
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			run_id TEXT NULL,
 			created_at TEXT NOT NULL,
 			settled_at TEXT NULL,
@@ -282,7 +309,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			changed_fields TEXT NOT NULL DEFAULT '[]',
 			summary TEXT NOT NULL DEFAULT '',
 			principal_kind TEXT NULL,
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			run_id TEXT NULL,
 			created_at TEXT NOT NULL
 		)`,
@@ -513,26 +540,65 @@ func schemaDomainDDL(d db.Dialect) []string {
 
 func postgresMigrationsDDL() []string {
 	// PostgreSQL locks the table before checking ADD COLUMN IF NOT EXISTS.
-	// Test the version before either ALTER, including in exported schema SQL.
-	// Keep both columns and their version advance in one atomic statement.
+	// Gate each ALTER by the prior version, including in exported schema SQL.
+	// Keep schema changes and their version advance in one atomic statement.
 	return []string{
 		`DO $v2$
 		BEGIN
 			IF (SELECT version FROM schema_migrations WHERE id = 1) = 1 THEN
 				ALTER TABLE groups ADD COLUMN IF NOT EXISTS shared_pool_currency TEXT NOT NULL DEFAULT 'USD';
 				ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS sub_budget_currency TEXT NOT NULL DEFAULT 'USD';
-				INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0')
+				INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0')
 					ON CONFLICT (name) DO UPDATE SET value = excluded.value;
 				UPDATE schema_migrations SET version = 2 WHERE id = 1 AND version = 1;
 			END IF;
 		END
 		$v2$`,
-		`INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
+		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
+		// Version 3 renames the billing group column. New databases already
+		// have billing_group_id, so check the old column before each rename.
+		`DO $v3$
+		BEGIN
+			IF (SELECT version FROM schema_migrations WHERE id = 1) = 2 THEN
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'principals' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'principals' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE principals RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'api_keys' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'api_keys' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE api_keys RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'ledger_events' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'ledger_events' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE ledger_events RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'audit_events' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'audit_events' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE audit_events RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_3', 'v0.1.0')
+					ON CONFLICT (name) DO UPDATE SET value = excluded.value;
+				UPDATE schema_migrations SET version = 3 WHERE id = 1 AND version = 2;
+			END IF;
+		END
+		$v3$`,
+		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_3', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
+		`DO $v4$
+		BEGIN
+			IF (SELECT version FROM schema_migrations WHERE id = 1) = 3 THEN
+				ALTER TABLE ledger_events ADD COLUMN IF NOT EXISTS ` + costEstimatedColumn + `;
+				INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_4', 'v0.1.0')
+					ON CONFLICT (name) DO UPDATE SET value = excluded.value;
+				UPDATE schema_migrations SET version = 4 WHERE id = 1 AND version = 3;
+			END IF;
+		END
+		$v4$`,
+		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_4', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
 	}
 }
 
 // PostgresSchemaDDL returns the complete idempotent PostgreSQL schema statements
-// (base Schema v1 plus numbered forward migrations) for all Portico tables.
+// (base Schema v1 plus numbered forward migrations) for all Tollarch tables.
 func PostgresSchemaDDL() []string {
 	head := []string{
 		`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -595,6 +661,9 @@ func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 }
 
 func createDomainTables(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+	if err := renameLegacyMetadata(ctx, d, exec); err != nil {
+		return fmt.Errorf("upgrade metadata (%s): %w", d, err)
+	}
 	for _, stmt := range schemaDomainDDL(d) {
 		sqlStmt := db.Rebind(d, stmt)
 		if _, err := exec.ExecContext(ctx, sqlStmt); err != nil {
@@ -684,7 +753,7 @@ func applyTargetMigrations(ctx context.Context, d db.Dialect, exec db.TxExecer) 
 				}
 			}
 		}
-		if _, err := exec.ExecContext(ctx, `INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
+		if _, err := exec.ExecContext(ctx, `INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
 			return fmt.Errorf("record target minimum_program_2: %w", err)
 		}
 		if _, err := exec.ExecContext(ctx, `UPDATE schema_migrations SET version = 2 WHERE id = 1 AND version < 2`); err != nil {
@@ -692,6 +761,46 @@ func applyTargetMigrations(ctx context.Context, d db.Dialect, exec db.TxExecer) 
 		}
 		if _, err := exec.ExecContext(ctx, `PRAGMA user_version = 2`); err != nil {
 			return fmt.Errorf("advance target user_version v2: %w", err)
+		}
+	}
+	if ver < 3 {
+		for _, table := range []string{"principals", "api_keys", "ledger_events", "audit_events"} {
+			hasOld, err := sqliteTableHasColumnTx(ctx, q, table, "team_id")
+			if err != nil {
+				return fmt.Errorf("inspect target column %s.team_id: %w", table, err)
+			}
+			hasNew, err := sqliteTableHasColumnTx(ctx, q, table, "billing_group_id")
+			if err != nil {
+				return fmt.Errorf("inspect target column %s.billing_group_id: %w", table, err)
+			}
+			if hasOld && !hasNew {
+				if _, err := exec.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s RENAME COLUMN team_id TO billing_group_id`, table)); err != nil {
+					return fmt.Errorf("apply target migration v3 (%s): %w", table, err)
+				}
+			}
+		}
+		if _, err := exec.ExecContext(ctx, `INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_3', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
+			return fmt.Errorf("record target minimum_program_3: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `UPDATE schema_migrations SET version = 3 WHERE id = 1 AND version < 3`); err != nil {
+			return fmt.Errorf("advance target schema_migrations v3: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
+			return fmt.Errorf("advance target user_version v3: %w", err)
+		}
+	}
+	if ver < 4 {
+		if err := addSQLiteCostEstimated(ctx, q, exec); err != nil {
+			return fmt.Errorf("apply target migration v4 (ledger_events.cost_estimated): %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_4', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
+			return fmt.Errorf("record target minimum_program_4: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `UPDATE schema_migrations SET version = 4 WHERE id = 1 AND version < 4`); err != nil {
+			return fmt.Errorf("advance target schema_migrations v4: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `PRAGMA user_version = 4`); err != nil {
+			return fmt.Errorf("advance target user_version v4: %w", err)
 		}
 	}
 	return nil
@@ -709,14 +818,14 @@ func verifyTargetSchemaVersionForProgram(ctx context.Context, d db.Dialect, q db
 	maxVersion := int64(sqliteSchemaVersion + len(sqliteMigrations))
 	if ver > maxVersion {
 		var minimum string
-		_ = q.QueryRowContext(ctx, db.Rebind(d, `SELECT value FROM portico_upgrade_metadata WHERE name = ?`), fmt.Sprintf("minimum_program_%d", ver)).Scan(&minimum)
+		_ = q.QueryRowContext(ctx, db.Rebind(d, `SELECT value FROM tollarch_upgrade_metadata WHERE name = ?`), fmt.Sprintf("minimum_program_%d", ver)).Scan(&minimum)
 		return unsupportedSchemaVersionError(d.String(), ver, maxVersion, minimum, programVersion)
 	}
 	return nil
 }
 
 // OpenPostgresStore opens a PostgreSQL-backed *SQLiteStore using pgx/v5/stdlib,
-// applies pool options from PORTICO_DB_* env vars when poolCfg is zero, and runs
+// applies pool options from TOLLARCH_DB_* env vars when poolCfg is zero, and runs
 // Schema v1 initialization + forward-only version verification under an advisory lock.
 func OpenPostgresStore(ctx context.Context, dsn string, poolCfg db.PGPoolConfig) (*SQLiteStore, error) {
 	return openPostgresStore(ctx, dsn, poolCfg, "")

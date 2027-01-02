@@ -76,11 +76,11 @@ it("says in the row which limit is close, what a limit refused, and that an acco
   }
   const html = row({}, [shared], { last_refusal: { request_id: "r1", cause: "limit" } })
   expect(html).toMatch(/<a class="[^"]*z-10[^"]*" href="\/people\?groups&amp;budget=[^"]+&amp;mode=pool">Shared limit of Operations<\/a> · 99% Near limit/)
-  expect(html).toMatch(/href="\/traces\?id=r1"[^>]*>Limit blocked last request</)
+  expect(html).toMatch(/href="\/traces\?id=r1"[^>]*>Last request refused · Limit reached</)
   const uncertain = row({}, [shared], { last_refusal: { request_id: "r2", cause: "unknown" } })
   expect(uncertain).toContain('href="/traces?id=r2"')
-  expect(uncertain).toContain("Last request · unclear if a limit blocked it")
-  expect(uncertain).not.toContain("Limit blocked last request")
+  expect(uncertain).toContain("Last request · unclear if a limit refused it")
+  expect(uncertain).not.toContain("Last request refused · Limit reached")
   expect(html).not.toContain("In no group")
   expect(row({}, [{ ...perMember, state: "reached", used_percent: 100 }])).toMatch(/> ?100% Limit reached/)
   const plain = row({}, [perMember])
@@ -161,7 +161,7 @@ it("keeps activity and warnings in the list, with a single manage action per acc
 })
 
 it("opens keys only for a link to a key on this account", () => {
-  mockReads([{ ...report, keys: [{ id: "own", name: "Backup", prefix: "ptc_a" }] }, digest])
+  mockReads([{ ...report, keys: [{ id: "own", name: "Backup", prefix: "tla_a" }] }, digest])
   vi.stubGlobal("window", { location: { search: "?budget_key=own" } })
   const own = render(h(Services, { linked: report.id }))
   expect(own).toMatch(/<details open=""><summary data-testid="sa-keys-svc&amp;brief"/)

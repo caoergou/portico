@@ -3,6 +3,8 @@ import { period, queryModelFilter, validFunding, type DefaultBounds, type Fundin
 
 export const BILLING_PAGE_SIZE = 100
 export const DEFAULT_BILLING_RANGE = "month" as const
+export const BILLING_STATES = ["settled", "estimated", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"] as const
+export type BillingState = (typeof BILLING_STATES)[number]
 
 export type BillingTotals = {
   settled_micros: Record<string, number>
@@ -13,7 +15,7 @@ export type BillingTotals = {
 
 export type BillingEntry = {
   request_id: string
-  team_id: string
+  billing_group_id: string
   run_id?: string
   user_id: string
   principal_kind: string
@@ -67,12 +69,13 @@ export function validBillingReport(data: BillingReport | undefined): data is Bil
     && nonNegInt(data.count)
     && Array.isArray(data.requests)
     && data.requests.every((r) =>
-      !!r && typeof r.request_id === "string" && typeof r.team_id === "string"
+      !!r && typeof r.request_id === "string" && typeof r.billing_group_id === "string"
       && typeof r.user_id === "string" && typeof r.principal_kind === "string"
       && typeof r.state === "string" && typeof r.started_at === "string"
       && Number.isFinite(Date.parse(r.started_at))
       && (r.run_id === undefined || typeof r.run_id === "string")
       && (r.cost_micros === undefined || nonNegInt(r.cost_micros))
+      && (r.state !== "estimated" || (r.cost_micros !== undefined && !!r.currency))
       && (r.funding === undefined || validFunding(r.funding))
       && (r.subscription_estimate_micros === undefined || (r.funding?.mode === "subscription_quota"
         && r.cost_micros === 0 && r.state === "zero" && validMicros(r.subscription_estimate_micros)
@@ -102,7 +105,7 @@ export function formatExactMicros(micros: number, currency: string): string {
   return `${whole}.${frac} ${currency}`
 }
 
-/** Exact integer basis points formatted to 4 decimals, matching CSV x_portico_fx_rate. */
+/** Exact integer basis points formatted to 4 decimals, matching CSV x_tollarch_fx_rate. */
 export function formatFxRate(bps: number): string {
   const safe = Math.max(0, Math.trunc(bps))
   const whole = Math.floor(safe / 10000)
@@ -140,13 +143,15 @@ export function billingQueryPath(
   }
   if (q.get("unallocated") === "true") {
     params.set("unallocated", "true")
-  } else if (q.get("team_id")) {
-    params.set("team_id", q.get("team_id")!)
+  } else if (q.get("billing_group_id")) {
+    params.set("billing_group_id", q.get("billing_group_id")!)
   }
-  for (const key of ["user", "funding", "subscription", "model"]) {
+  for (const key of ["user", "funding", "subscription", "model", "billing_state"]) {
     const value = key === "model" ? queryModelFilter(q) : q.get(key)
     if (value) params.set(key, value)
   }
+  // The console labels only zeros outside subscription coverage as Known zero.
+  if (q.get("billing_state") === "zero") params.set("subscription_zeros", "exclude")
   if (q.get("run_id")?.trim()) params.set("run_id", q.get("run_id")!.trim())
   if (q.get("tests") === "exclude") params.set("tests", "exclude")
   if (!options.csv && (options.page ?? 0) > 0) {

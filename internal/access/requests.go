@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // Request is a person asking for a capability their groups do not grant.
@@ -458,6 +458,7 @@ func (s *Service) Offboard(ctx context.Context, user string, ev AuditEvent) (int
 	s.mu.RUnlock()
 	sort.Strings(accounts)
 
+	_ = s.flushAllKeyUse(ctx)
 	st.mu.Lock()
 	var deletedKeys int
 	err := st.sql.WithTx(ctx, func(tx *sql.Tx) error {
@@ -604,7 +605,7 @@ func (s *Service) memberAdmin(user string, groups []string, signInAdmin bool) bo
 		(s.cfg.OIDC != nil && s.cfg.OIDC.UserClaim == "sub" && user != "" && user == s.cfg.OIDC.AdminSubject)
 }
 
-// People lists everyone Portico knows: people in the config file and people
+// People lists everyone Tollarch knows: people in the config file and people
 // provisioned on first sign-in.
 func (s *Service) People() []Person {
 	byUser := map[string]*Person{}
@@ -704,6 +705,9 @@ func (s *Service) People() []Person {
 						k.Created, _ = parseTimeFlexible(createdRaw)
 						if t, _ := parseNullTime(lastRaw); t != nil {
 							k.LastUse = *t
+						}
+						if u, ok := st.keyUses.lookup(k.ID); ok && !u.usedAt.Before(k.LastUse) {
+							k.LastUse = u.usedAt
 						}
 						p.Keys = append(p.Keys, k)
 					}

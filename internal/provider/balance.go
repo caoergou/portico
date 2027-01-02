@@ -2,7 +2,7 @@ package provider
 
 import (
 	"context"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 	"net/http"
 	"time"
 )

@@ -19,7 +19,7 @@ import { clientPart } from "@/lib/client-name"
 import { hasPortalKey, usePortal } from "@/lib/portal"
 import { dayOf, dayText, isDay, startOfDay } from "@/lib/time"
 import { useTime, useZoneChange } from "@/lib/time-zone"
-import { useRefresh } from "@/lib/use-refresh"
+import { useReadBusy, useRefresh } from "@/lib/use-refresh"
 import { presetRange, PRESETS, rangeChoice } from "../overview/overview-data"
 import { cleanSessionModel, ratio, sessionPath, shortSessionId, size, validDetail, validList,
   type Detail, type Filter, type List, type Scope, type Step, type Summary } from "./data"
@@ -78,7 +78,7 @@ export function SessionSwitch({ active, billing = false, showBilling = false, sc
       }
     }
     if (billing || value === "billing") {
-      for (const key of ["team_id", "unallocated", "run_id", "tests", "page", "id", "since", "until"]) url.searchParams.delete(key)
+      for (const key of ["billing_group_id", "unallocated", "run_id", "billing_state", "tests", "page", "id", "since", "until"]) url.searchParams.delete(key)
     }
     if (value === "requests") {
       url.searchParams.delete("view")
@@ -119,6 +119,8 @@ type Props = {
   periodControl?: React.ReactNode
   /** Counts up when the list is to be read again. */
   refresh?: number
+  /** Called while the list is reading, for the refresh button of the page. */
+  onBusy?: (busy: boolean) => void
   /** Called after pausing or resuming a session inside the drawer. */
   onPauseChange?: () => void
 }
@@ -165,7 +167,7 @@ function Results({ rows, names, scope, open }: Pick<Props, "names" | "scope"> & 
         <TableCell className="hidden text-right text-xs text-muted-foreground lg:table-cell">{time.list(r.last_at)}</TableCell>
         <TableCell className="text-right whitespace-normal">
           <div className="flex items-center justify-end gap-1"><div>
-            <Amount values={r.cost_microdollars} pending={r.pending_cost_rows} /></div>
+            <Amount values={r.cost_microdollars} pending={r.pending_cost_rows} estimated={r.estimated_requests} /></div>
             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /></div>
           <div className="mt-1 text-xs text-muted-foreground md:hidden">
             {t("usage.calls")} {r.requests} · {t("usage.cache")} {ratio(r, locale)}
@@ -349,6 +351,7 @@ export function Sessions(props: Props) {
   const validate = React.useCallback((data: List) => validList(data, effectiveFilter.infer), [effectiveFilter.infer])
   const { data, loading, error, reload } = usePortal<List>(path, 200, validate)
   useRefresh(props.refresh, reload)
+  useReadBusy(props.onBusy, loading)
   const today = dayOf(useNow(), zone)
   const days = { from: effectiveFilter.from, to: effectiveFilter.to }
   const choice = rangeChoice(days, today)

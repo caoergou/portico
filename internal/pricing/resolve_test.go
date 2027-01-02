@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func quote(currency string, in, out int64) catalog.CardCurrencyPrice {
@@ -212,5 +212,112 @@ func TestResolveAppliesTheAccountFactorToEveryPrice(t *testing.T) {
 	if got.Source != SourceRateCard || got.FactoredSource != SourceProvider || *got.InputMicrodollarsPer1M != 5_000_000 || *got.CacheReadMicrodollarsPer1M != 500_000 ||
 		*got.CacheWrite1hMicrodollarsPer1M != 10_000_000 || *got.Tiers[0].InputMicrodollarsPer1M != 15_000_000 || *q.Tiers[0].InputMicrodollarsPer1M != 30_000_000 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestRateCardHasOwnTokenPrice(t *testing.T) {
+	cat := catalog.New()
+	cat.SetModels("p", priced("m", 3, 4))
+	searchFee := int64(4000)
+	inRate := int64(1_000_000)
+	outRate := int64(2_000_000)
+
+	searchOnly := &RateCard{Currency: "CNY", SearchPerCallMicrodollars: &searchFee}
+	if searchOnly.HasOwnTokenPrice() {
+		t.Fatal("search-only RateCard must not claim own token pricing")
+	}
+	if got := Resolve(Request{Own: searchOnly, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceCatalog || *got.InputMicrodollarsPer1M != 3_000_000 {
+		t.Fatalf("search-only RateCard blocked catalog fallback: %+v", got)
+	}
+
+	partialWithSearch := &RateCard{Currency: "CNY", InputMicrodollarsPer1M: &inRate, SearchPerCallMicrodollars: &searchFee}
+	if !partialWithSearch.HasOwnTokenPrice() {
+		t.Fatal("partial token RateCard with search fee must claim own token pricing")
+	}
+	if got := Resolve(Request{Own: partialWithSearch, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceUnknown {
+		t.Fatalf("partial token RateCard fell back instead of unknown: %+v", got)
+	}
+
+	currencyOnly := &RateCard{Currency: "CNY"}
+	if !currencyOnly.HasOwnTokenPrice() {
+		t.Fatal("currency-only RateCard must fail closed as own token pricing")
+	}
+	if got := Resolve(Request{Own: currencyOnly, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceUnknown {
+		t.Fatalf("currency-only RateCard fell back instead of unknown: %+v", got)
+	}
+
+	complete := &RateCard{Currency: "CNY", InputMicrodollarsPer1M: &inRate, OutputMicrodollarsPer1M: &outRate, SearchPerCallMicrodollars: &searchFee}
+	if !complete.HasOwnTokenPrice() {
+		t.Fatal("complete RateCard must claim own token pricing")
+	}
+	if got := Resolve(Request{Own: complete, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceRateCard || got.Currency != "CNY" || *got.InputMicrodollarsPer1M != inRate {
+		t.Fatalf("complete RateCard unexpected: %+v", got)
+	}
+}
+
+func TestResolveModelRatesKeepsTiersAndCacheRules(t *testing.T) {
+	in, out, cacheRead, cacheWrite := int64(3_000_000), int64(15_000_000), int64(300_000), int64(3_750_000)
+	tierIn, tierOut := int64(6_000_000), int64(30_000_000)
+	own := &RateCard{
+		Currency:               "USD",
+		InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out,
+		CacheReadMicrodollarsPer1M: &cacheRead, CacheWriteMicrodollarsPer1M: &cacheWrite,
+		Tiers:                []PriceTier{{AboveTokens: 200_000, InputMicrodollarsPer1M: &tierIn, OutputMicrodollarsPer1M: &tierOut}},
+		ExplicitCacheReadBps: 5_000, CacheWrite1hBps: 20_000,
+	}
+	got := ResolveModelRates(own, nil, "", "")
+	if got.Source != SourceRateCard || len(got.Tiers) != 1 || got.Tiers[0].AboveTokens != 200_000 ||
+		*got.Tiers[0].InputMicrodollarsPer1M != tierIn || *got.Tiers[0].OutputMicrodollarsPer1M != tierOut ||
+		got.ExplicitCacheReadBps != 5_000 || got.CacheWrite1hBps != 20_000 {
+		t.Fatalf("own rates lost tiers or cache rules: %+v", got)
+	}
+	explicit := got.WithExplicitCache(true, true)
+	if explicit.CacheReadMicrodollarsPer1M == nil || *explicit.CacheReadMicrodollarsPer1M != 1_500_000 ||
+		explicit.CacheWriteMicrodollarsPer1M == nil || *explicit.CacheWriteMicrodollarsPer1M != 6_000_000 ||
+		len(explicit.Tiers) != 1 || explicit.Tiers[0].CacheReadMicrodollarsPer1M == nil ||
+		*explicit.Tiers[0].CacheReadMicrodollarsPer1M != 3_000_000 ||
+		explicit.Tiers[0].CacheWriteMicrodollarsPer1M == nil || *explicit.Tiers[0].CacheWriteMicrodollarsPer1M != 12_000_000 {
+		t.Fatalf("explicit cache rules were not applied: %+v", explicit)
+	}
+	micro, _, pending, tier := ComputeMicrodollarsWithTier(got, Usage{"input_tokens": 200_001, "output_tokens": 1_000})
+	if pending || micro == nil || *micro != 1_230_006 || tier != 200_000 {
+		t.Fatalf("tier billing from own card: micro=%v pending=%v tier=%d", micro, pending, tier)
+	}
+	// A compatible API that reports only a cache-write total must settle at the
+	// saved five-minute rate instead of waiting for a duration breakdown.
+	plainUsage := Usage{"input_tokens": 1_000, "output_tokens": 1_000, "cache_write_tokens": 1_000}
+	if cost, _, pending := ComputeMicrodollars(got, plainUsage); pending || cost == nil || *cost != 21_750 {
+		t.Fatalf("total-only cache write from own card: cost=%v pending=%v", cost, pending)
+	}
+	if cost, _, pending := ComputeMicrodollars(got.WithExplicitCache(true, true), plainUsage); pending || cost == nil || *cost != 24_000 {
+		t.Fatalf("one-hour marker cache write from own card: cost=%v pending=%v", cost, pending)
+	}
+	splitUsage := Usage{"input_tokens": 1_000, "output_tokens": 1_000, "cache_write_tokens": 1_000, Write5m: 600, Write1h: 400}
+	if cost, _, pending := ComputeMicrodollars(got, splitUsage); pending || cost == nil || *cost != 22_650 {
+		t.Fatalf("split cache write from own card: cost=%v pending=%v", cost, pending)
+	}
+	exactRead, exactHour := int64(450_000), int64(7_500_000)
+	exact := ResolveModelRates(&RateCard{
+		Currency: "USD", InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out,
+		CacheReadMicrodollarsPer1M: &cacheRead, CacheWriteMicrodollarsPer1M: &cacheWrite,
+		ExplicitCacheReadMicrodollarsPer1M: &exactRead, CacheWrite1hMicrodollarsPer1M: &exactHour,
+	}, nil, "", "")
+	projected := exact.WithExplicitCache(true, true)
+	if projected.CacheReadMicrodollarsPer1M == nil || *projected.CacheReadMicrodollarsPer1M != exactRead ||
+		projected.CacheWriteMicrodollarsPer1M == nil || *projected.CacheWriteMicrodollarsPer1M != exactHour {
+		t.Fatalf("exact cache prices were not applied: %+v", projected)
+	}
+	for name, bad := range map[string]*RateCard{
+		"negative explicit read": {Currency: "USD", InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out, ExplicitCacheReadMicrodollarsPer1M: new(int64(-1))},
+		"negative hourly write":  {Currency: "USD", InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out, CacheWrite1hMicrodollarsPer1M: new(int64(-1))},
+		"negative explicit bps":  {Currency: "USD", InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out, ExplicitCacheReadBps: -1},
+		"negative hourly bps":    {Currency: "USD", InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out, CacheWrite1hBps: -1},
+	} {
+		if bad.HasOwnTokenPrice() != true || ResolveModelRates(bad, nil, "", "").Source != SourceUnknown {
+			t.Fatalf("%s must fail closed: %+v", name, ResolveModelRates(bad, nil, "", ""))
+		}
+	}
+	if (&RateCard{CacheWrite1hBps: 20_000}).HasOwnTokenPrice() != true {
+		t.Fatal("cache rules alone must claim own token pricing")
 	}
 }

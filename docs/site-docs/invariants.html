@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,23 +48,23 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Safety and accounting rules tested in the codebase.">
-  <title>Engineering invariants — Portico Docs</title>
-  <link rel="canonical" href="https://eric.run.place/portico/site-docs/invariants.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
+  <title>Engineering invariants — Tollarch Docs</title>
+  <link rel="canonical" href="https://tollarch.itseric.dev/site-docs/invariants.html">
+  <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../invariants.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/invariants.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -75,7 +75,7 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
           <li><a href="shared-budget.html">Check a shared budget</a></li>
@@ -85,6 +85,8 @@
         <p class="nav-group-title">Operations</p>
         <ul class="nav-list">
           <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="coding-budget.html">Claude Code and Codex budgets</a></li>
+          <li><a href="agent-budget.html">Stop repeated charges</a></li>
           <li><a href="inspect-request.html">Investigate a request</a></li>
           <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
           <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
@@ -94,7 +96,11 @@
         <p class="nav-group-title">Evaluate</p>
         <ul class="nav-list">
           <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="facts.html">Tollarch at a glance</a></li>
+          <li><a href="faq.html">Frequently asked questions</a></li>
           <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="litellm-alternative.html">A LiteLLM migration trial</a></li>
+          <li><a href="gateway-trial.html">Compare four gateways</a></li>
           <li><a href="roadmap.html">Roadmap</a></li>
           <li><a href="known-limitations.html">Known limitations</a></li>
         </ul>
@@ -109,10 +115,10 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">Reference · <a href="https://github.com/caoergou/portico/blob/main/docs/invariants.md">docs/invariants.md</a></div>
+      <div class="docs-breadcrumb">Reference · <a href="https://github.com/caoergou/tollarch/blob/main/docs/invariants.md">docs/invariants.md</a></div>
       <h1 id="invariants">Invariants</h1>
 <p>Status: v1, 2026-12-02.</p>
-<p>Twenty rules that hold in every package. A task card names the ones it touches by ID; a pull request lists them under "Invariants touched".</p>
+<p>Contributors use these twenty rules to review changes in every package. A task card names the affected rules by ID. A pull request lists them under "Invariants touched".</p>
 <p>Each entry has four fields:</p>
 <ul>
 <li><strong>Statement</strong>: the rule. Some statements describe the target and are not fully true on <code>main</code> yet; the Guard field says which part is held today.</li>
@@ -130,7 +136,7 @@
 <h2 id="inv-01-pipeline-order">INV-01 PIPELINE-ORDER</h2>
 <ul>
 <li><strong>Statement:</strong> Every capability call runs identify, authorize, reserve, route and attempt, settle, record, in that order, through one shared pipeline. A refused call still reaches record.</li>
-<li><strong>Guard:</strong> <code>TestManagedChannelAuditBeforeSelectingUpstream</code> (<code>internal/gateway/channels_test.go</code>), <code>TestManagedDeniedModelIsTraceable</code>, <code>TestManagedFirstDispatchRechecksChannel</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestW2C_PreIntentSyncSettlementAndRestartRehydrate</code> (<code>internal/meter/meter_test.go</code>), <code>TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics</code> (<code>internal/gateway/wave2_integration_test.go</code>). known gap — D4 (reserve is check-then-count today), X0 (tools, MCP and skills on the same pipeline).</li>
+<li><strong>Guard:</strong> <code>TestManagedChannelAuditBeforeSelectingUpstream</code> (<code>internal/gateway/channels_test.go</code>), <code>TestManagedDeniedModelIsTraceable</code>, <code>TestManagedFirstDispatchRechecksChannel</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestW2C_PreIntentSyncSettlementAndRestartRehydrate</code> (<code>internal/meter/meter_test.go</code>), <code>TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics</code> (<code>internal/gateway/failover_settlement_and_recovery_test.go</code>). known gap — D4 (reserve is check-then-count today), X0 (tools, MCP and skills on the same pipeline).</li>
 <li><strong>Applies to:</strong> <code>internal/gateway</code> (<code>beginCall</code>, <code>dispatchModel</code>, <code>finish</code>), <code>internal/hooks</code>, <code>internal/meter</code>.</li>
 <li><strong>Why:</strong> A skipped or reordered step sends a call out unauthorized, unreserved or unrecorded.</li>
 </ul>
@@ -144,7 +150,9 @@
 <h2 id="inv-03-unknown-is-not-zero">INV-03 UNKNOWN-IS-NOT-ZERO</h2>
 <ul>
 <li><strong>Statement:</strong> A failed read, a failed parse, a missing price and missing usage are "unknown". Unknown is never zero, empty or success. When data that guards access cannot be read, the request is refused.</li>
-<li><strong>Guard:</strong> <code>TestMissingPriceIsDistinctFromAnExplicitFreeRate</code>, <code>TestManifestTokenPricesPreserveMissingAndExplicitZero</code> (<code>internal/pricing/pricing_test.go</code>); <code>TestLegacyManagedPriceAndKnownFreeRemainDistinct</code>, <code>TestLedgerReportsDamagedStorage</code> (<code>internal/meter/meter_test.go</code>); <code>TestInvalidProviderCountsNeverReduceBillableDimensions</code> (<code>internal/model/token_usage_test.go</code>); <code>TestProviderRecordedGoldenFixtures</code> (<code>internal/model/provider_golden_test.go</code>); <code>TestProviderUsageAndCacheSettlement</code> (<code>internal/gateway/provider_usage_settlement_test.go</code>); <code>TestErrorReceiptBoundsAndUnknownUsage</code> (<code>internal/model/completion_errors_test.go</code>); <code>TestUseStoreRejectsInvalidState</code> (<code>internal/access/store_test.go</code>); <code>TestUnreadableStoreIsNotAnInvalidKey</code> (<code>internal/access/unreadable_store_test.go</code>); <code>TestUnreadableStoreDoesNotEndKeysOrSessions</code> (<code>internal/gateway/unreadable_store_520_test.go</code>); <code>TestUnreadableToolVersionsRefuseCalls</code>, <code>TestUnsavedToolChangeRefusesCalls</code>, <code>TestOlderListDoesNotUndoAToolChange</code> (<code>internal/gateway/tool_drift_read_test.go</code>). known gap — H2a (pricing golden: missing, explicit zero, partial dimensions).</li>
+<li><strong>Interrupted stream exception:</strong> For an interrupted stream with measurable output already forwarded to the caller, retain every reported quantity. Estimate only missing input or output tokens when the missing quantity can be measured locally and the result priced. Store a settled estimate with <code>cost_estimated</code>, include it once in spend and applicable limits, and distinguish it from a reported charge in totals and exports. Without output, usable measurements or a price, never invent an amount. The request remains interrupted. No replay or historical backfill.</li>
+<li><strong>Stream checks:</strong> <code>TestInterruptedUsageAcrossProtocols</code>, <code>TestInterruptedUsageReceipts</code>, <code>TestInterruptedEstimateCountsAgainstLimits</code> in <code>internal/gateway</code>.</li>
+<li><strong>Guard:</strong> <code>TestMissingPriceIsDistinctFromAnExplicitFreeRate</code>, <code>TestManifestTokenPricesPreserveMissingAndExplicitZero</code> (<code>internal/pricing/pricing_test.go</code>); <code>TestLegacyManagedPriceAndKnownFreeRemainDistinct</code>, <code>TestLedgerReportsDamagedStorage</code> (<code>internal/meter/meter_test.go</code>); <code>TestInvalidProviderCountsNeverReduceBillableDimensions</code> (<code>internal/model/token_usage_test.go</code>); <code>TestProviderRecordedGoldenFixtures</code> (<code>internal/model/provider_golden_test.go</code>); <code>TestProviderUsageAndCacheSettlement</code> (<code>internal/gateway/provider_usage_settlement_test.go</code>); <code>TestErrorReceiptBoundsAndUnknownUsage</code> (<code>internal/model/completion_errors_test.go</code>); <code>TestUseStoreRejectsInvalidState</code> (<code>internal/access/store_test.go</code>); <code>TestUnreadableStoreIsNotAnInvalidKey</code> (<code>internal/access/unreadable_store_test.go</code>); <code>TestUnreadableStoreDoesNotEndKeysOrSessions</code> (<code>internal/gateway/authentication_during_store_outage_test.go</code>); <code>TestUnreadableToolVersionsRefuseCalls</code>, <code>TestUnsavedToolChangeRefusesCalls</code>, <code>TestOlderListDoesNotUndoAToolChange</code> (<code>internal/gateway/tool_drift_read_test.go</code>). known gap — H2a (pricing golden: missing, explicit zero, partial dimensions).</li>
 <li><strong>Applies to:</strong> <code>internal/pricing</code>, <code>internal/meter</code>, <code>internal/model</code>, <code>internal/access</code>, every reader of state files.</li>
 <li><strong>Why:</strong> Go zero values turned "not provided" into "free" and "not verified" into "healthy".</li>
 </ul>
@@ -157,7 +165,7 @@
 </ul>
 <h2 id="inv-05-request-id">INV-05 REQUEST-ID</h2>
 <ul>
-<li><strong>Statement:</strong> Every response, refusals included, carries a request ID (<code>X-Portico-Request-Id</code>) that the trace page can look up.</li>
+<li><strong>Statement:</strong> Every response, refusals included, carries a request ID (<code>X-Tollarch-Request-Id</code>) that the trace page can look up.</li>
 <li><strong>Guard:</strong> <code>TestManagedDeniedModelIsTraceable</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestSelfhostModelFailuresUseGatewayDiagnostics</code> (<code>internal/gateway/model_failure_test.go</code>), <code>TestManagedChannelAuditBeforeSelectingUpstream</code> (<code>internal/gateway/channels_test.go</code>). known gap — K2b (every registered route, including 401, 403, portal and admin responses).</li>
 <li><strong>Applies to:</strong> every HTTP handler and error writer.</li>
 <li><strong>Why:</strong> Refusals and admin probes could not be traced.</li>
@@ -196,7 +204,7 @@
 <li><strong>Guard:</strong> <code>TestSelfhostKeysRequireOIDCSession</code> (<code>internal/gateway/auth_test.go</code>), <code>TestChannelConfigurationBoundaries</code> (<code>internal/gateway/channels_test.go</code>), <code>TestPlaneSplitCredentialMatrix</code>, <code>TestCookieCSRFAndJSONEnforcement</code> (<code>internal/gateway/security_test.go</code>), <code>TestSetupGate</code> and <code>TestSetupINV10AfterSetup</code> (<code>internal/gateway/setup_test.go</code>). known gap — H2c (matrix of today's behavior).</li>
 <li><strong>Applies to:</strong> <code>internal/gateway/gateway.go</code> (<code>admin</code>), <code>channel_handlers.go</code> (<code>channelAdmin</code>), <code>auth_handlers.go</code> (<code>keyManagement</code>).</li>
 <li><strong>Why:</strong> A leaked personal key of an admin-group member must not be an admin credential.</li>
-<li><strong>Operator socket:</strong> <code>portico-server keys</code> reaches key create, list and revoke through a 0600 Unix socket inside the container, not through <code>/admin/api</code>. Opening it already requires running as the server's user, which can read the data volume; it accepts no network connection, and every write is audited as <code>operator-cli</code>. <code>portico-server requests</code> reads request records through the same socket; they never hold what a member sent or received. Guard: <code>TestOperatorSocketCreatesUsableAuditedKey</code>, <code>TestOperatorSocketPathHandling</code> (<code>internal/gateway/operator_socket_test.go</code>), <code>TestOperatorRequests</code> (<code>internal/gateway/upload_test.go</code>).</li>
+<li><strong>Operator socket:</strong> <code>tollarch-server keys</code> reaches key create, list and revoke through a 0600 Unix socket inside the container, not through <code>/admin/api</code>. Opening it already requires running as the server's user, which can read the data volume; it accepts no network connection, and every write is audited as <code>operator-cli</code>. <code>tollarch-server requests</code> reads request records through the same socket; they never hold what a member sent or received. Guard: <code>TestOperatorSocketCreatesUsableAuditedKey</code>, <code>TestOperatorSocketPathHandling</code> (<code>internal/gateway/operator_socket_test.go</code>), <code>TestOperatorRequests</code> (<code>internal/gateway/upload_test.go</code>).</li>
 </ul>
 <h2 id="inv-11-member-dto">INV-11 MEMBER-DTO</h2>
 <ul>
@@ -236,8 +244,8 @@
 <h2 id="inv-16-ext-restrict-only">INV-16 EXT-RESTRICT-ONLY</h2>
 <ul>
 <li><strong>Statement:</strong> An extension can only narrow authorization. Every extension point declares what happens when it fails.</li>
-<li><strong>Guard:</strong> <code>TestAuthzNarrowCannotElevateCoreDenial</code>, <code>TestFailClosedPanicAndTimeoutContainment</code>, <code>TestInputGuardCopyOnWritePreservesExactBytes</code>, <code>TestRouteNarrowDropsInjectedUnentitledCandidates</code>, <code>TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects</code>, <code>TestOTLPMeterSinkExportsContentFreeJSON</code> (<code>internal/ext/ext_test.go</code>), <code>TestGatewayExtAuthzAndFailClosedGuards</code>, <code>TestGatewayExtInputGuardCopyOnWriteAndRouteNarrow</code>, <code>TestGatewayExtMeterDispatcher</code> (<code>internal/gateway/ext_wiring_test.go</code>). (Closes known gap X3.)</li>
-<li><strong>Applies to:</strong> <code>internal/ext</code>, <code>internal/gateway/ext_wiring.go</code>, legacy <code>internal/hooks</code>.</li>
+<li><strong>Guard:</strong> The runners and adapters, called directly: <code>TestAuthzNarrowCannotElevateCoreDenial</code>, <code>TestFailClosedPanicAndTimeoutContainment</code>, <code>TestInputGuardCopyOnWritePreservesExactBytes</code>, <code>TestRouteNarrowDropsInjectedUnentitledCandidates</code>, <code>TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects</code>, <code>TestOTLPMeterSinkExportsContentFreeJSON</code> (<code>internal/ext/ext_test.go</code>). The meter event, on real requests: <code>TestMeterSinkFailureStaysOutOfTheRequest</code> (<code>internal/gateway/meter_event_isolation_test.go</code>). known gap — X3 (no request runs <code>AuthzNarrow</code>, <code>InputGuard</code> or <code>RouteNarrow</code> yet; <code>internal/gateway/ext_wiring_test.go</code> only calls their wiring functions directly).</li>
+<li><strong>Applies to:</strong> <code>internal/ext</code>, <code>internal/gateway/ext_wiring.go</code>. Of the extension stages, only the meter event is connected (<a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-model.md">plugin model</a>). Core authorization and quota run on <code>internal/hooks</code>.</li>
 <li><strong>Why:</strong> An extension that can grant access, or that fails open on a security check, bypasses the one decision of INV-09.</li>
 </ul>
 <h2 id="inv-17-credential-bound">INV-17 CREDENTIAL-BOUND</h2>
@@ -259,14 +267,14 @@
 <li><strong>Statement:</strong> A create form has at most 3 required fields and at most 7 fields visible by default. The interface shows no internal concept.</li>
 <li><strong>Guard:</strong> <code>admin_3field_minimal_surface</code> in <code>scripts/admin-accounts.cjs</code> runs through <code>scripts/test_admin_onboarding.cjs</code>. <code>single token source enforces DESIGN.md tokens without duplicate overrides</code> in <code>scripts/member-design.cjs</code> runs through <code>scripts/test_portal_onboarding.cjs</code>. <code>web/src/test/guards.test.ts</code> checks visible copy. known gap — DS1 (automated screenshot baseline).</li>
 <li><strong>Applies to:</strong> <code>web/</code>, every admin create form.</li>
-<li><strong>Why:</strong> Configuration that needs explaining is the product failure Portico exists to avoid.</li>
+<li><strong>Why:</strong> Configuration that needs explaining is the product failure Tollarch exists to avoid.</li>
 </ul>
 <h2 id="inv-20-clean-room">INV-20 CLEAN-ROOM</h2>
 <ul>
-<li><strong>Statement:</strong> New API is AGPL. Portico borrows its design only and never copies or line-by-line adapts its code.</li>
+<li><strong>Statement:</strong> New API is AGPL. Tollarch borrows its design only and never copies or line-by-line adapts its code.</li>
 <li><strong>Guard:</strong> known gap — H1 (review only: the pull request checklist; no automated guard).</li>
 <li><strong>Applies to:</strong> the whole repository, including tests, fixtures and comments.</li>
-<li><strong>Why:</strong> Portico is Apache-2.0; copied AGPL code would change the license obligations of everyone who ships it.</li>
+<li><strong>Why:</strong> Tollarch is Apache-2.0; copied AGPL code would change the license obligations of everyone who ships it.</li>
 </ul>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="architecture.html"><small>Previous</small><strong>← Architecture</strong></a>
@@ -302,15 +310,15 @@
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
       <a href="../sitemap.xml">Sitemap</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

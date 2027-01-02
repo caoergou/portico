@@ -37,7 +37,7 @@ it.each([
   [200, "unexpected", "setup.failed"],
 ] as const)("retains the ID but no server message for %s / %s", async (status, type, expected) => {
   const fetch = gateway().mockResolvedValue(Response.json({ error: { type, message: "sensitive" } }, {
-    status, headers: { "X-Portico-Request-Id": "fixture-id" },
+    status, headers: { "X-Tollarch-Request-Id": "fixture-id" },
   }))
   const err = await createAdmin(new FormData(), signal).catch((e: unknown) => e)
   expect(err).toMatchObject({ status, requestId: "fixture-id" })
@@ -54,4 +54,18 @@ it("accepts only a nonempty binary download with an explicit user action", async
   expect((await backupFile(signal)).size).toBe(7)
   expect(fetch.mock.calls[1][0]).toBe("https://portal.test/setup/backup")
   expect(fetch.mock.calls[1][1]?.body).toBe("{}")
+})
+
+it.each([
+  ["1", 1, "setup.wait"],
+  ["2", 2, "setup.wait"],
+  ["0", undefined, "signin.wait"],
+  ["not-a-number", undefined, "signin.wait"],
+] as const)("maps 429 Retry-After %s to %s", async (header, retryAfter, expected) => {
+  gateway().mockResolvedValue(Response.json({ error: { type: "try_later", message: "Wait" } }, {
+    status: 429, headers: { "X-Tollarch-Request-Id": "fixture-id", "Retry-After": header },
+  }))
+  const err = await createAdmin(new FormData(), signal).catch((e: unknown) => e)
+  expect(err).toMatchObject({ status: 429, requestId: "fixture-id", retryAfter })
+  expect(setupMessage(err as Error)).toBe(expected)
 })

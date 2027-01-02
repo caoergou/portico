@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // SyncOIDCIdentity 更新 OIDC 声明授权，保留原有的手工组和默认组。
@@ -139,21 +139,7 @@ func readOIDCGroupClaims(ctx context.Context, q oidcClaimReader, user string) ([
 	return claims, nil
 }
 
-func (s *Service) applyOIDCAssignment(p *Principal, session bool) error {
-	oidc := s.cfg.OIDC
-	if oidc == nil || oidc.GroupsClaim == "" {
-		return nil
-	}
-	st := s.activeStore()
-	if st == nil {
-		return nil
-	}
-	st.mu.Lock()
-	claims, err := readOIDCGroupClaims(context.Background(), st.sql.db, p.User)
-	st.mu.Unlock()
-	if err != nil {
-		return unreadable("groups from sign-in", err)
-	}
+func (s *Service) applyOIDCClaims(p *Principal, claims []string, session bool) {
 	m := s.resolveMembership(p.Groups, claims)
 	p.Groups = m.groups()
 	for _, g := range m.synced {
@@ -163,5 +149,6 @@ func (s *Service) applyOIDCAssignment(p *Principal, session bool) error {
 		}
 	}
 	p.Admin = p.Admin || (session && m.admin)
-	return nil
+	p.oidcAdminChecked = true
+	p.oidcAdmin = m.admin
 }

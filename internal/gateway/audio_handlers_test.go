@@ -14,10 +14,10 @@ import (
 	"testing/iotest"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func newAudioTestEnv(t *testing.T, plugins []*manifest.Manifest) (*httptest.Server, *Gateway, *meter.Ledger) {
@@ -124,7 +124,7 @@ func TestAudioTranscriptionPassThroughAndDurationMetering(t *testing.T) {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"text":"hello portico audio","duration":12.5}`))
+		_, _ = w.Write([]byte(`{"text":"hello tollarch audio","duration":12.5}`))
 	}))
 	defer upstream.Close()
 
@@ -142,7 +142,7 @@ func TestAudioTranscriptionPassThroughAndDurationMetering(t *testing.T) {
 	body, ct := makeMultipartBody(t, map[string]string{
 		"model":           "openai/whisper-1",
 		"language":        "en",
-		"prompt":          "portico test",
+		"prompt":          "tollarch test",
 		"response_format": "verbose_json",
 	}, "file", "meeting.wav", audioPayload)
 
@@ -160,12 +160,12 @@ func TestAudioTranscriptionPassThroughAndDurationMetering(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("status = %d, want 200; body=%s", resp.StatusCode, b)
 	}
-	reqID := resp.Header.Get("X-Portico-Request-Id")
+	reqID := resp.Header.Get("X-Tollarch-Request-Id")
 	if reqID == "" {
-		t.Fatalf("missing X-Portico-Request-Id header")
+		t.Fatalf("missing X-Tollarch-Request-Id header")
 	}
 	rawResp, _ := io.ReadAll(resp.Body)
-	if string(rawResp) != `{"text":"hello portico audio","duration":12.5}` {
+	if string(rawResp) != `{"text":"hello tollarch audio","duration":12.5}` {
 		t.Fatalf("response mismatch: %s", rawResp)
 	}
 	if gotPath != "/v1/audio/transcriptions" {
@@ -174,7 +174,7 @@ func TestAudioTranscriptionPassThroughAndDurationMetering(t *testing.T) {
 	if gotModel != "whisper-1" {
 		t.Fatalf("upstream model = %q, want whisper-1", gotModel)
 	}
-	if gotLanguage != "en" || gotPrompt != "portico test" {
+	if gotLanguage != "en" || gotPrompt != "tollarch test" {
 		t.Fatalf("upstream fields mismatch: language=%q prompt=%q", gotLanguage, gotPrompt)
 	}
 	if gotFileName != "meeting.wav" || !bytes.Equal(gotFileData, audioPayload) {
@@ -231,7 +231,7 @@ func TestAudioTranslationPassThroughAndDurationMetering(t *testing.T) {
 	if string(rawResp) != `{"text":"translated to english","duration":8.25}` {
 		t.Fatalf("response mismatch: %s", rawResp)
 	}
-	reqID := resp.Header.Get("X-Portico-Request-Id")
+	reqID := resp.Header.Get("X-Tollarch-Request-Id")
 	dim, ok := findLedgerDim(t, g, ledger, reqID, "audio_seconds")
 	if !ok || dim.Quantity != 8.25 {
 		t.Fatalf("ledger audio_seconds = %+v (found=%v), want 8.25", dim, ok)
@@ -277,7 +277,7 @@ func TestAudioSpeechStreamingAndCharacterMetering(t *testing.T) {
 	}
 	srv, g, ledger := newAudioTestEnv(t, []*manifest.Manifest{m})
 
-	inputText := "你好, Portico!"
+	inputText := "你好, Tollarch!"
 	wantChars := float64(utf8.RuneCountInString(inputText))
 	reqPayload, _ := json.Marshal(map[string]any{
 		"model":           "openai/tts-1",
@@ -310,7 +310,7 @@ func TestAudioSpeechStreamingAndCharacterMetering(t *testing.T) {
 	if gotPath != "/v1/audio/speech" || gotModel != "tts-1" || gotVoice != "alloy" {
 		t.Fatalf("upstream got path=%q model=%q voice=%q", gotPath, gotModel, gotVoice)
 	}
-	reqID := resp.Header.Get("X-Portico-Request-Id")
+	reqID := resp.Header.Get("X-Tollarch-Request-Id")
 	dim, ok := findLedgerDim(t, g, ledger, reqID, "characters")
 	if !ok || dim.Quantity != wantChars {
 		t.Fatalf("ledger characters = %+v (found=%v), want %v", dim, ok, wantChars)
@@ -371,7 +371,7 @@ func TestIncompleteAudioUploadIsNotSent(t *testing.T) {
 		_, _ = io.WriteString(w, `{"text":"hi","duration":1}`)
 	}))
 	defer upstream.Close()
-	_, g, ledger := newAudioTestEnv(t, []*manifest.Manifest{{
+	srv, g, ledger := newAudioTestEnv(t, []*manifest.Manifest{{
 		ID: "model-openai-audio", Kind: manifest.KindModel, Name: "OpenAI Audio", Catalog: &manifest.Catalog{Provider: "openai"},
 		Models: []string{"whisper-1"}, Upstream: manifest.Upstream{Protocol: "openai", URL: upstream.URL + "/v1"},
 	}})
@@ -395,7 +395,7 @@ func TestIncompleteAudioUploadIsNotSent(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer pk-alice-audio")
 			r.Header.Set("Content-Type", ct)
 			w := httptest.NewRecorder()
-			g.Handler().ServeHTTP(w, r)
+			srv.Config.Handler.ServeHTTP(w, r)
 			g.Bus.Wait()
 			if w.Code != tc.status || calls.Load() != tc.calls {
 				t.Fatalf("%d after %d calls: %s", w.Code, calls.Load(), w.Body)
@@ -510,7 +510,7 @@ func TestAudioUpstreamErrorRedaction(t *testing.T) {
 }
 
 func TestAudioSpeechManifestMeterPricingAndUpstreamAuth(t *testing.T) {
-	t.Setenv("PORTICO_TEST_AUDIO_KEY", "sk-audio-bound-secret")
+	t.Setenv("TOLLARCH_TEST_AUDIO_KEY", "sk-audio-bound-secret")
 	var gotAuth string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
@@ -520,7 +520,7 @@ func TestAudioSpeechManifestMeterPricingAndUpstreamAuth(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	envName := "PORTICO_TEST_AUDIO_KEY"
+	envName := "TOLLARCH_TEST_AUDIO_KEY"
 	m := &manifest.Manifest{
 		ID:        "model-openai-tts",
 		Kind:      manifest.KindModel,

@@ -10,17 +10,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func (g *Gateway) handleModels(w http.ResponseWriter, r *http.Request) {
+	ensureRequestID(w)
 	p := principalFrom(r.Context())
 	data := []map[string]any{}
 	for _, c := range g.memberCapabilities(r.Context(), p) {
@@ -83,8 +83,8 @@ func (g *Gateway) recordChannelRejection(w http.ResponseWriter, r *http.Request,
 	call := &Call{
 		RequestID: newID(), Principal: principalFrom(r.Context()), Started: time.Now(),
 		Capability: "model:managed/" + rejected.publicModel, RequestedModel: recordedModelName(rejected.requestedModel),
-		slotRevision: rejected.slotRevision,
-		Client:       recordedClient(r.Context()), Status: "error", Err: err.Error(),
+		slotRevision: rejected.slotRevision, managedRoute: g.MeterOut.HasSinks(),
+		Client: recordedClient(r.Context()), Status: "error", Err: err.Error(),
 	}
 	// Channel selection rejected this request before the first attempt.
 	// Missing evidence in historical rows cannot establish the same fact.
@@ -99,7 +99,7 @@ func (g *Gateway) recordChannelRejection(w http.ResponseWriter, r *http.Request,
 	// A deferred attribution failure must leave the routing refusal intact.
 	ctx, _ := withDeferredBillingGroup(r.Context())
 	g.Bus.Emit(ctx, hooks.MeterRecord, call)
-	w.Header().Set("X-Portico-Request-Id", call.RequestID)
+	w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 }
 
 // No supplier call or billable usage exists for a request rejected by an adapter.
@@ -121,9 +121,9 @@ func (g *Gateway) rejectModelTranslation(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	g.finish(r.Context(), call, nil, "", nil, recorded)
-	w.Header().Set("X-Portico-Request-Id", call.RequestID)
-	w.Header().Del("X-Portico-Provider")
-	w.Header().Del("X-Portico-Fallback-From")
+	w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+	w.Header().Del("X-Tollarch-Provider")
+	w.Header().Del("X-Tollarch-Fallback-From")
 	if errors.Is(err, errSessionPinRequired) {
 		code = "session_pin_required"
 	}
@@ -180,8 +180,8 @@ func copyBody(b map[string]any) map[string]any {
 }
 
 const (
-	tokenCountSourceHeader = "X-Portico-Token-Count-Source"
-	tokenCountWarningValue = `299 portico "token count is an estimate"`
+	tokenCountSourceHeader = "X-Tollarch-Token-Count-Source"
+	tokenCountWarningValue = `299 tollarch "token count is an estimate"`
 )
 
 func (g *Gateway) hasAnyEntitledModel(p *access.Principal) bool {
@@ -210,7 +210,7 @@ func (g *Gateway) hasAnyEntitledModel(p *access.Principal) bool {
 }
 
 // handleCountTokens forwards /v1/messages/count_tokens to an eligible native
-// Anthropic upstream through Portico's credentialed egress choke point when one
+// Anthropic upstream through Tollarch's credentialed egress choke point when one
 // exists, and otherwise returns a deterministic content-based estimate clearly
 // marked with response headers.
 func (g *Gateway) handleCountTokens(w http.ResponseWriter, r *http.Request) {
@@ -254,13 +254,13 @@ func (g *Gateway) handleCountTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	compPol, compErr := g.effectiveRequestCompliancePolicy(r)
+	compPol, compErr := effectiveRequestCompliancePolicy(r)
 	if compErr != nil {
 		writeAnthropicErr(w, compErr)
 		return
 	}
 	if compliancePolicyActive(compPol) {
-		zdrCands, zdrErr := g.filterCompliantCandidates(cands, compPol)
+		zdrCands, zdrErr := filterCompliantCandidates(cands, compPol)
 		if zdrErr != nil || len(zdrCands) == 0 {
 			if accessErr := g.recheckModelAccess(r, cands[0].id, asked); accessErr != nil {
 				writeAnthropicErr(w, accessErr)
@@ -308,7 +308,7 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 	ctx := r.Context()
 	managed := cands[0].revision != 0
 	reqID := newID()
-	w.Header().Set("X-Portico-Request-Id", reqID)
+	w.Header().Set("X-Tollarch-Request-Id", reqID)
 
 	var tiers []managedTier
 	if managed {
@@ -391,7 +391,7 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 				continue
 			}
 			if errors.Is(err, model.ErrCountTokensMissing) {
-				advice.failed(g, c, status, err, usage, respHdr)
+				advice.failed(c, status, err, usage, respHdr)
 				hasEstimateFallback = true
 				stop = true
 				break
@@ -424,7 +424,7 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 				lastErr = model.ErrAcceptanceUnknown
 			}
 			if lastErr != nil {
-				advice.failed(g, c, status, lastErr, usage, respHdr)
+				advice.failed(c, status, lastErr, usage, respHdr)
 			}
 			if !c.maySwitchAccount() || !mayFailoverAttempt(allowFallback, managed, false, false, false, usage, status, lastErr, ctx.Err()) {
 				stop = true
@@ -482,8 +482,8 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 }
 
 func writeCountTokensEstimate(w http.ResponseWriter, reqID string, body map[string]any) {
-	if reqID != "" && w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", reqID)
+	if reqID != "" && w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", reqID)
 	}
 	w.Header().Set(tokenCountSourceHeader, "estimate")
 	w.Header().Set("Warning", tokenCountWarningValue)
@@ -566,25 +566,7 @@ func estimateContentValueTokens(v any) int {
 }
 
 func estimateTextTokens(s string) int {
-	if s == "" {
-		return 0
-	}
-	asciiBytes := 0
-	nonASCIIRunes := 0
-	for i := 0; i < len(s); {
-		r, width := utf8.DecodeRuneInString(s[i:])
-		if width == 1 && r < utf8.RuneSelf {
-			asciiBytes++
-		} else {
-			nonASCIIRunes++
-		}
-		i += width
-	}
-	tokens := (asciiBytes+3)/4 + nonASCIIRunes
-	if tokens < 1 {
-		return 1
-	}
-	return tokens
+	return model.EstimateTextTokens(s)
 }
 
 func (g *Gateway) handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -595,7 +577,7 @@ func (g *Gateway) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, id, err := g.search(r.Context(), principalFrom(r.Context()), req, r)
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if errors.Is(err, model.ErrAcceptanceUnknown) {
 		writeOutcomeUnknown(w, http.StatusBadGateway, false)
@@ -611,9 +593,28 @@ func (g *Gateway) handleSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, resp)
 }
 
+// A missing query is rejected before entitlement and quota checks. Keep the
+// same input error even if the caller could not have made a valid search.
+func (g *Gateway) rejectMissingSearchQuery(ctx context.Context, p *access.Principal) (category.SearchResponse, string, error) {
+	err := badRequestHint("Query is required.")
+	if p == nil {
+		return category.SearchResponse{}, "", err
+	}
+	call := &Call{
+		RequestID: newID(), Principal: p, Started: time.Now(), Client: recordedClient(ctx),
+		Capability: access.WebSearch, Status: "error", Err: err.Error(),
+		microdollars: new(int64), priceSource: priceNoEgress,
+	}
+	bindRecordedRequestID(ctx, call.RequestID)
+	// MCP defers attribution. A failed read or ledger write must not hide the input error.
+	ctx, _ = withDeferredBillingGroup(ctx)
+	_ = g.recordDurableCall(ctx, call)
+	return category.SearchResponse{}, call.RequestID, err
+}
+
 func (g *Gateway) search(ctx context.Context, p *access.Principal, req category.SearchRequest, r *http.Request) (category.SearchResponse, string, error) {
-	if req.Query == "" {
-		return category.SearchResponse{}, "", badRequestHint("Query is required.")
+	if strings.TrimSpace(req.Query) == "" {
+		return g.rejectMissingSearchQuery(ctx, p)
 	}
 	ctx, err := withMCPBillingGroup(ctx)
 	if err != nil {
@@ -648,7 +649,7 @@ func (g *Gateway) handleImages(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, id, err := g.generate(r.Context(), principalFrom(r.Context()), req)
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if err != nil {
 		writeErr(w, err)
@@ -736,6 +737,7 @@ type memberUsageRow struct {
 	Dims           []meter.Dim        `json:"dims,omitempty"`
 	Cost           map[string]float64 `json:"cost,omitempty"`
 	CostPending    bool               `json:"cost_pending,omitempty"`
+	CostEstimated  bool               `json:"cost_estimated,omitempty"`
 	// Charge says why the cost is not a known amount: not_billed, unpriced or
 	// pending. It is empty when the cost is known.
 	Charge string `json:"charge,omitempty"`
@@ -829,7 +831,7 @@ func (g *Gateway) handleMyUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Mark the start of the read on the ledger clock. HTTP Date is rounded
 	// to seconds and can be written long after the first request arrived.
-	w.Header().Set("X-Portico-Usage-Started", time.Now().UTC().Format(time.RFC3339Nano))
+	w.Header().Set("X-Tollarch-Usage-Started", time.Now().UTC().Format(time.RFC3339Nano))
 	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 	if n <= 0 || n > 500 {
 		n = 50
@@ -974,13 +976,13 @@ func (g *Gateway) handleAdminUsage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	filter := meter.UsageFilter{Evidence: true, UserID: f.user, From: f.from, To: f.to, Capability: f.capability, Status: f.status, RequestID: f.requestID, TeamID: f.teamID, RunID: f.runID}
+	filter := meter.UsageFilter{Evidence: true, UserID: f.user, From: f.from, To: f.to, Capability: f.capability, Status: f.status, RequestID: f.requestID, BillingGroupID: f.billingGroupID, RunID: f.runID}
 	// Retain only the most recent matching references. Never sample the
 	// global tail first: a busy caller could hide the entire selection.
 	var latest [100]meter.RowRef
 	count := 0
 	if err := g.Ledger.EachCostRef(r.Context(), filter, true, func(ref meter.RowRef, row meter.Row) {
-		if !f.includes(row) || f.unallocated && derefString(row.TeamID) != "" || f.excludeTests && meter.IsProbe(row.Capability) {
+		if !f.includes(row) || f.unallocated && derefString(row.BillingGroupID) != "" || f.excludeTests && meter.IsProbe(row.Capability) {
 			return
 		}
 		latest[count%len(latest)] = ref
@@ -1000,6 +1002,7 @@ func (g *Gateway) handleAdminUsage(w http.ResponseWriter, r *http.Request) {
 				// The name of a capability says that it is a test.
 				t.cost.AddCost(cost.Cost)
 				t.PendingCostRows += cost.PendingCostRows
+				t.EstimatedRequests += cost.EstimatedRequests
 			} else {
 				t.tests.AddCost(cost.Cost)
 			}

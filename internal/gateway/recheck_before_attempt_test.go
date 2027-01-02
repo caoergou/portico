@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func limitedReply(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) }
@@ -64,7 +64,7 @@ func TestEndedSessionStopsTheNextAttempt(t *testing.T) {
 					r.Header.Set("Origin", e.g.Cfg.PublicURL)
 					r.AddCookie(bob)
 					w := httptest.NewRecorder()
-					e.g.Handler().ServeHTTP(w, r)
+					e.requestHandler().ServeHTTP(w, r)
 					e.g.Bus.Wait()
 					want := int32(0)
 					if tc.end == nil {
@@ -191,7 +191,7 @@ func TestNextAttemptUsesCurrentGroupsOfASession(t *testing.T) {
 			r.Header.Set("Origin", e.g.Cfg.PublicURL)
 			r.AddCookie(bob)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			want := int32(1)
 			if limited {
@@ -205,7 +205,7 @@ func TestNextAttemptUsesCurrentGroupsOfASession(t *testing.T) {
 			}
 			metrics := httptest.NewRecorder()
 			e.g.metrics.ServeHTTP(metrics, httptest.NewRequest("GET", "/metrics", nil))
-			if !strings.Contains(metrics.Body.String(), `portico_soft_budget_alerts_total{scope="user"`) {
+			if !strings.Contains(metrics.Body.String(), `tollarch_soft_budget_alerts_total{scope="user"`) {
 				t.Error("the budget of the current group was not checked")
 			}
 		})
@@ -312,7 +312,7 @@ func TestLostAccessSettlesTheRecord(t *testing.T) {
 			r.Header.Set("Content-Type", tc.contentType)
 			r.Header.Set("Authorization", "Bearer "+e.aliceKey)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.srv.Config.Handler.ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			if w.Code != http.StatusForbidden || sent[0].Load() != 1 || sent[1].Load() != 0 {
 				t.Fatalf("%d, sent %d and %d: %s", w.Code, sent[0].Load(), sent[1].Load(), w.Body)

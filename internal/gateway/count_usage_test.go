@@ -32,9 +32,9 @@ func TestCountTokensHonorsErrorUsage(t *testing.T) {
 					answer(429, tc.body, "Retry-After", "7")(w, r)
 				})
 				_, next := addPoolDeployment(t, e, "b", call.api, 0, answer(200, count))
-				w := actionableRequest(e.g.Handler(), call.path, "kb", "en", call.body)
+				w := actionableRequest(e.requestHandler(), call.path, "kb", "en", call.body)
 				e.g.Bus.Wait()
-				if first.Load() != 1 || w.Header().Get("X-Portico-Request-Id") == "" || strings.Contains(w.Body.String(), "private detail") {
+				if first.Load() != 1 || w.Header().Get("X-Tollarch-Request-Id") == "" || strings.Contains(w.Body.String(), "private detail") {
 					t.Fatalf("first called %d times, HTTP %d %v %s", first.Load(), w.Code, w.Header(), w.Body)
 				}
 				if rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1); len(rows) != 0 {
@@ -81,7 +81,7 @@ func TestCountMissingAfterRateLimitStopsFallbackAndDropsWait(t *testing.T) {
 	_, missing := addPoolDeployment(t, e, "missing", messagesAPI, 20, answer(200, `{}`))
 	_, unused := addPoolDeployment(t, e, "unused", messagesAPI, 10, answer(200, `{"input_tokens":9}`))
 	call := tokenCountCalls()[0]
-	w := actionableRequest(e.g.Handler(), call.path, "kb", "en", call.body)
+	w := actionableRequest(e.requestHandler(), call.path, "kb", "en", call.body)
 	if busy.Load() != 1 || missing.Load() != 1 || unused.Load() != 0 || w.Code != 200 || w.Header().Get(tokenCountSourceHeader) != "estimate" {
 		t.Fatalf("calls %d/%d/%d, HTTP %d, count source %q; want 1/1/0 and an estimate",
 			busy.Load(), missing.Load(), unused.Load(), w.Code, w.Header().Get(tokenCountSourceHeader))
@@ -95,7 +95,7 @@ func TestManagedCountServerErrorSuppressesEstimate(t *testing.T) {
 	_, failed := addPoolDeployment(t, e, "failed", messagesAPI, 20, answer(500, `{"error":{}}`, "Retry-After", "7"))
 	_, unused := addPoolDeployment(t, e, "unused", messagesAPI, 10, answer(200, `{"input_tokens":9}`))
 	call := tokenCountCalls()[0]
-	w := actionableRequest(e.g.Handler(), call.path, "kb", "en", call.body)
+	w := actionableRequest(e.requestHandler(), call.path, "kb", "en", call.body)
 	if unsupported.Load() != 1 || failed.Load() != 1 || unused.Load() != 0 || w.Code != 500 || w.Header().Get(tokenCountSourceHeader) != "" {
 		t.Fatalf("calls %d/%d/%d, HTTP %d, count source %q; want 1/1/0 and the server error",
 			unsupported.Load(), failed.Load(), unused.Load(), w.Code, w.Header().Get(tokenCountSourceHeader))

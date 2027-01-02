@@ -9,21 +9,25 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 type catalogRateCard struct {
-	Source                      string              `json:"source"`
-	Currency                    string              `json:"currency,omitempty"`
-	InputMicrodollarsPer1M      *int64              `json:"input_microdollars_per_1m,omitempty"`
-	OutputMicrodollarsPer1M     *int64              `json:"output_microdollars_per_1m,omitempty"`
-	CacheReadMicrodollarsPer1M  *int64              `json:"cache_read_microdollars_per_1m,omitempty"`
-	CacheWriteMicrodollarsPer1M *int64              `json:"cache_write_microdollars_per_1m,omitempty"`
-	Tiers                       []pricing.PriceTier `json:"tiers,omitempty"`
+	Source                             string              `json:"source"`
+	Currency                           string              `json:"currency,omitempty"`
+	InputMicrodollarsPer1M             *int64              `json:"input_microdollars_per_1m,omitempty"`
+	OutputMicrodollarsPer1M            *int64              `json:"output_microdollars_per_1m,omitempty"`
+	CacheReadMicrodollarsPer1M         *int64              `json:"cache_read_microdollars_per_1m,omitempty"`
+	CacheWriteMicrodollarsPer1M        *int64              `json:"cache_write_microdollars_per_1m,omitempty"`
+	ExplicitCacheReadBps               int64               `json:"explicit_cache_read_bps,omitempty"`
+	CacheWrite1hBps                    int64               `json:"cache_write_1h_bps,omitempty"`
+	ExplicitCacheReadMicrodollarsPer1M *int64              `json:"explicit_cache_read_microdollars_per_1m,omitempty"`
+	CacheWrite1hMicrodollarsPer1M      *int64              `json:"cache_write_1h_microdollars_per_1m,omitempty"`
+	Tiers                              []pricing.PriceTier `json:"tiers,omitempty"`
 }
 
 type providerModelCard struct {
@@ -379,6 +383,34 @@ func (card *providerModelCard) dropPrice() {
 	card.CatalogRateCard = &catalogRateCard{Source: string(pricing.SourceUnknown)}
 }
 
+// suggestCatalogRate keeps the public catalog price of a recognized model as a
+// suggestion when it cannot be attributed to this endpoint. The price includes
+// the catalog's cache prices, cache lifetime rules and tiers so a saved route
+// can price cached tokens alike.
+func (g *Gateway) suggestCatalogRate(card *providerModelCard, catalogProviderID, modelID string) {
+	if g.Catalog == nil || card.SuggestedRateCard != nil ||
+		card.CatalogRateCard == nil || card.CatalogRateCard.Source != string(pricing.SourceUnknown) {
+		return
+	}
+	ref := pricing.CatalogReferenceRates(g.Catalog, catalogProviderID, modelID)
+	if ref.Source == pricing.SourceUnknown || ref.InputMicrodollarsPer1M == nil || ref.OutputMicrodollarsPer1M == nil {
+		return
+	}
+	card.SuggestedRateCard = &catalogRateCard{
+		Source:                             string(ref.Source),
+		Currency:                           ref.Currency,
+		InputMicrodollarsPer1M:             ref.InputMicrodollarsPer1M,
+		OutputMicrodollarsPer1M:            ref.OutputMicrodollarsPer1M,
+		CacheReadMicrodollarsPer1M:         ref.CacheReadMicrodollarsPer1M,
+		CacheWriteMicrodollarsPer1M:        ref.CacheWriteMicrodollarsPer1M,
+		ExplicitCacheReadBps:               ref.ExplicitCacheReadBps,
+		CacheWrite1hBps:                    ref.CacheWrite1hBps,
+		ExplicitCacheReadMicrodollarsPer1M: ref.ExplicitCacheReadMicrodollarsPer1M,
+		CacheWrite1hMicrodollarsPer1M:      ref.CacheWrite1hMicrodollarsPer1M,
+		Tiers:                              ref.Tiers,
+	}
+}
+
 func (g *Gateway) catalogFallbackModels(providerID, baseURL string) ([]string, []providerModelCard) {
 	if g.Catalog == nil {
 		return []string{}, []providerModelCard{}
@@ -397,6 +429,7 @@ func (g *Gateway) catalogFallbackModels(providerID, baseURL string) ([]string, [
 			card := g.buildProviderModelCard(providerID, entry.ProviderID, entry.Model)
 			if i > 0 {
 				card.dropPrice()
+				g.suggestCatalogRate(&card, pid, entry.Model.ID)
 			}
 			card.GatewaySupported = g.supportsModel(card)
 			cards = append(cards, card)
@@ -425,6 +458,7 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 				card.ID = modelID
 				if i > 0 {
 					card.dropPrice()
+					g.suggestCatalogRate(&card, pid, cm.ID)
 				}
 				return card
 			}
@@ -434,6 +468,7 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 					card.ID = modelID
 					if i > 0 {
 						card.dropPrice()
+						g.suggestCatalogRate(&card, pid, cm.ID)
 					}
 					return card
 				}
@@ -441,10 +476,19 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 		}
 		if strings.Contains(modelID, "/") {
 			if p, m, ok := strings.Cut(modelID, "/"); ok {
-				if cm, found := g.Catalog.Lookup(p, m); found {
-					card := g.buildProviderModelCard(providerID, p, cm)
+				lookupProvider := p
+				cm, found := g.Catalog.Lookup(lookupProvider, m)
+				if !found {
+					if lp := strings.ToLower(strings.TrimSpace(p)); lp != lookupProvider {
+						lookupProvider = lp
+						cm, found = g.Catalog.Lookup(lookupProvider, m)
+					}
+				}
+				if found {
+					card := g.buildProviderModelCard(providerID, lookupProvider, cm)
 					card.ID = modelID
-					g.dropForeignPrice(&card, p, baseURL)
+					g.dropForeignPrice(&card, lookupProvider, baseURL)
+					g.suggestCatalogRate(&card, lookupProvider, cm.ID)
 					return card
 				}
 			}
@@ -459,17 +503,20 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 			if _, registered := provider.Lookup(providerID); !registered {
 				g.dropForeignPrice(&card, e.ProviderID, baseURL)
 			}
+			g.suggestCatalogRate(&card, e.ProviderID, e.Model.ID)
 			return card
 		}
 		cleaned := catalog.CleanRelayModelSlug(modelID)
-		if cm, ok := g.Catalog.LookupCanonicalDisplay(providerID, cleaned); ok {
+		if matchedProvider, cm, ok := g.Catalog.LookupCanonicalDisplayEntry(providerID, cleaned); ok {
 			card := g.buildProviderModelCard(providerID, providerID, cm)
 			card.ID = modelID
 			if providerID == "" {
 				card.ProviderID = "custom"
 				card.dropPrice()
+				g.suggestCatalogRate(&card, matchedProvider, cm.ID)
 			} else if _, exact := g.Catalog.Lookup(providerID, cm.ID); !exact {
 				card.dropPrice()
+				g.suggestCatalogRate(&card, matchedProvider, cm.ID)
 			}
 			return card
 		}

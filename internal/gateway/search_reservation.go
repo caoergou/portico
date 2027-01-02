@@ -6,15 +6,15 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func (g *Gateway) reserveSearch(ctx context.Context, c *Call, m *manifest.Manifest, maxUsage pricing.Usage) error {
@@ -28,25 +28,81 @@ func (g *Gateway) reserveSearch(ctx context.Context, c *Call, m *manifest.Manife
 		}
 		return amount, nil
 	}
-	var held bool
-	var exchangeRates map[string]float64
-	err := g.withReservationPolicy(ctx, c.Principal, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+	var (
+		held            bool
+		exchangeRates   map[string]float64
+		intentID        string
+		writtenIntent   meter.AttemptIntent
+		attemptedIntent bool
+		foldedAttempted bool
+	)
+	fold := g.canFoldIntent() && c.ledgerIntentID == ""
+	if fold {
+		p, task := c.Principal, taskFromContext(ctx)
+		writtenIntent = meter.AttemptIntent{
+			RequestID: c.RequestID, CreatedAt: c.Started, Capability: c.Capability, Plugin: m.ID, Client: c.Client,
+			UserID: p.User, PrincipalKind: p.LedgerKind(), KeyID: p.KeyID, KeyName: p.KeyName,
+			SessionKeyHash: task.hash, SessionSource: task.source,
+		}
+		foldedAttempted = true
+	}
+	err := g.withOptionalReservationPolicyForModel(ctx, c.Principal, "", func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+		held, exchangeRates, intentID, attemptedIntent = false, nil, "", false
 		if err := quota.CheckPaused(policy.limits); err != nil {
 			return err
 		}
-		var err error
-		held, err = g.reserveSpend(ctx, tx, c, currency, bound, policy)
-		exchangeRates = holdRates(held, policy.rates)
-		return err
+		amounts, err := readSpendAmountsTx(ctx, tx, c.Principal)
+		if err != nil {
+			return err
+		}
+		if len(policy.limits) > 0 || amounts.any() {
+			if tx != nil {
+				if err := tx.LockMembers(ctx, c.Principal); err != nil {
+					return err
+				}
+			}
+			held, err = g.reserveSpend(ctx, tx, c, currency, bound, policy)
+			if err != nil {
+				return err
+			}
+			exchangeRates = holdRates(held, policy.rates)
+		}
+		if fold && tx != nil {
+			attemptedIntent = true
+			id, ierr := g.Ledger.BeginAttemptTx(ctx, tx.SQLTx(), writtenIntent)
+			if ierr != nil {
+				return &foldedIntentError{err: ierr, held: held}
+			}
+			intentID = id
+		}
+		return nil
 	})
 	if err != nil {
+		var fie *foldedIntentError
+		if errors.As(err, &fie) {
+			g.noteFoldedIntentErr(c, fie.err)
+			if c.quotaHeld {
+				g.releaseModelReservation(ctx, c)
+			}
+			return errLedgerUnavailable
+		}
+		if attemptedIntent {
+			g.noteFoldedIntentErr(c, err)
+			if c.quotaHeld {
+				g.releaseModelReservation(ctx, c)
+			}
+			return errLedgerUnavailable
+		}
 		return err
 	}
 	c.quotaHeld = c.quotaHeld || held
 	c.holdRates = exchangeRates
-	if g.Ledger.HasStore() && c.ledgerIntentID == "" {
+	if intentID != "" {
+		g.recordFoldedIntent(c, intentID, writtenIntent)
+	}
+	if !foldedAttempted && g.Ledger.HasStore() && c.ledgerIntentID == "" {
 		p, task := c.Principal, taskFromContext(ctx)
-		c.ledgerIntentID, err = g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+		err = g.beginIntent(ctx, c, meter.AttemptIntent{
 			RequestID: c.RequestID, CreatedAt: c.Started, Capability: c.Capability, Plugin: m.ID, Client: c.Client,
 			UserID: p.User, PrincipalKind: p.LedgerKind(), KeyID: p.KeyID, KeyName: p.KeyName,
 			SessionKeyHash: task.hash, SessionSource: task.source,
@@ -72,6 +128,9 @@ func (g *Gateway) dispatchSearch(ctx context.Context, c *Call, req category.Sear
 		last.LatencyMS, last.HTTPStatus = time.Since(started).Milliseconds(), seen.Status
 		if err != nil {
 			last.FailureStage, last.TimedOut = seen.Stage, seen.TimedOut
+		}
+		if seen.Canceled && errors.Is(err, model.ErrProviderNotReached) && clientLeft(ctx) {
+			last.EndedBy = meter.EndedByClient
 		}
 		if errors.Is(err, category.ErrSearchRefused) && seen.Status >= 500 {
 			last.FailureClass = string(provider.FailureOverloaded)
@@ -133,14 +192,27 @@ func (g *Gateway) dispatchSearch(ctx context.Context, c *Call, req category.Sear
 		}
 	}
 	status := finishAttempt(err)
+	recordedErr := err
+	clientCanceled := clientLeft(ctx)
+	if errors.Is(err, model.ErrProviderNotReached) {
+		// A cancellation after a failed dial must not change a stored
+		// provider failure to an aborted request.
+		clientCanceled = len(c.Attempts) > 0 && c.Attempts[len(c.Attempts)-1].EndedBy == meter.EndedByClient
+	}
 	if n := len(c.Attempts); n > 0 {
 		last := &c.Attempts[n-1]
 		last.Status, last.Dims = c.Status, c.Dims
+		// The adapter reports that nothing was sent. Keep that result for
+		// pricing and the caller, but record who stopped the connection.
+		if last.EndedBy == meter.EndedByClient {
+			recordedErr = context.Canceled
+			c.Status, c.Err = "aborted", recordedErr.Error()
+		}
 	}
 	if denied != nil {
 		c.rememberRefusal(denied)
 	}
-	g.settleCallAttempt(ctx, c.Principal, c, status, c.microdollars, c.currency, c.priceSource, c.costPending, clientLeft(ctx), err)
+	g.settleCallAttempt(ctx, c.Principal, c, status, c.microdollars, c.currency, c.priceSource, c.costPending, clientCanceled, recordedErr)
 	if err != nil && !c.costPending && len(at.Usage) == 0 {
 		g.releaseModelReservation(ctx, c) // also when the ledger could not settle it
 	}

@@ -7,7 +7,7 @@ import (
 )
 
 func TestAuditDetailKeepsOldRowsAndRoundTrips(t *testing.T) {
-	for _, old := range []string{"", "enabled=true monthly=200000000", "portico-audit/1 not json"} {
+	for _, old := range []string{"", "enabled=true monthly=200000000", "tollarch-audit/1 not json"} {
 		ev := AuditEvent{Summary: old}
 		decodeAuditSummary(&ev)
 		if ev.Summary != old || ev.Changes != nil || ev.TargetName != "" {

@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const (
@@ -184,7 +184,7 @@ func (g *Gateway) dispatchRetrievalRequest(
 	selfhost := g.Cfg.Profile == "selfhost"
 
 	firstID := strings.TrimPrefix(cands[0].id, "model:")
-	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision)
+	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision, cands[0].revision != 0)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -263,29 +263,65 @@ func (g *Gateway) dispatchRetrievalRequest(
 		destination := g.describeDestination(c.m.Upstream.URL, c.upstream)
 		rates := g.resolveAttemptRates(c, destination.CatalogID)
 		q := &modelRequest{body: payload, retrieval: true}
-		err = g.reserveModelAttempt(ctx, q, c, call, rates, destination, noChargeAttempt(lastStatus, lastErr))
+		var intent *meter.AttemptIntent
+		var foldedAttempted bool
+		if g.canFoldIntent() && call.ledgerIntentID == "" {
+			task := taskFromContext(ctx)
+			intent = &meter.AttemptIntent{
+				SessionKeyHash: task.hash,
+				SessionSource:  task.source,
+				RequestID:      call.RequestID,
+				UserID:         p.User,
+				KeyID:          p.KeyID,
+				KeyName:        p.KeyName,
+				Client:         call.Client,
+				PrincipalKind:  p.LedgerKind(),
+				Capability:     "model:" + strings.TrimPrefix(c.id, "model:"),
+				Plugin:         c.m.ID,
+				ChannelID:      c.connectionID,
+				DeploymentID:   c.deploymentID,
+				RequestedModel: asked,
+				SlotRevision:   call.slotRevision,
+				UpstreamModel:  c.upstream,
+				Protocol:       c.m.Upstream.Protocol,
+				CreatedAt:      call.Started,
+			}
+			foldedAttempted = true
+		}
+		err = g.reserveModelAttemptWithIntent(ctx, q, c, call, rates, destination, noChargeAttempt(lastStatus, lastErr), intent)
 		if err != nil {
-			if errors.Is(err, errMixedModelExemption) {
-				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
-				continue
+			var fie *foldedIntentError
+			if errors.As(err, &fie) {
+				if fie.mustFail(selfhost, call.slotRevision) {
+					if g.rejectSlotConflict(ctx, call, fie.err, w, writeErr) {
+						return
+					}
+					deny(errLedgerUnavailable)
+					return
+				}
+			} else {
+				if errors.Is(err, errMixedModelExemption) {
+					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
+					continue
+				}
+				if i+1 < len(cands) && (errors.Is(err, quota.ErrUnpriced) || errors.Is(err, quota.ErrMissingExchangeRate)) {
+					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
+					lastErr = err
+					continue
+				}
+				deny(err)
+				return
 			}
-			if i+1 < len(cands) && (errors.Is(err, quota.ErrUnpriced) || errors.Is(err, quota.ErrMissingExchangeRate)) {
-				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
-				lastErr = err
-				continue
-			}
-			deny(err)
-			return
 		}
 		if call.quotaHeld && !keepingHold {
 			keepingHold = true
 			defer g.keepQuotaHold(call.RequestID, defaultHoldRenewal)()
 		}
 
-		// Begin durable ledger intent once on the first eligible candidate.
-		if g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
+		// Begin durable ledger intent once on the first eligible candidate when not folded.
+		if !foldedAttempted && g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
-			intentID, intentErr := g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+			intentErr := g.beginIntent(ctx, call, meter.AttemptIntent{
 				SessionKeyHash: task.hash,
 				SessionSource:  task.source,
 				RequestID:      call.RequestID,
@@ -311,9 +347,6 @@ func (g *Gateway) dispatchRetrievalRequest(
 				}
 				deny(errLedgerUnavailable)
 				return
-			}
-			if intentErr == nil {
-				call.ledgerIntentID = intentID
 			}
 		}
 

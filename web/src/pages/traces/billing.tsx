@@ -8,13 +8,14 @@ import { useI18n } from "@/i18n"
 import { pageValue } from "@/lib/list-query"
 import { useLastGood, usePortal } from "@/lib/portal"
 import { useTime, useZoneChange } from "@/lib/time-zone"
-import { useRefresh } from "@/lib/use-refresh"
+import { useReadBusy, useRefresh } from "@/lib/use-refresh"
 import { validBudgetPools, validEntitlements, type BudgetPool, type Entitlements } from "../people/data"
 import { useGroupNames } from "../people/service-writes"
 import { fundingName } from "./funding"
 import { shortSessionId } from "../sessions/data"
 import {
   BILLING_PAGE_SIZE,
+  BILLING_STATES,
   billingQueryPath,
   isAssignableBillingGroup,
   DEFAULT_BILLING_RANGE,
@@ -22,7 +23,7 @@ import {
   type BillingEntry,
   type BillingReport,
 } from "./billing-data"
-import { BillingGroupsTable, BillingRequestsTable, BillingSummary, UNALLOCATED_VALUE } from "./billing-tables"
+import { BillingGroupsTable, BillingRequestsTable, BillingSummary, stateLabelKey, UNALLOCATED_VALUE } from "./billing-tables"
 import { period, queryModelFilter, type DefaultBounds } from "./data"
 import { moveDays, presets } from "./filters"
 import { QueryPeriod } from "./query-period"
@@ -37,6 +38,8 @@ type Props = {
   /** Counts up when the refresh button of the page was used. */
   refresh: number
   onRows?: (rows: BillingEntry[]) => void
+  /** Called while the report or the budget pools are reading, for the refresh button of the page. */
+  onBusy?: (busy: boolean) => void
   write: (values: Record<string, string>, state?: Record<string, unknown>) => void
   open: (id: string) => void
 }
@@ -49,6 +52,7 @@ export function BillingView({
   defaultBounds,
   refresh,
   onRows,
+  onBusy,
   write,
   open,
 }: Props) {
@@ -63,6 +67,7 @@ export function BillingView({
   const { groupName } = useGroupNames(useLastGood(pools)?.pools)
 
   useRefresh(refresh, () => { report.reload(); pools.reload() })
+  useReadBusy(onBusy, report.loading || !!report.refreshing || pools.loading || !!pools.refreshing)
 
   const data = useLastGood(report)
   const updating = !!data && report.loading
@@ -85,9 +90,10 @@ export function BillingView({
     if (moved) update(moved)
   }, true)
 
-  const teamValue = query.get("unallocated") === "true" ? UNALLOCATED_VALUE : (query.get("team_id") ?? "")
+  const billingGroupValue = query.get("unallocated") === "true" ? UNALLOCATED_VALUE : (query.get("billing_group_id") ?? "")
   const userValue = query.get("user") ?? ""
   const runValue = query.get("run_id") ?? ""
+  const stateValue = query.get("billing_state") ?? ""
   const testsExcluded = query.get("tests") === "exclude"
   const testsValue = testsExcluded ? "exclude" : ""
 
@@ -95,9 +101,9 @@ export function BillingView({
     const ids = new Set<string>()
     for (const g of entitlements.data?.groups ?? []) if (isAssignableBillingGroup(g.name)) ids.add(g.name)
     for (const key of Object.keys(data?.by_group ?? {})) if (key) ids.add(key)
-    if (teamValue && teamValue !== UNALLOCATED_VALUE) ids.add(teamValue)
+    if (billingGroupValue && billingGroupValue !== UNALLOCATED_VALUE) ids.add(billingGroupValue)
     return [...ids].sort((a, b) => groupName(a).localeCompare(groupName(b), locale))
-  }, [entitlements.data, data, teamValue, groupName, locale])
+  }, [entitlements.data, data, billingGroupValue, groupName, locale])
 
   const serviceNames = React.useMemo(() => new Map(services.map((s) => [s.id, s.name])), [services])
 
@@ -112,7 +118,7 @@ export function BillingView({
       id: "team",
       kind: "choice",
       label: t("billing.group"),
-      value: teamValue,
+      value: billingGroupValue,
       options: [
         ...groupIds.map((id) => ({ value: id, label: groupName(id) })),
         { value: UNALLOCATED_VALUE, label: t("billing.unallocated") },
@@ -124,6 +130,13 @@ export function BillingView({
       label: t("overview.members.person"),
       value: userValue,
       options: senderOptions,
+    },
+    {
+      id: "billing_state",
+      kind: "choice",
+      label: t("billing.colState"),
+      value: stateValue,
+      options: BILLING_STATES.map((value) => ({ value, label: t(stateLabelKey(value)) })),
     },
     {
       id: "tests",
@@ -149,8 +162,8 @@ export function BillingView({
 
   function handleFilterChange(id: string, value: string) {
     if (id === "team") {
-      if (value === UNALLOCATED_VALUE) update({ unallocated: "true", team_id: "" })
-      else update({ unallocated: "", team_id: value })
+      if (value === UNALLOCATED_VALUE) update({ unallocated: "true", billing_group_id: "" })
+      else update({ unallocated: "", billing_group_id: value })
       return
     }
     if (id === "model") update({ model: value, capability: "" })
@@ -158,7 +171,7 @@ export function BillingView({
   }
 
   function clearFilters() {
-    update({ team_id: "", unallocated: "", user: "", run_id: "", tests: "", subscription: "", funding: "", model: "", capability: "" })
+    update({ billing_group_id: "", unallocated: "", user: "", run_id: "", billing_state: "", tests: "", subscription: "", funding: "", model: "", capability: "" })
   }
 
   const savedPeriod = period(query)
@@ -193,6 +206,7 @@ export function BillingView({
         />
         <p data-testid="billing-scope" className="text-xs text-muted-foreground">
           {t("billing.scope", zoneLabel, t(testsExcluded ? "billing.scopeTestsOut" : "billing.scopeTestsIn"))}
+          {stateValue && data && !updating && !report.error && <> {t("billing.csvScope")}</>}
         </p>
       </div>
 
@@ -205,7 +219,11 @@ export function BillingView({
       ) : data && (
         <div data-state={data.count > 0 ? "ready" : "empty"} aria-busy={updating} className="relative space-y-6 aria-busy:opacity-60">
           {updating && <PortalRefreshing />}
-          <BillingSummary data={data} />
+          <BillingSummary
+            data={data}
+            billingState={stateValue}
+            onSelectState={(next) => handleFilterChange("billing_state", next)}
+          />
           {data.count === 0 ? (
             <PortalEmpty
               testId="billing-empty"
@@ -218,7 +236,7 @@ export function BillingView({
             <>
               <BillingGroupsTable
                 rows={groupRows}
-                teamValue={teamValue}
+                billingGroupValue={billingGroupValue}
                 displayGroup={displayGroup}
                 onSelectGroup={(next) => handleFilterChange("team", next)}
               />

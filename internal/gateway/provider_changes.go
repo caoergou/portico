@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // One current proposal per source, model and kind. A later observation of
@@ -134,6 +134,9 @@ func (g *Gateway) observeChanges(c Connection, s *connectionSyncState, prev map[
 		if link := d.OfficialPrice; link != nil {
 			list, model = link.List, link.Model
 			source = list + "/" + model
+		} else if from, linked := rates.Source.List(); linked {
+			list, model = from, rates.BaseModel // the account charges the official price
+			source = list + "/" + model
 		} else {
 			if rates.Source == pricing.SourceBaseModel || rates.FactoredSource == pricing.SourceBaseModel {
 				model = rates.BaseModel
@@ -144,9 +147,13 @@ func (g *Gateway) observeChanges(c Connection, s *connectionSyncState, prev map[
 				continue
 			}
 		}
+		currency := rates.Currency
+		if rates.Charged != nil {
+			currency = rates.Charged.From // the maker's price, before the terms of the account
+		}
 		card, _ := g.Catalog.LookupCard(list, model)
 		var price *catalog.CardCurrencyPrice
-		if quote, ok := card.Prices[rates.Currency]; ok {
+		if quote, ok := card.Prices[currency]; ok {
 			price = &quote
 		}
 		target := ch.UpstreamModel

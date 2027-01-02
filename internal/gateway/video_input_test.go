@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func TestVideoChannelPolicyValidation(t *testing.T) {
@@ -436,7 +436,7 @@ func TestVideoRefusalsNameTheReason(t *testing.T) {
 						req.Header.Set("Authorization", "Bearer kb")
 						req.Header.Set("Accept-Language", lang)
 						w := httptest.NewRecorder()
-						e.g.Handler().ServeHTTP(w, req)
+						e.requestHandler().ServeHTTP(w, req)
 						got := readActionable(t, w, status, code)
 						if text, _ := got["message"].(string); !strings.Contains(text, word) {
 							t.Errorf("%s, %s, %s: %q does not say %q", path, code, lang, text, word)
@@ -444,7 +444,7 @@ func TestVideoRefusalsNameTheReason(t *testing.T) {
 						if i > 0 || lang != "en" {
 							continue
 						}
-						row := waitForAuditRow(t, e, w.Header().Get("X-Portico-Request-Id"))
+						row := waitForAuditRow(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 						if cause, reason := failureCause(row.Status, row.Error, false), memberReason(row.Status, row.Error, false); cause != code || reason != code {
 							t.Errorf("%s, %s: the record says %q, cause %q, reason %q", path, code, row.Error, cause, reason)
 						}

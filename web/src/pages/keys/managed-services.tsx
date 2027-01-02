@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Heading } from "@/components/heading"
 import { ServiceKeyResult } from "@/components/service-key-result"
 import { focusWriteError, PortalEmpty, PortalErrorView, PortalLoading } from "@/components/portal"
@@ -55,7 +55,13 @@ export async function changeManagedKey(account: ManagedService, name: string, si
   })
 }
 
-type ServiceProps = { refresh?: number; unavailable?: boolean }
+export type ServiceRequestState = "draft" | "pending"
+type ServiceProps = {
+  refresh?: number
+  unavailable?: boolean
+  trial?: boolean
+  onRequest?: (state: ServiceRequestState | undefined) => void
+}
 
 export function ManagedServices(props: ServiceProps) {
   const { t } = useI18n()
@@ -72,21 +78,26 @@ function useServiceRequest(unavailable = false) {
   return { read, purpose, setPurpose, application }
 }
 
-export function ManagedServiceContents({ refresh, unavailable }: ServiceProps) {
+export function ManagedServiceContents({ refresh, unavailable, trial, onRequest }: ServiceProps) {
   const { t } = useI18n()
   const draft = useServiceRequest(unavailable)
-  usePageLeave("member-tools", unavailable && draft.purpose ? go => {
+  const request = draft.application.pending ? "pending" : draft.purpose ? "draft" : undefined
+  useLayoutEffect(() => {
+    onRequest?.(request)
+    return () => onRequest?.(undefined)
+  }, [onRequest, request])
+  usePageLeave("member-tools", unavailable && request && !trial ? go => {
     if (!window.confirm(t(draft.application.pending ? "people.leaveSaving" : "people.leaveTitle"))) return
     draft.application.clear()
     go()
   } : undefined, "dialog")
   // Keep the application and its response, but unmount all key material
   // and cancel key operations until the profile has been verified again.
-  return unavailable ? null : <ServiceControls {...draft} refresh={refresh} />
+  return unavailable ? null : <ServiceControls {...draft} refresh={refresh} trial={trial} />
 }
 
 type Target = { account: ManagedService; key?: Key }
-function ServiceControls({ read, purpose, setPurpose, application, refresh: turn }: ReturnType<typeof useServiceRequest> & { refresh?: number }) {
+function ServiceControls({ read, purpose, setPurpose, application, refresh: turn, trial }: ReturnType<typeof useServiceRequest> & Pick<ServiceProps, "refresh" | "trial">) {
   const { t } = useI18n()
   const list = { ...read, data: useLastGood(read) }
   const write = useWrite<Issued | undefined>()
@@ -101,7 +112,9 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
 
   const question = pending ? (target && !target.key ? "keys.leave_pending" : "people.leaveSaving") : value ? (!copiedAt && "keys.discard")
     : keyName && "people.leaveTitle"
-  usePageLeave("member-tools", question || purpose ? go => {
+  // A trial asks about the request as well, but never for a key dialog.
+  const ask = target || !trial ? question || purpose : false
+  usePageLeave("member-tools", ask ? go => {
     if (!window.confirm(t(question || "people.leaveTitle"))) return
     write.clear()
     application.clear()
@@ -139,8 +152,10 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
     return () => document.removeEventListener("visibilitychange", conceal)
   }, [])
 
-  function close() {
-    if (write.pending || (question && !window.confirm(t(question)))) return
+  // Only the button that says so counts as "saved": the clipboard loses the key with the next copy.
+  function close(saved = false) {
+    const ask = value && copiedAt ? !saved && "keys.saved_question" : question
+    if (write.pending || (ask && !window.confirm(t(ask)))) return
     write.clear()
     setTarget(undefined)
     setKeyName("")
@@ -213,7 +228,8 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
         onInteractOutside={e => { if (write.pending || value) e.preventDefault() }}
         onCloseAutoFocus={e => { e.preventDefault(); (opener.current?.isConnected ? opener.current : fallback.current)?.focus() }}>
         {value ? <ServiceKeyResult name={target?.account.name ?? ""} value={value} hidden={hidden}
-          testId="service-key-secret" copiedAt={copiedAt} onCopied={() => setCopiedAt(Date.now())} close={close} />
+          testId="service-key-secret" copiedAt={copiedAt} onCopied={() => setCopiedAt(Date.now())} close={() => close(!!copiedAt)}
+          closeLabel={copiedAt ? t("keys.saved_close") : undefined} />
         : <form className="space-y-3" onSubmit={e => { e.preventDefault(); manage() }}>
           <DialogHeader>
             <DialogTitle>{t(target?.key ? "keys.service_revoke_title" : "keys.service_issue_title", target?.account.name ?? "")}</DialogTitle>
@@ -223,7 +239,7 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
             <span>{t("keys.name")}</span><Input data-testid="service-key-name" value={keyName} onChange={e => setKeyName(e.target.value)} required maxLength={128} autoComplete="off" disabled={!!write.pending} />
           </label>}
           {write.error != null && <PortalErrorView ref={focusWriteError} error={list.error ?? write.error} retry={retryKey} />}
-          <DialogFooter><Button variant="outline" type="button" disabled={!!write.pending} onClick={close}>{t("keys.cancel")}</Button>
+          <DialogFooter><Button variant="outline" type="button" disabled={!!write.pending} onClick={() => close()}>{t("keys.cancel")}</Button>
             <Button variant={target?.key ? "destructive" : "default"} data-testid="service-key-confirm" type="submit" disabled={!!write.pending || !!write.error || list.loading || list.refreshing || (!target?.key && !keyName.trim())}>
               {t(write.pending ? "keys.busy" : target?.key ? "keys.revoke" : "keys.service_issue")}
             </Button></DialogFooter>

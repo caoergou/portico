@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { useHeldDraft } from "@/lib/drafts"
 import { useRefresh } from "@/lib/use-refresh"
-import { PortalError, portalJSON, requestId } from "@/lib/portal"
+import { PortalError, portalJSON, requestId, usePortal } from "@/lib/portal"
 import { AccountSaveError, BlockedAddress } from "./actions"
 import { GrantReview } from "./grant-review"
 import { unresolvedGrants } from "./grants"
@@ -36,6 +36,13 @@ function isEgressBlockedReport(report: Report) {
   const probeMarkedBlocked = report.results.some(r =>
     r.deployments.some(d => d.error?.type === "egress_address_blocked"))
   return probeMarkedBlocked || report.syncError instanceof BlockedAddress
+}
+
+// The automatic refresh after a save repeats the provider call that the test
+// just made. Its failure does not explain a failed test, whose own result and
+// request ID already say what happened.
+function testFailed(report: Report) {
+  return !!report.results?.some(r => r.deployments.some(d => d.status === "probe_failed"))
 }
 
 // The gateway returns one row per selected model. A failed test counts
@@ -212,7 +219,7 @@ function ResultRows({ rows, directory, account }: { rows: Outcome[]; directory: 
           })}
           <div className="flex flex-wrap items-center gap-x-2 text-xs">
             {!settled && row.groups_status === "failed" ? <span className="text-destructive">{t("vendors.grantFailure")} {row.groupRequestId}</span> :
-              <span className="text-muted-foreground">{policy ? t(`vendors.${policy}`) : t("vendors.unknown")} {(settled ? grant.policy?.groups : row.groups)?.join(", ")}</span>}
+              <span className="text-muted-foreground">{policy ? t(`vendors.${policy}`) : t("vendors.unknown")} {(settled ? grant.policy?.groups : row.groups)?.map(name => name === "selfhost" ? t("people.defaultGroup") : name).join(", ")}</span>}
             <a className="inline-flex min-h-6 items-center text-primary underline" href={"/models?model=" + encodeURIComponent(row.public_model) + "&groups=1"}>
               {t("vendors.access")}
             </a>
@@ -284,7 +291,7 @@ export function SaveFailure({ error }: { error: AccountSaveError }) {
 
 function Tested({ report, directory }: { report: Report; directory: Directory }) {
   const { t } = useI18n()
-  // A custom address that Portico blocks fails the same way until the rule changes.
+  // A custom address that Tollarch blocks fails the same way until the rule changes.
   const blocked = isEgressBlockedReport(report)
   const { account, rows, busy, error, run } = useRetest({ account: report.error ? undefined : report.account, rows: report.results! }, report.account?.default_groups ?? [])
   return <>
@@ -296,9 +303,23 @@ function Tested({ report, directory }: { report: Report; directory: Directory })
   </>
 }
 
-type ResultsProps = { fullPage?: boolean; reports: Report[]; directory: Directory; added?: boolean; done: () => void }
+type ResultsProps = { fullPage?: boolean; reports: Report[]; directory: Directory; added?: boolean; done: () => void; invite?: boolean }
 
-export function Results({ fullPage, reports, directory, added, done }: ResultsProps) {
+export type AuthInfo = { password?: boolean }
+export const validAuthInfo = (value: AuthInfo) =>
+  !!value && typeof value === "object" && (value.password === undefined || typeof value.password === "boolean")
+
+/** The People page only opens an invitation panel for local accounts with a non-admin group. */
+export function canInviteMembers(auth: AuthInfo | undefined, groups: Pick<Directory["groups"][number], "admin">[]) {
+  return auth?.password === true && groups.some(group => !group.admin)
+}
+
+export function useInviteAvailable(directory: Directory | undefined, enabled = true) {
+  const auth = usePortal<AuthInfo>(enabled && directory ? "/auth/info" : null, 0, validAuthInfo)
+  return canInviteMembers(auth.data, directory?.groups ?? [])
+}
+
+export function Results({ fullPage, reports, directory, added, done, invite }: ResultsProps) {
   const { t } = useI18n()
   const held = useHeldDraft()
   // In the first run, a new provider leads on to the next open step.
@@ -319,6 +340,7 @@ export function Results({ fullPage, reports, directory, added, done }: ResultsPr
     {reports.map((report, i) => {
       const savedBlockedEgress = isEgressBlockedReport(report)
       const syncBlocked = report.syncError instanceof BlockedAddress
+      const failedTest = testFailed(report)
       return <section key={i} className="space-y-2">
         <Heading level={3}>{report.name}</Heading>
         {savedBlockedEgress ? (
@@ -335,15 +357,20 @@ export function Results({ fullPage, reports, directory, added, done }: ResultsPr
             {syncBlocked ? (
               <p className="text-warning">{t("vendors.egress")}</p>
             ) : (
-              !!report.syncError && <><p>{t("vendors.syncError")}</p><PortalErrorView error={report.syncError} /></>
+              !!report.syncError && !failedTest && <><p>{t("vendors.syncError")}</p><PortalErrorView error={report.syncError} /></>
             )}
           </>
         )}
         {!!report.results?.length && <Tested report={report} directory={directory} />}
       </section>
     })}
-    <Button ref={button} type="button" onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
-      {next ? t("setup.next", t(next.label)) : t("vendors.done")}
-    </Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button ref={button} type="button" onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
+        {next ? t("setup.next", t(next.label)) : t("vendors.done")}
+      </Button>
+      {invite && <Button asChild variant="outline" className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
+        <a href="/people?panel=invite" data-testid="vendor-invite">{t("vendors.inviteMember")}</a>
+      </Button>}
+    </div>
   </div>
 }

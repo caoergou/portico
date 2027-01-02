@@ -6,10 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // SettleOfficialPrices decides once about the price of each route that a version
@@ -64,7 +63,7 @@ func (g *Gateway) SettleOfficialPrices(ctx context.Context) error {
 			if n > 0 {
 				events = append(events, withAuditChanges(access.AuditEvent{
 					Actor: "system", AuthMethod: "internal", Action: "supplier.official_price.keep", TargetKind: "connection", TargetID: c.ID,
-					Summary: fmt.Sprintf("supplier.official_price.keep %s (routes=%d)", c.ID, n), CreatedAt: time.Now().UTC(),
+					Summary: fmt.Sprintf("supplier.official_price.keep %s (routes=%d)", c.ID, n), CreatedAt: g.clockUTC(),
 				}, c.Name, changes))
 			}
 		}

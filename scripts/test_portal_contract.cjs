@@ -2,12 +2,13 @@
 // the other end here, with the real shell, lazy pages and sign-in callback.
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
+const { setImmediate: nextTurn } = require('node:timers/promises')
 const { load, network, mount, failure, act, h } = require('./portal-react.cjs')
 const { paths, retiredMessages, returns } = require('./fixtures/portal-contract.json')
 
 const manifestPath = '/connect/bin/manifest.json'
 const cliManifest = { available: true, targets: [
-  { os: 'linux', arch: 'amd64', filename: 'portico-linux-amd64', url: '/connect/bin/linux/amd64' },
+  { os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' },
 ] }
 
 async function open(t, url, { signedIn = true, canAdminister = true, embedded = false, answers, prefs, local = 'Asia/Shanghai', short = false } = {}) {
@@ -17,8 +18,8 @@ async function open(t, url, { signedIn = true, canAdminister = true, embedded = 
   const { TimeZoneProvider } = await load('lib/time-zone.tsx')
   const Shell = () => h(ThemeProvider, null, h(TimeZoneProvider, { local }, h(TooltipProvider, null, h(App))))
   // Resolve the dynamic imports before mounting so act can settle without a timer.
-  const own = answers ? [new URL(url, 'https://portal.invalid').pathname.slice(1)] : []
-  for (const name of ['vendors', 'plugins', 'changes', 'settings', 'inbox', 'signin', 'connect', ...own]) await load('pages/' + name + '.tsx')
+  const own = answers ? [new URL(url, 'https://portal.invalid').pathname.slice(1)].filter(Boolean) : []
+  for (const name of ['vendors', 'plugins', 'changes', 'settings', 'inbox', 'signin', 'connect', 'tools', 'overview', ...own]) await load('pages/' + name + '.tsx')
   const page = await mount(t, () => null)
   const calls = network(t, request => {
     const { path } = request
@@ -151,7 +152,7 @@ test('signing out asks before unsaved settings are lost', async t => {
 
 const personalHeading = page => page.tags('button').find(b => b.textContent === 'Personal')
 const personalPages = page => page.by('id', personalHeading(page).getAttribute('aria-controls'))
-const english = () => new Map([['portico-lang', 'en']])
+const english = () => new Map([['tollarch-lang', 'en']])
 
 test('an administrator starts with Overview, and the personal pages come last', async t => {
   const { page } = await open(t, '/overview', { answers, prefs: english() })
@@ -179,7 +180,7 @@ for (const canAdminister of [false, true]) {
     } })
     assert.equal(calls.filter(call => call.path === manifestPath).length, 1)
     assert.equal(page.tags('nav')[0].by('href', '/cli'), undefined)
-    assert.match(page.by('id', 'main').textContent, /This gateway does not offer portico/)
+    assert.match(page.by('id', 'main').textContent, /This gateway does not offer tollarch/)
     assert.ok(page.by('id', 'main').by('href', '/connect/tools' + choices))
   })
 }
@@ -233,19 +234,19 @@ test('in a short window the personal pages are folded, and each of them opens th
   // Folded by hand on that page, it opens again with the next personal page.
   await personalHeading(page).click()
   assert.equal(isOpen(), false)
-  assert.equal(prefs.get('portico-personal-nav'), 'closed')
+  assert.equal(prefs.get('tollarch-personal-nav'), 'closed')
   await go('/keys')
   assert.equal(isOpen(), true)
   await go('/overview')
   assert.equal(isOpen(), false)
   await personalHeading(page).click()
   assert.equal(isOpen(), true)
-  assert.equal(prefs.get('portico-personal-nav'), 'open')
+  assert.equal(prefs.get('tollarch-personal-nav'), 'open')
 })
 
 for (const path of ['/connect', '/keys', '/connect/tools', '/cli', '/usage', '/api-reference']) {
   test('a link to a personal page opens the folded section: ' + path, async t => {
-    const { page } = await open(t, path, { short: true, prefs: english().set('portico-personal-nav', 'closed') })
+    const { page } = await open(t, path, { short: true, prefs: english().set('tollarch-personal-nav', 'closed') })
     assert.equal(personalHeading(page).getAttribute('aria-expanded'), 'true')
     assert.equal(personalPages(page).by('aria-current', 'page').getAttribute('href'), path === '/api-reference' ? '/connect/tools' : path)
   })
@@ -300,6 +301,47 @@ for (const { next, ok } of [...returns, { next: null, ok: false }]) {
     assert.deepEqual(redirects, ['/auth/login'])
   })
 }
+
+const starts = (keys, recent) => ({
+  '/portal/api/keys': { keys }, '/portal/api/usage': { recent }, '/portal/api/models': { models: [] },
+})
+
+test('a member without a key and a request starts on Client setup, also after the invitation', async t => {
+  // An accepted invitation and a sign-in at an identity provider both lead to "/".
+  const { page } = await open(t, '/', { canAdminister: false, prefs: english(), answers: starts([], []) })
+  assert.equal(window.location.pathname, '/connect/tools')
+  assert.ok(page.by('data-testid', 'tools-page'))
+  assert.ok(page.by('id', 'main').tags('a').some(a => a.textContent === 'See models and limits' && a.getAttribute('href') === '/connect'))
+})
+
+for (const [who, options, path] of [
+  ['a member with a key', { canAdminister: false, answers: starts([{ id: 'one' }], []) }, '/connect'],
+  ['a member with a request', { canAdminister: false, answers: starts([], [{ status: 'ok', capability: 'model:a' }]) }, '/connect'],
+  ['a member whose keys cannot be read', { canAdminister: false }, '/connect'],
+  ['an administrator', { answers: starts([], []) }, '/overview'],
+]) test(who + ' starts as before', async t => {
+  await open(t, '/', options)
+  assert.equal(window.location.pathname, path)
+})
+
+test('the sign-in form leads a new member to Client setup', async t => {
+  globalThis.HTMLInputElement = class {} // the form clears its password field
+  t.after(() => { delete globalThis.HTMLInputElement })
+  let signedIn = false
+  const { page, calls } = await open(t, '/signin', { prefs: english(), answers: {
+    ...starts([], []),
+    '/auth/info': { methods: ['password'] },
+    '/auth/password/login': () => { signedIn = true; return new Response(null, { status: 204 }) },
+    '/portal/api/me': () => signedIn ? { principal: { user: 'fixture' }, can_administer: false, public_url: 'https://portal.invalid', capabilities: [] } : failure(401, 'expired'),
+  } })
+  const form = page.tags('form')[0]
+  form.elements = { namedItem: () => null } // the fixture has no list of fields
+  await form.emit('submit')
+  await act(async () => {})
+  assert.ok(calls.some(c => c.path === '/auth/password/login'))
+  assert.equal(window.location.pathname, '/connect/tools')
+  assert.ok(page.by('data-testid', 'tools-page'))
+})
 
 test('an active session resumes on direct sign-in instead of stacking a second identity', async t => {
   const { page, calls } = await open(t, '/signin?next=/vendors')
@@ -373,7 +415,7 @@ const answers = {
   '/admin/api/connections': { connections: [] },
   '/admin/api/channels': { channels: [], channel_status: {} },
   '/admin/api/pending': { actionable: [{ kind: 'access_request', id: 'q' }], watch: [], unknown: [] },
-  '/portal/api/keys': { keys: [{ id: 'k', name: 'laptop', prefix: 'ptc_1', last_used: at }] },
+  '/portal/api/keys': { keys: [{ id: 'k', name: 'laptop', prefix: 'tla_1', last_used: at }] },
   '/portal/api/usage': { recent: [{ request_id: 'r', time: at, capability: 'model:m', status: 'ok', latency_ms: 5 }] },
   '/portal/api/usage/daily': { daily: [], by_capability: [] },
   '/portal/api/models': { models: [] },
@@ -387,7 +429,7 @@ const zoneSwitch = page => page.tags('button').find(b => /^UTC(?:\+8)?$/.test(b.
 
 test('the sidebar switch names the zone in use, moves the page at once and survives a reload', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: clock })
-  const prefs = new Map([['portico-lang', 'en']])
+  const prefs = new Map([['tollarch-lang', 'en']])
   const { page } = await open(t, '/traces', { answers, prefs })
   assert.equal(zoneSwitch(page).textContent, 'UTC+8')
   for (const name of ['aria-label', 'title']) assert.equal(zoneSwitch(page).getAttribute(name), 'Local time UTC+8. Switch to UTC.')
@@ -398,12 +440,112 @@ test('the sidebar switch names the zone in use, moves the page at once and survi
   await zoneSwitch(page).click()
   assert.equal(zoneSwitch(page).textContent, 'UTC')
   assert.equal(zoneSwitch(page).getAttribute('aria-label'), 'UTC. Switch to local time UTC+8.')
-  assert.equal(prefs.get('portico-time-zone'), 'utc')
+  assert.equal(prefs.get('tollarch-time-zone'), 'utc')
   assert.match(page.by('id', 'main').textContent, /Time \(UTC\).*Yesterday · December 22.*18:41:07/)
   await page.render(() => null)
   const { TimeZoneProvider, useTime } = await load('lib/time-zone.tsx')
   await page.render(() => h(TimeZoneProvider, { local: 'Asia/Shanghai' }, h(() => useTime().full(at))))
   assert.equal(page.textContent, utc)
+})
+
+// Keep the full observation window, including for pages that must not start a
+// second read. Advance through debounced loads, then let React flush the answers.
+// A held answer stays pending until the test releases it. Polls are much later.
+function mockReadDelays(t, now) {
+  t.mock.timers.enable({ apis: ['Date'], now: now ?? Date.now() })
+  // Node's mock timers run callbacks due together without a promise checkpoint.
+  // Keep the browser timers in insertion order so one answer can cancel another
+  // or start a new read before the next callback, even at the same deadline.
+  const pending = new Map()
+  let id = 0
+  function schedule(repeat) {
+    return (fn, delay, ...args) => {
+      // A long time to a subscription reset can overflow Node's signed delay.
+      if (typeof fn !== 'function') throw new TypeError('Expected a timer callback')
+      const value = +delay
+      const ms = value >= 1 && value <= 2 ** 31 - 1 ? Math.trunc(value) : 1
+      pending.set(++id, { at: Date.now() + ms, repeat: repeat ? ms : 0, run: () => fn(...args) })
+      return id
+    }
+  }
+  t.mock.method(globalThis, 'setTimeout', schedule(false))
+  t.mock.method(globalThis, 'setInterval', schedule(true))
+  t.mock.method(globalThis, 'clearTimeout', key => { pending.delete(key) })
+  t.mock.method(globalThis, 'clearInterval', key => { pending.delete(key) })
+
+  return () => act(async () => {
+    const end = Date.now() + 260
+    await nextTurn()
+    for (;;) {
+      const [key, timer] = [...pending].sort((a, b) => a[1].at - b[1].at)[0] ?? []
+      if (!timer || timer.at > end) break
+      t.mock.timers.setTime(timer.at)
+      pending.delete(key)
+      if (timer.repeat) {
+        timer.at += timer.repeat
+        pending.set(key, timer)
+      }
+      timer.run()
+      await nextTurn()
+    }
+    t.mock.timers.setTime(end)
+  })
+}
+
+test('the read window includes a second delay scheduled by an async answer', async t => {
+  const settle = mockReadDelays(t)
+  let reads = 0
+  setTimeout(async () => {
+    await Promise.resolve()
+    setTimeout(() => { reads++ }, 100)
+  }, 100)
+  await settle()
+  assert.equal(reads, 1)
+})
+
+test('the read window runs promise continuations between timers due together', async t => {
+  const settle = mockReadDelays(t)
+  const order = []
+  setTimeout(async () => {
+    await Promise.resolve()
+    order.push('answer')
+  }, 100)
+  setTimeout(() => order.push('check'), 100)
+  await settle()
+  assert.deepEqual(order, ['answer', 'check'])
+})
+
+test('the read window honors cancellation and leaves later timers pending', async t => {
+  const settle = mockReadDelays(t)
+  const reads = []
+  setTimeout(() => clearInterval(poll), 100)
+  const poll = setInterval(() => reads.push('cancelled'), 100)
+  setTimeout(() => reads.push('now'), 260)
+  setTimeout(() => reads.push('later'), 261)
+  await settle()
+  assert.deepEqual(reads, ['now'])
+  await settle()
+  assert.deepEqual(reads, ['now', 'later'])
+})
+
+test('the read window keeps the maximum delay but observes overflowing timers', async t => {
+  const settle = mockReadDelays(t)
+  const reads = []
+  setTimeout(() => reads.push('maximum'), 2 ** 31 - 1)
+  setTimeout(() => reads.push('overflow'), 2 ** 31)
+  setTimeout(() => reads.push('month'), 30 * 86_400_000)
+  setTimeout(() => reads.push('infinite'), Infinity)
+  await settle()
+  assert.deepEqual(reads, ['overflow', 'month', 'infinite'])
+})
+
+test('the read window observes intervals and stops at its deadline', async t => {
+  const settle = mockReadDelays(t)
+  let polls = 0
+  const timer = setInterval(() => { polls++ }, 100)
+  await settle()
+  clearInterval(timer)
+  assert.equal(polls, 2)
 })
 
 for (const [url, before, after] of [
@@ -422,10 +564,8 @@ for (const [url, before, after] of [
   ['/usage', '02:41:07', '18:41:07'],
 ]) {
   test('the switch leaves no other zone on ' + url + ': ' + before, async t => {
-    t.mock.timers.enable({ apis: ['Date'], now: clock })
-    const { page } = await open(t, url, { answers, prefs: new Map([['portico-lang', 'en']]) })
-    // Some reads start after a short delay.
-    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+    const settle = mockReadDelays(t, clock)
+    const { page } = await open(t, url, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
     await settle()
     const text = () => document.body.textContent
     assert.ok(text().includes(before), text())
@@ -444,8 +584,9 @@ for (const [url, reads] of Object.entries({
   '/models': 1, '/models?model=m': 1, '/vendors': 1, '/vendors?connection=a': 1, '/inbox': 1,
 })) {
   test(url + ' reads the list of models ' + (reads ? 'once' : 'never') + ', and the number in the sidebar comes from its own read', async t => {
-    const { page, calls } = await open(t, url, { answers, prefs: new Map([['portico-lang', 'en']]) })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+    const settle = mockReadDelays(t)
+    const { page, calls } = await open(t, url, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
+    await settle()
     const count = path => calls.filter(c => c.path === path).length
     assert.equal(count('/admin/api/channels'), reads)
     assert.equal(count('/admin/api/pending'), 1)
@@ -455,7 +596,6 @@ for (const [url, reads] of Object.entries({
 }
 
 const button = (page, name, value) => page.tags('button').find(n => value === undefined ? n.getAttribute(name) !== null : n.getAttribute(name) === value)
-const later = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
 const plan = (id, state) => ({ id, name: 'Plan ' + id, provider: 'lab', base_url: 'https://lab.invalid/v1', revision: 1, default_groups: [], auto_sync: false,
   deployments: [], subscription: { state, revision: 1, notice: '', current_notice_sha256: '', subscription_id: 's-' + id, plan: { provider: 'lab', plan: 'Pro' } } })
 const subscriptions = {
@@ -469,7 +609,8 @@ const subscriptions = {
 }
 
 test('provider labels distinguish account health, subscription review and the paused report', async t => {
-  const { page } = await open(t, '/vendors', { answers: subscriptions, prefs: new Map([['portico-lang', 'en']]) })
+  const later = mockReadDelays(t)
+  const { page } = await open(t, '/vendors', { answers: subscriptions, prefs: new Map([['tollarch-lang', 'en']]) })
   await later()
   const rows = page.tags('tr').filter(n => n.getAttribute('data-testid') === 'vendor-account')
   const row = name => rows.find(r => r.textContent.includes(name)).textContent
@@ -484,13 +625,14 @@ test('provider labels distinguish account health, subscription review and the pa
 })
 
 test('report labels distinguish a paused reader from adding another report', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/subscription-providers', data = subscriptions[path]
   const reports = [
     { ...data.reports[0], plugin: 'legacy.usage' },
     { ...data.reports[0], id: 'active', source: 'team', account_ids: ['b'], usage: { state: 'stale', resets: null, reset_count: null } },
   ]
   const { page } = await open(t, '/vendors?subscriptions=usage', {
-    answers: { ...subscriptions, [path]: { ...data, reports } }, prefs: new Map([['portico-lang', 'en']]),
+    answers: { ...subscriptions, [path]: { ...data, reports } }, prefs: new Map([['tollarch-lang', 'en']]),
   })
   await later()
   assert.match(page.textContent, /Report paused/)
@@ -503,12 +645,13 @@ test('report labels distinguish a paused reader from adding another report', asy
 })
 
 test('plugin labels show only the exact paused reader, even with a similar identifier', async t => {
+  const later = mockReadDelays(t)
   const reader = { name: 'Studio', kind: 'provider', subtype: 'subscription', version: '1.0', enabled: false, origin: 'staged', digest: 'reviewed' }
   const installed = { 'legacy.usage': reader, 'legacy.usage-next': { ...reader, name: 'Studio new' } }
   const data = { revision: 2, unavailable: false, installed, bindings: { 'legacy.usage': 1 },
     managed: [], catalog: { configured: true, rejected: 0, offers: [] } }
   const { page } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=legacy.usage', {
-    prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
+    prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
   })
   await later()
   const view = page.by('data-testid', 'plugins-page')
@@ -535,12 +678,13 @@ test('plugin labels show only the exact paused reader, even with a similar ident
 })
 
 test('plugin labels make a legacy reader removable without suggesting a similar plugin', async t => {
+  const later = mockReadDelays(t)
   const legacy = { kind: 'subscription', name: 'Old Studio', digest: 'old', enabled: true }
   const similar = { kind: 'provider', subtype: 'subscription', name: 'New Studio', digest: 'new', origin: 'key', enabled: false }
   const data = { revision: 2, unavailable: false, installed: { plan: legacy, 'plan.usage': similar },
     bindings: { plan: 1 }, managed: [], catalog: { configured: true, rejected: 0, offers: [] } }
   const { page } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=plan', {
-    prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
+    prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
   })
   await later()
   const view = page.by('data-testid', 'plugins-page')
@@ -552,10 +696,11 @@ test('plugin labels make a legacy reader removable without suggesting a similar 
 })
 
 test('plugin labels let a disconnected legacy reader be removed', async t => {
+  const later = mockReadDelays(t)
   const data = { revision: 3, unavailable: false, installed: { plan: { kind: 'subscription', name: 'Old Studio', digest: 'old', enabled: true } },
     bindings: {}, managed: [], catalog: { configured: true, rejected: 0, offers: [] } }
   const { page, calls } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=plan', {
-    prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': ({ method }) => method === 'PUT' ? {} : data },
+    prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': ({ method }) => method === 'PUT' ? {} : data },
   })
   await later()
   const view = page.by('data-testid', 'plugins-page')
@@ -569,13 +714,14 @@ test('plugin labels let a disconnected legacy reader be removed', async t => {
 })
 
 test('plugin labels preserve missing inference preset and approval controls', async t => {
+  const later = mockReadDelays(t)
   const id = 'studio.plan', digest = 'd'.repeat(64), origin = 'a'.repeat(64)
   const data = { revision: 2, unavailable: false, installed: { [id]: { name: 'Plan', kind: 'provider', subtype: 'subscription', digest, origin,
     enabled: true, permission: 'inference', activation: 1 } }, bindings: {}, managed: [],
     dependencies: { [id]: { preview: 'b'.repeat(64), connections: [{ id: 'team', name: 'Team', approval: 1 }] } },
     catalog: { configured: true, rejected: 0, offers: [] } }
   const { page } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=studio.plan', {
-    prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
+    prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
   })
   await later()
   const view = page.by('data-testid', 'plugins-page')
@@ -586,6 +732,7 @@ test('plugin labels preserve missing inference preset and approval controls', as
 })
 
 test('plugin labels preserve review and binding protection for a new reader version', async t => {
+  const later = mockReadDelays(t)
   const offer = { id: 'studio.usage', package: 'studio', entry_id: 'usage', kind: 'provider', subtype: 'subscription', name: 'Studio', publisher: 'Example',
     vendor: 'vendor', product: 'team', regions: ['global'], version: '2.0', contract: 1, terms: 'https://example.org/terms', reviewed: '2026-12-01',
     digest: 'd'.repeat(64), origin: 'a'.repeat(64), capabilities: { 'usage.read': { driver: 'local-report-v1', source: 'export' } } }
@@ -593,7 +740,7 @@ test('plugin labels preserve review and binding protection for a new reader vers
   const data = { revision: 2, unavailable: false, installed: { [offer.id]: installed }, bindings: { [offer.id]: 1 }, managed: [],
     catalog: { configured: true, rejected: 0, offers: [offer] } }
   const { page } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=studio.usage', {
-    prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
+    prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
   })
   await later()
   const view = page.by('data-testid', 'plugins-page')
@@ -604,10 +751,11 @@ test('plugin labels preserve review and binding protection for a new reader vers
 })
 
 test('plugin labels do not suggest the demo reader for a different linked plugin', async t => {
+  const later = mockReadDelays(t)
   const data = { revision: 0, demo: true, unavailable: false, installed: {}, bindings: {}, managed: [],
     catalog: { configured: false, rejected: 0, offers: [] } }
   const { page } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=demo', {
-    prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
+    prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
   })
   await later()
   const view = page.by('data-testid', 'plugins-page')
@@ -617,6 +765,7 @@ test('plugin labels do not suggest the demo reader for a different linked plugin
 })
 
 test('plugin labels give a disabled reader a visible way to resume linked reports', async t => {
+  const later = mockReadDelays(t)
   const reader = {
     id: 'studio.usage', package: 'studio', entry_id: 'usage', kind: 'provider', subtype: 'subscription',
     name: 'Studio', publisher: 'Example', vendor: 'vendor', product: 'team', regions: ['standalone'],
@@ -626,7 +775,7 @@ test('plugin labels give a disabled reader a visible way to resume linked report
   const data = { revision: 2, unavailable: false, installed: { [reader.id]: { ...reader, enabled: false } },
     bindings: { [reader.id]: 1 }, managed: [], catalog: { configured: true, rejected: 0, offers: [reader] } }
   const { page } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=studio.usage', {
-    prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
+    prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/extensions': data },
   })
   await later()
   const view = page.by('data-testid', 'plugins-page')
@@ -637,9 +786,10 @@ test('plugin labels give a disabled reader a visible way to resume linked report
 })
 
 test('plugin labels keep a populated list free of empty catalog instructions', async t => {
+  const later = mockReadDelays(t)
   const catalog = { revision: 0, unavailable: false, installed: {}, bindings: {}, catalog: { configured: false, rejected: 0, offers: [] },
     managed: [{ id: 'docs', name: 'Docs server', kind: 'mcp' }, { id: 'search', name: 'Web search', kind: 'tool' }] }
-  const { page } = await open(t, '/plugins', { prefs: new Map([['portico-lang', 'en']]),
+  const { page } = await open(t, '/plugins', { prefs: new Map([['tollarch-lang', 'en']]),
     answers: { ...answers, '/admin/api/extensions': catalog } })
   await later()
   const list = page.by('data-testid', 'plugins-page').textContent
@@ -650,7 +800,8 @@ test('plugin labels keep a populated list free of empty catalog instructions', a
 })
 
 test('the filters of the providers stay when their account pool is left', async t => {
-  const { page } = await open(t, '/vendors?inPool=team&state=working&q=plan', { answers: subscriptions, prefs: new Map([['portico-lang', 'en']]) })
+  const later = mockReadDelays(t)
+  const { page } = await open(t, '/vendors?inPool=team&state=working&q=plan', { answers: subscriptions, prefs: new Map([['tollarch-lang', 'en']]) })
   await later()
   assert.equal(button(page, 'data-filter', 'inPool').textContent, 'Account poolTeam plans')
   await button(page, 'data-remove', 'state').click()
@@ -668,9 +819,10 @@ test('the filters of the providers stay when their account pool is left', async 
 })
 
 test('an account pool that is newer than the last answer is not called gone', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/account-pools', { pools: [team] } = subscriptions[path]
   let held = { revision: 1, pools: [team] }
-  const { page } = await open(t, '/vendors?inPool=team', { answers: { ...subscriptions, [path]: () => held }, prefs: new Map([['portico-lang', 'en']]) })
+  const { page } = await open(t, '/vendors?inPool=team', { answers: { ...subscriptions, [path]: () => held }, prefs: new Map([['tollarch-lang', 'en']]) })
   await later()
   const go = url => act(async () => { window.history.pushState(null, '', url); window.dispatchEvent(new PopStateEvent('popstate')) })
   await go('/vendors')
@@ -690,7 +842,8 @@ test('an account pool that is newer than the last answer is not called gone', as
 })
 
 test('the refresh button of Subscriptions reads the reports, too, and keeps what is typed', async t => {
-  const { page, calls } = await open(t, '/vendors?subscriptions=usage', { answers: subscriptions, prefs: new Map([['portico-lang', 'en']]) })
+  const later = mockReadDelays(t)
+  const { page, calls } = await open(t, '/vendors?subscriptions=usage', { answers: subscriptions, prefs: new Map([['tollarch-lang', 'en']]) })
   await later()
   const reads = path => calls.filter(c => c.path === path).length
   const reports = '/admin/api/subscription-providers', accounts = '/admin/api/connections'
@@ -704,11 +857,142 @@ test('the refresh button of Subscriptions reads the reports, too, and keeps what
   assert.equal(source().value, 'team-plan')
 })
 
+const heldAnswer = (base, control, failureId) => path => () => {
+  if (control.fail === path) return failure(503, failureId)
+  const value = base[path]
+  return control.hold === path ? new Promise(resolve => { control.release = () => resolve(value) }) : value
+}
+
+test('the refresh button of Usage and resets stays busy until its reports answer', async t => {
+  const later = mockReadDelays(t)
+  const path = '/admin/api/subscription-providers', data = subscriptions[path]
+  let attempts = 0, finish
+  const answer = () => ++attempts === 1 ? data : new Promise(resolve => { finish = () => resolve(data) })
+  const { page } = await open(t, '/vendors?subscriptions=usage', {
+    answers: { ...subscriptions, [path]: answer },
+    prefs: new Map([['tollarch-lang', 'en']]),
+  })
+  await later()
+  const refresh = () => button(page, 'data-refresh')
+  assert.notEqual(refresh().getAttribute('aria-busy'), 'true')
+  await refresh().click()
+  await later()
+  assert.equal(attempts, 2)
+  assert.equal(refresh().getAttribute('aria-busy'), 'true')
+  assert.ok(finish)
+  await act(async () => { finish() })
+  await later()
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+})
+
+test('the refresh button of My usage stays busy for every read it starts, also after a failure', async t => {
+  const later = mockReadDelays(t)
+  const paths = ['/portal/api/usage', '/portal/api/me/limits', '/portal/api/models']
+  const base = { ...answers, '/portal/api/me/limits': { limits: [] } }
+  const control = { hold: '', fail: '', release: undefined }
+  const { page } = await open(t, '/usage', {
+    prefs: new Map([['tollarch-lang', 'en']]),
+    answers: { ...base, ...Object.fromEntries(paths.map(path => [path, heldAnswer(base, control, 'models-down')(path)])) },
+  })
+  await later()
+  const refresh = () => button(page, 'data-refresh')
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  for (const path of paths) {
+    control.hold = path
+    control.release = undefined
+    await refresh().click()
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'true', path)
+    assert.ok(control.release, path)
+    await act(async () => { control.release() })
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'false', path)
+  }
+  control.hold = ''
+  control.fail = '/portal/api/models'
+  await refresh().click()
+  await later()
+  assert.match(page.by('id', 'main').textContent, /models-down/)
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  control.fail = ''
+  control.hold = '/portal/api/models'
+  control.release = undefined
+  await refresh().click()
+  await later()
+  assert.equal(refresh().getAttribute('aria-busy'), 'true')
+  await act(async () => { control.release() })
+  await later()
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  assert.doesNotMatch(page.by('id', 'main').textContent, /models-down/)
+})
+
+test('the refresh button of My usage task sessions waits for the live and session reads', async t => {
+  const later = mockReadDelays(t)
+  const paths = ['/portal/api/sessions/live', '/portal/api/sessions']
+  const base = { ...answers, '/portal/api/me/limits': { limits: [] },
+    '/portal/api/sessions': { sessions: [], total: 0 }, '/portal/api/sessions/live': { sessions: [], total: 0 } }
+  const control = { hold: '', fail: '', release: undefined }
+  const { page, calls } = await open(t, '/usage?view=sessions', {
+    prefs: new Map([['tollarch-lang', 'en']]),
+    answers: { ...base, ...Object.fromEntries(paths.map(path => [path, heldAnswer(base, control, 'sessions-down')(path)])) },
+  })
+  await later()
+  const reads = path => calls.filter(c => c.path === path).length
+  const refresh = () => button(page, 'data-refresh')
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  for (const path of paths) {
+    control.hold = path
+    control.release = undefined
+    const before = paths.map(reads)
+    await refresh().click()
+    await later()
+    assert.deepEqual(paths.map(reads), before.map(n => n + 1), path)
+    assert.equal(refresh().getAttribute('aria-busy'), 'true', path)
+    await act(async () => { control.release() })
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'false', path)
+  }
+  control.hold = ''
+  control.fail = '/portal/api/sessions'
+  await refresh().click()
+  await later()
+  assert.match(page.by('id', 'main').textContent, /sessions-down/)
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+})
+
+test('the refresh button of the admin task sessions waits for its list and directory reads', async t => {
+  const later = mockReadDelays(t)
+  const paths = ['/admin/api/sessions', '/admin/api/directory/names']
+  const base = { ...answers, '/admin/api/directory/names': { people: [{ user: 'sam', name: 'Sam' }] } }
+  const control = { hold: '', release: undefined }
+  const { page, calls } = await open(t, '/traces?view=sessions', {
+    prefs: new Map([['tollarch-lang', 'en']]),
+    answers: { ...base, ...Object.fromEntries(paths.map(path => [path, heldAnswer(base, control)(path)])) },
+  })
+  await later()
+  const reads = path => calls.filter(c => c.path === path).length
+  const refresh = () => button(page, 'data-refresh')
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  for (const path of paths) {
+    control.hold = path
+    control.release = undefined
+    const before = paths.map(reads)
+    await refresh().click()
+    await later()
+    assert.deepEqual(paths.map(reads), before.map(n => n + 1), path)
+    assert.equal(refresh().getAttribute('aria-busy'), 'true', path)
+    await act(async () => { control.release() })
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'false', path)
+  }
+})
+
 test('a changed report is read again without the reports of an earlier refresh', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/subscription-providers', first = subscriptions[path]
   const of = (account, revision) => ({ ...first, revision, reports: [{ ...first.reports[0], account_ids: [account] }] })
   let held = of('a', 1)
-  const { page } = await open(t, '/vendors?subscriptions=usage', { prefs: new Map([['portico-lang', 'en']]),
+  const { page } = await open(t, '/vendors?subscriptions=usage', { prefs: new Map([['tollarch-lang', 'en']]),
     answers: { ...subscriptions, [path]: ({ method }) => method === 'PUT' ? {} : held } })
   await later()
   const text = () => page.by('data-testid', 'vendors-page').textContent
@@ -728,6 +1012,7 @@ test('a changed report is read again without the reports of an earlier refresh',
 })
 
 test('a provider entry needs a fresh review when the same payload is signed by a different key', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/extensions'
   const offer = {
     id: 'studio.usage', package: 'studio', entry_id: 'usage', kind: 'provider', subtype: 'subscription',
@@ -737,7 +1022,7 @@ test('a provider entry needs a fresh review when the same payload is signed by a
   }
   let origin = 'a'.repeat(64)
   const { page, calls } = await open(t, '/plugins?kind=provider&subtype=subscription', {
-    prefs: new Map([['portico-lang', 'en']]),
+    prefs: new Map([['tollarch-lang', 'en']]),
     answers: { ...answers, [path]: () => ({
       revision: 0, unavailable: false, installed: {}, bindings: {}, managed: [],
       catalog: { configured: true, rejected: 0, offers: [{ ...offer, origin }] },
@@ -761,10 +1046,11 @@ test('a provider entry needs a fresh review when the same payload is signed by a
 })
 
 test('the plugins filter like the other lists, and stay while they are read again', async t => {
+  const later = mockReadDelays(t)
   let held
   const catalog = { revision: 0, unavailable: false, installed: {}, bindings: {}, catalog: { configured: true, rejected: 0, offers: [] },
     managed: [{ id: 'docs', name: 'Docs server', kind: 'mcp' }, { id: 'search', name: 'Web search', kind: 'tool' }] }
-  const { page, calls } = await open(t, '/plugins', { prefs: new Map([['portico-lang', 'en']]),
+  const { page, calls } = await open(t, '/plugins', { prefs: new Map([['tollarch-lang', 'en']]),
     answers: { ...answers, '/admin/api/extensions': () => held ?? catalog } })
   await later()
   const names = () => page.by('data-testid', 'plugins-page').tags('h2').map(n => n.textContent)
@@ -785,15 +1071,15 @@ test('the plugins filter like the other lists, and stay while they are read agai
 })
 
 test('Today asks for the day of the selected zone, and a switch asks again for that day on the other clock', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const link = '/traces?range=today&from=2026-12-22T16%3A00%3A00Z&to=2026-12-23T16%3A00%3A00Z'
-  const { page, calls } = await open(t, link, { answers, prefs: new Map([['portico-lang', 'en']]) })
+  const { page, calls } = await open(t, link, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   const range = () => page.all(n => n.getAttribute('data-filter') === 'range')[0].getAttribute('data-value')
   const asked = () => new URLSearchParams(calls.filter(c => c.path === '/admin/api/audit').at(-1).search)
   assert.equal(range(), 'today')
   assert.match(page.by('id', 'main').textContent, /02:41:07/)
   await zoneSwitch(page).click()
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+  await settle()
   assert.equal(range(), 'today')
   assert.equal(window.location.searchParams.get('from'), '2026-12-23T00:00:00Z')
   assert.equal(window.location.searchParams.get('to'), '2026-12-24T00:00:00Z')
@@ -804,7 +1090,7 @@ test('Today asks for the day of the selected zone, and a switch asks again for t
 
 test('the overview says that its days are UTC days while another zone is selected, and does not move them', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T23:00:00Z') })
-  const { page, calls } = await open(t, '/overview', { answers, prefs: new Map([['portico-lang', 'en']]) })
+  const { page, calls } = await open(t, '/overview', { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   const asked = () => calls.filter(c => c.path === '/admin/api/overview').map(c => c.search)
   assert.match(page.by('id', 'main').textContent, /Counted by UTC day/)
   // It is already the 23rd in UTC+8.
@@ -814,12 +1100,10 @@ test('the overview says that its days are UTC days while another zone is selecte
   assert.deepEqual([...new Set(asked())], ['?from=2026-12-01&to=2026-12-22'])
 })
 
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
-
 test('a switch on the sessions tab keeps the session filters, and moves the hidden request filter when it is shown again', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const link = '/traces?view=sessions&range=today&from=2026-12-22T16%3A00%3A00Z&to=2026-12-23T16%3A00%3A00Z'
-  const { page, calls } = await open(t, link, { answers, prefs: new Map([['portico-lang', 'en']]) })
+  const { page, calls } = await open(t, link, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   const asked = path => new URLSearchParams(calls.filter(c => c.path === path).at(-1).search)
   await page.by('data-testid', 'infer').click()
@@ -845,8 +1129,8 @@ for (const [name, picked, moved] of [
   ['12/19 – 12/20', ['2026-12-19', '2026-12-20'], ['2026-12-19T00:00:00Z', '2026-12-21T00:00:00Z']],
 ]) test('a switch of the zone keeps the period of the task sessions: ' + name, async t => {
   // It is the 23rd in UTC+8 and still the 22nd in UTC.
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T18:00:00Z') })
-  const { page, calls } = await open(t, '/traces?view=sessions', { answers, prefs: new Map([['portico-lang', 'en']]) })
+  const settle = mockReadDelays(t, Date.parse('2026-12-22T18:00:00Z'))
+  const { page, calls } = await open(t, '/traces?view=sessions', { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   const [from, to] = picked
   window.history.state = { sessionView: { filter: { from, to, infer: false }, page: 0 }, originTime: performance.timeOrigin }
@@ -864,7 +1148,7 @@ for (const [name, picked, moved] of [
 test('the member list names the zone of the month, which the switch does not move', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: clock })
   const people = { people: [{ ...person, limit_state: 'none' }], limits_timezone: 'Asia/Shanghai' }
-  const { page } = await open(t, '/people', { answers: { ...answers, '/admin/api/people': people }, prefs: new Map([['portico-lang', 'en']]) })
+  const { page } = await open(t, '/people', { answers: { ...answers, '/admin/api/people': people }, prefs: new Map([['tollarch-lang', 'en']]) })
   const columns = () => page.tags('th').map(th => th.textContent)
   assert.deepEqual(columns().slice(1, 5), ['Group', 'Spent this month (UTC+8)', 'Closest limit', 'Last request (UTC+8)'])
   await zoneSwitch(page).click()
@@ -878,24 +1162,24 @@ test('the member list names the zone of the month, which the switch does not mov
 test('the member list needs no zone beside the same one', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: clock })
   const people = { people: [{ ...person, limit_state: 'none' }] }
-  const { page } = await open(t, '/people', { answers: { ...answers, '/admin/api/people': people }, prefs: new Map([['portico-lang', 'en']]) })
+  const { page } = await open(t, '/people', { answers: { ...answers, '/admin/api/people': people }, prefs: new Map([['tollarch-lang', 'en']]) })
   assert.ok(page.tags('button').some(b => b.textContent === 'No calls this month (UTC) 0'))
   await zoneSwitch(page).click()
   assert.ok(page.tags('button').some(b => b.textContent === 'No calls this month 0'))
 })
 
 test('the models page names the month that it counts', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const daily = { daily: [], month_timezone: 'Asia/Shanghai', by_capability: [{ capability: 'model:m', calls: 1, cost: { USD: 1.23 }, pending_cost_rows: 0 }] }
-  const { page } = await open(t, '/connect', { answers: { ...answers, '/portal/api/usage/daily': daily }, prefs: new Map([['portico-lang', 'en']]) })
+  const { page } = await open(t, '/connect', { answers: { ...answers, '/portal/api/usage/daily': daily }, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   assert.match(page.by('id', 'main').textContent, /Spent this month \(UTC\+8\): \$1\.23/)
 })
 
 test('My usage says so when its month starts at another time than that of the limits', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const usage = { recent: [], matched: 0, month_start: '2026-11-30T16:00:00Z' }
-  const { page } = await open(t, '/usage?range=month', { answers: { ...answers, '/portal/api/usage': usage }, prefs: new Map([['portico-lang', 'en']]) })
+  const { page } = await open(t, '/usage?range=month', { answers: { ...answers, '/portal/api/usage': usage }, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   assert.doesNotMatch(page.by('id', 'main').textContent, /count this month from/)
   await zoneSwitch(page).click()
@@ -904,16 +1188,16 @@ test('My usage says so when its month starts at another time than that of the li
 })
 
 test('the personal month on the models page says that it is the UTC month', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
-  const { page } = await open(t, '/connect', { answers, prefs: new Map([['portico-lang', 'en']]) })
+  const settle = mockReadDelays(t, clock)
+  const { page } = await open(t, '/connect', { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   assert.match(page.by('id', 'main').textContent, /No requests yet this month \(UTC\)/)
 })
 
 test('a list of events names its zone once', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const event = answers['/admin/api/stats/events'].events[0], change = answers['/admin/api/stats/health-history'].events[0]
-  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
+  const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { as_of: at, truncated: false, alerts: [], events: ['a', 'b', 'c'].map(request_id => ({ ...event, request_id })) },
     '/admin/api/stats/health-history': { as_of: at, truncated: false, events: [1, 2, 3].map(id => ({ ...change, id })) } } })
   await settle()
@@ -940,8 +1224,8 @@ for (const [name, link, bounds] of [
   // The bar wrote the days of the default period, which move to the other clock.
   ['the default period', '/traces', { from: '2026-12-17T00:00:00Z', day_start: null }],
 ]) test('with ' + name + ', a switch lets go of the bar that no longer exists', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
-  const { page, calls } = await open(t, link, { answers, prefs: new Map([['portico-lang', 'en']]) })
+  const settle = mockReadDelays(t, clock)
+  const { page, calls } = await open(t, link, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   const asked = () => new URLSearchParams(calls.filter(c => c.path === '/admin/api/audit').at(-1).search)
   await page.tags('button').find(b => b.getAttribute('aria-pressed') === 'false' && /1 requests/.test(b.getAttribute('aria-label'))).click()
@@ -955,15 +1239,15 @@ for (const [name, link, bounds] of [
 
 test('a browser in UTC has one clock: no switch, and no note that days are UTC days', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: clock })
-  const { page } = await open(t, '/overview', { answers, local: 'UTC', prefs: new Map([['portico-lang', 'en']]) })
+  const { page } = await open(t, '/overview', { answers, local: 'UTC', prefs: new Map([['tollarch-lang', 'en']]) })
   assert.equal(zoneSwitch(page), undefined)
   assert.equal(page.tags('p').find(p => p.textContent === 'UTC').parentNode.tags('button').length, 2)
   assert.doesNotMatch(page.by('id', 'main').textContent, /Counted by UTC day/)
 })
 
 test('a request in My usage and its time are two buttons, side by side', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
-  const { page } = await open(t, '/usage', { answers, prefs: new Map([['portico-lang', 'en']]) })
+  const settle = mockReadDelays(t, clock)
+  const { page } = await open(t, '/usage', { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   const time = page.tags('time').find(n => n.textContent === '02:41:07').parentNode
   assert.equal(time.tagName, 'BUTTON')
@@ -971,10 +1255,10 @@ test('a request in My usage and its time are two buttons, side by side', async t
 })
 
 test('the list of keys has one clock, and names the month it counts on a phone', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
-  const start = t.mock.method(globalThis, 'setInterval')
+  const settle = mockReadDelays(t, clock)
+  const start = globalThis.setInterval
   const keys = ['a', 'b', 'c'].map(id => ({ id, name: id, prefix: id, last_used: at, month: { calls: 0, cost: {}, pending_cost_rows: 0 } }))
-  const { page } = await open(t, '/keys', { answers: { ...answers, '/portal/api/keys': { keys } }, prefs: new Map([['portico-lang', 'en']]) })
+  const { page } = await open(t, '/keys', { answers: { ...answers, '/portal/api/keys': { keys } }, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   assert.equal(start.mock.calls.filter(c => c.arguments[1] === 30_000).length, 1)
   const month = page.tags('dt').filter(n => n.textContent === 'This month (UTC)')
@@ -996,9 +1280,10 @@ test('a failed comparison of page nodes names them and prints no page', async t 
 })
 
 test('System health counts a configured provider even without console accounts or routes', async t => {
+  const settle = mockReadDelays(t)
   const health_verdict = { state: 'insufficient_samples', from: at, to: at, provider_requests: 0, provider_failures: 0, failure_rate: 0,
     providers: [{ connection: 'file', name: 'File AI', from_config: true, state: 'untested', requests: 0, failures: 0, failure_rate: 0 }] }
-  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
+  const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], health_verdict } } })
   await settle()
   assert.match(page.by('data-testid', 'status-health-overview').textContent, /Too few requests/)
@@ -1010,8 +1295,8 @@ const pausedModel = (model, props) => ({
   remaining_seconds: 0, direct_fails: true, fixed_names: [], backups: [], members_affected: true, ...props,
 })
 const pausedModels = [
-  pausedModel('alpha', { remaining_seconds: 18, fixed_names: [{ name: 'portico/coding', served_by: 'reserve' }] }),
-  pausedModel('beta', { remaining_seconds: 32, fixed_names: [{ name: 'portico/report' }] }),
+  pausedModel('alpha', { remaining_seconds: 18, fixed_names: [{ name: 'tollarch/coding', served_by: 'reserve' }] }),
+  pausedModel('beta', { remaining_seconds: 32, fixed_names: [{ name: 'tollarch/report' }] }),
   ...Array.from({ length: 7 }, (_, i) => pausedModel('model-' + i)),
   pausedModel('beta / 2', { direct_fails: false, backups: [{ connection: 'peer', name: 'Peer' }], members_affected: false }),
 ]
@@ -1025,7 +1310,7 @@ for (const overview of [false, true]) {
     const current = page.by('data-testid', 'paused-account')
     assert.ok(current)
     assert.equal(page.tags('a').filter(a => a.getAttribute('href') === '/vendors?connection=key%20%2F%201').length, 1)
-    assert.match(current.textContent, /alpha.*portico\/coding switched to a backup: reserve.*beta.*Requests to portico\/report fail/)
+    assert.match(current.textContent, /alpha.*tollarch\/coding switched to a backup: reserve.*beta.*Requests to tollarch\/report fail/)
     assert.doesNotMatch(current.textContent, /model-0|beta \/ 2/)
     if (!overview) {
       const timers = current.all(n => n.getAttribute('data-remaining') != null)
@@ -1048,7 +1333,7 @@ for (const overview of [false, true]) {
         assert.equal(new URL(href, window.location.origin).searchParams.get('model'), model)
       }
     }
-    assert.match(current.textContent, /beta \/ 2.*Standby available/)
+    assert.match(current.textContent, /beta \/ 2.*Backup available/)
     await page.render(View, props([...pausedModels]))
     assert.match(page.textContent, /model-6/)
     await page.button('Show fewer models').click()
@@ -1060,7 +1345,8 @@ for (const overview of [false, true]) {
 }
 
 test('#795 System health counts one key problem and keeps working backups out of red', async t => {
-  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
+  const settle = mockReadDelays(t)
+  const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], alerts: pausedModels } } })
   await settle()
   assert.equal(page.by('data-testid', 'status-health-overview'), undefined)
@@ -1070,7 +1356,8 @@ test('#795 System health counts one key problem and keeps working backups out of
 })
 
 test('#795 an account with a backup for its only model keeps its impact line out of red on System health', async t => {
-  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
+  const settle = mockReadDelays(t)
+  const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], alerts: [pausedModels.at(-1)] } } })
   await settle()
   const row = page.by('data-testid', 'status-alerts').tags('li')[0]
@@ -1115,7 +1402,7 @@ function shotsPreflight(cwd, env, layout = false) {
 test('console shots resolve explicit browser paths from the caller and commands on PATH', async t => {
   const { join } = require('node:path')
   const { mkdtemp, mkdir, rm, writeFile } = require('node:fs/promises')
-  const cwd = await mkdtemp(join(require('node:os').tmpdir(), 'portico-browser-'))
+  const cwd = await mkdtemp(join(require('node:os').tmpdir(), 'tollarch-browser-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const bin = join(cwd, 'bin')
   await mkdir(bin)
@@ -1150,7 +1437,7 @@ test('console shots bound startup and browser commands with time for content and
 async function shoot(t, { during = {}, baseline = '', signedIn = 'alice' }) {
   const { capture } = await import('./portal-shots.mjs')
   const { mkdtemp, readdir, rm } = require('node:fs/promises')
-  const out = await mkdtemp(require('node:path').join(require('node:os').tmpdir(), 'portico-shots-test-'))
+  const out = await mkdtemp(require('node:path').join(require('node:os').tmpdir(), 'tollarch-shots-test-'))
   const before = { ...process.env }
   Object.assign(process.env, { OUT: out, PAGES: 'people', BASELINE: baseline })
   const events = new (require('node:events'))(), warnings = []
@@ -1215,10 +1502,10 @@ test('console shots cover every route and menu entry with the right role', async
 })
 
 test('the changes of state come in short pages, without a box that scrolls by itself', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const change = answers['/admin/api/stats/health-history'].events[0]
   let length = 12
-  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
+  const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/health-history': () => ({ as_of: at, truncated: false, events: Array.from({ length }, (_, i) => ({ ...change, id: i + 1, model: 'm' + (i + 1) })) }) } })
   await settle()
   const section = page.by('data-testid', 'health-history'), rows = () => section.tags('li').length
@@ -1235,11 +1522,12 @@ test('the changes of state come in short pages, without a box that scrolls by it
 })
 
 test('System health puts the alert first, titles a session by its person, and one refresh reads all of it', async t => {
+  const settle = mockReadDelays(t)
   let named = false
   const events = { ...answers['/admin/api/stats/events'], alerts: [{ connection: 'a', name: 'Lab', model: 'm', state: 'disabled', remaining_seconds: 0, direct_fails: false, fixed_names: [], backups: [{ connection: 'b', name: 'Peer' }], members_affected: false }] }
   const buckets = Array.from({ length: 60 }, () => ({ requests: 1, errors: 0, failovers: 0 }))
   const live = { from: '2026-12-23T01:21:00Z', to: '2026-12-23T02:21:00Z', bucket_seconds: 60, overall: buckets, requests: buckets, upstreams: [] }
-  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/stats/events': events,
+  const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers, '/admin/api/stats/events': events,
     '/admin/api/stats/upstreams': live, '/admin/api/directory/names': () => named ? { people: [{ user: 'sam', name: 'Sam Lee' }] } : failure(503, 'req-names'),
     '/admin/api/sessions/live': { sessions: [{ ...session, user: 'sam', client: 'claude-code', state: 'passive_observed', in_flight: 0, cost_pending: false, pause: { revision: 1 } }], total: 1 } } })
   await settle()
@@ -1248,8 +1536,8 @@ test('System health puts the alert first, titles a session by its person, and on
   assert.equal(page.by('data-testid', 'status-health-overview'), undefined)
   const row = () => page.by('data-testid', 'live-sessions').tags('li')[0]
   const pause = row().by('data-pause-id', session.id)
-  assert.equal(pause.textContent, 'Pause')
-  assert.equal(pause.getAttribute('title'), 'Pause new requests')
+  assert.equal(pause.textContent, 'Pause 15 min')
+  assert.equal(pause.getAttribute('title'), 'Pause new requests for 15 minutes')
   assert.equal(row().by('data-row-title', '').textContent, 'sam · Claude Code')
   named = true
   const reads = part => globalThis.fetch.mock.calls.filter(call => String(call.arguments[0]).includes(part)).length
@@ -1258,25 +1546,26 @@ test('System health puts the alert first, titles a session by its person, and on
   await settle()
   assert.deepEqual(parts.map(reads), before.map(n => n + 1))
   assert.equal(row().by('data-row-title', '').textContent, 'Sam Lee · Claude Code')
-  assert.equal(row().by('data-pause-id', session.id).getAttribute('aria-label'), 'Pause new requests · Sam Lee · Claude Code · #task-1')
+  assert.equal(row().by('data-pause-id', session.id).getAttribute('aria-label'), 'Pause new requests for 15 minutes · Sam Lee · Claude Code · #task-1')
 })
 
 test('plugins page and report connection name each package and report load failure cause (#48)', async t => {
+  const later = mockReadDelays(t)
   let held = {
     revision: 0, unavailable: true, installed: {}, bindings: {}, managed: [],
     catalog: { configured: true, load_error: 'invalid_public_key', unreadable: 0, bad_signature: 0, rejected: 0, offers: [] },
   }
   const { page } = await open(t, '/plugins', {
-    prefs: new Map([['portico-lang', 'en']]),
+    prefs: new Map([['tollarch-lang', 'en']]),
     answers: { ...answers, '/admin/api/extensions': () => held },
   })
   await later()
-  assert.match(page.by('data-testid', 'plugins-page').textContent, /PORTICO_EXTENSION_PUBLIC_KEY/)
+  assert.match(page.by('data-testid', 'plugins-page').textContent, /TOLLARCH_EXTENSION_PUBLIC_KEY/)
 
   held = { ...held, catalog: { ...held.catalog, load_error: 'directory_unreadable' } }
   await button(page, 'data-refresh').click()
   await later()
-  assert.match(page.by('data-testid', 'plugins-page').textContent, /PORTICO_EXTENSION_DIR/)
+  assert.match(page.by('data-testid', 'plugins-page').textContent, /TOLLARCH_EXTENSION_DIR/)
 
   held = { ...held, unavailable: false, catalog: { configured: true, unreadable: 0, bad_signature: 0, rejected: 0, offers: [] } }
   await button(page, 'data-refresh').click()

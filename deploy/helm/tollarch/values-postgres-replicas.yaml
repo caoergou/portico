@@ -1,0 +1,49 @@
+# Three gateway replicas on one shared PostgreSQL database.
+# Usage:
+#   helm upgrade --install tollarch deploy/helm/tollarch \
+#     -n tollarch --create-namespace \
+#     -f deploy/helm/tollarch/values-postgres-replicas.yaml \
+#     -f values-site.yaml
+#
+# Supply your site settings (publicURL, existingSecret, ingress or httpRoute,
+# image.tag) in a separate file, and create the PostgreSQL Secret named below
+# before installing.
+#
+# Do not combine this file with database.type=sqlite or a single-writer PVC:
+# SQLite supports at most one gateway replica, and PostgreSQL mode mounts no
+# /var/lib/tollarch volume.
+#
+# Readiness (/readyz, every 5s) and liveness (/healthz, every 15s) probes are
+# configured in templates/deployment.yaml.
+
+replicaCount: 3
+
+database:
+  type: postgresql
+  # Create a Secret in the release namespace with key TOLLARCH_DATABASE_URL pointing to PostgreSQL (the acceptance suite ran on 16).
+  existingSecret: tollarch-postgres
+  secretKey: TOLLARCH_DATABASE_URL
+
+# No SQLite PersistentVolumeClaim is created or mounted in PostgreSQL mode.
+persistence:
+  enabled: false
+
+# Voluntary evictions, such as node drains, take at most one gateway pod at a time.
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# Optional on Kubernetes 1.30+: keep serving for a few seconds while load balancers
+# stop sending new requests. After the hook, the gateway waits up to 15 seconds
+# by default. Set drainTimeoutSeconds for longer requests and allow time for
+# both the hook and the drain in terminationGracePeriodSeconds.
+# lifecycle:
+#   preStop:
+#     sleep:
+#       seconds: 10
+
+# PostgreSQL pods mount an in-memory emptyDir at /keys and have no local
+# database directory; set the operator socket path for `tollarch-server keys`
+# and `tollarch-server requests`.
+extraEnv:
+  TOLLARCH_OPERATOR_SOCKET: /keys/operator.sock

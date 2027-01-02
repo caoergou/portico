@@ -6,8 +6,8 @@ import re
 import sys
 import time
 
-REPO = "caoergou/portico"
-DEMO = "portico-demo-1jbz.onrender.com"
+REPO = "caoergou/portico" if os.environ.get("GITHUB_REPOSITORY") == "caoergou/portico" else "caoergou/tollarch"
+DEMO = "tollarch-demo.onrender.com"
 BRANCH = "demo-verified"
 
 
@@ -24,7 +24,7 @@ def request(host, path, method="GET", body=None, headers=None):
 
 
 def github(path, body=None):
-    headers = {"User-Agent": "portico-demo", "Content-Type": "application/json",
+    headers = {"User-Agent": "tollarch-demo", "Content-Type": "application/json",
                "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]}
     status, data = request("api.github.com", f"/repos/{REPO}/{path}",
                            "PATCH" if body else "GET", json.dumps(body) if body else None, headers)
@@ -55,7 +55,7 @@ def serving(sha):
     # The public demo exposes RENDER_GIT_COMMIT's first eight digits, even before sign-in.
     try:
         status, page = get("/")
-        marker = re.search(rb'<meta name="portico-public-demo" content="[^"]* \(([0-9a-f]{8})\)">', page)
+        marker = re.search(rb'<meta name="tollarch-public-demo" content="[^"]* \(([0-9a-f]{8})\)">', page)
         return (status == 200 and marker is not None and marker[1].decode() == sha[:8]
                 and get("/readyz")[0] == 200)
     except (OSError, http.client.HTTPException):

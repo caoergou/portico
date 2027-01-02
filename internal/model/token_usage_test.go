@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestMessagesStreamFinalCounts(t *testing.T) {

@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // replicaPair opens two gateways backed by the same SQLite or PostgreSQL database,
@@ -52,7 +52,7 @@ func replicaStores(t *testing.T, run func(t *testing.T, admin, replica *env)) {
 	}
 
 	t.Run("SQLite", func(t *testing.T) {
-		dsn := filepath.Join(t.TempDir(), "portico.db")
+		dsn := filepath.Join(t.TempDir(), "tollarch.db")
 		admin := setup(t)
 		statsSession(t, admin)
 		if err := admin.g.Access.UseStore(dsn); err != nil {
@@ -224,7 +224,7 @@ func TestReplicaPollerAppliesLowerRevisionMutations(t *testing.T) {
 		})
 
 		// 5. Fixed model names (model_slots): create, change, and delete at lower revision than another slot.
-		limitsRequest(t, admin, http.MethodPut, "/admin/api/slots", "alice", "", `{"name":"portico/high","primary_model":"high-m","revision":0}`, http.StatusOK)
+		limitsRequest(t, admin, http.MethodPut, "/admin/api/slots", "alice", "", `{"name":"tollarch/high","primary_model":"high-m","revision":0}`, http.StatusOK)
 		// Omitting the fallback list preserves it. Clear it explicitly so
 		// each write changes the binding and advances the revision.
 		for rev := 1; rev < 5; rev++ {
@@ -233,29 +233,29 @@ func TestReplicaPollerAppliesLowerRevisionMutations(t *testing.T) {
 			if rev%2 == 0 {
 				fallback, want = `[]`, nil
 			}
-			body := fmt.Sprintf(`{"name":"portico/high","primary_model":"high-m","fallback_models":%s,"revision":%d}`, fallback, rev)
+			body := fmt.Sprintf(`{"name":"tollarch/high","primary_model":"high-m","fallback_models":%s,"revision":%d}`, fallback, rev)
 			limitsRequest(t, admin, http.MethodPut, "/admin/api/slots", "alice", "", body, http.StatusOK)
 			waitReplica(t, pollInterval, fmt.Sprintf("high slot rev %d", rev+1), func() bool {
-				s, ok := slotOnReplica(replica.g, "portico/high")
+				s, ok := slotOnReplica(replica.g, "tollarch/high")
 				return ok && s.Revision == int64(rev+1) && slices.Equal(s.FallbackModels, want)
 			})
 		}
-		// portico/high is at revision 5. Create portico/low at revision 1 (< 5).
-		limitsRequest(t, admin, http.MethodPut, "/admin/api/slots", "alice", "", `{"name":"portico/low","primary_model":"high-m","revision":0}`, http.StatusOK)
+		// tollarch/high is at revision 5. Create tollarch/low at revision 1 (< 5).
+		limitsRequest(t, admin, http.MethodPut, "/admin/api/slots", "alice", "", `{"name":"tollarch/low","primary_model":"high-m","revision":0}`, http.StatusOK)
 		waitReplica(t, pollInterval, "slot create at rev 1 (< 5)", func() bool {
-			_, ok := slotOnReplica(replica.g, "portico/low")
+			_, ok := slotOnReplica(replica.g, "tollarch/low")
 			return ok
 		})
-		// Change portico/low (revision 2 < 5).
-		limitsRequest(t, admin, http.MethodPut, "/admin/api/slots", "alice", "", `{"name":"portico/low","primary_model":"alt-m","revision":1}`, http.StatusOK)
+		// Change tollarch/low (revision 2 < 5).
+		limitsRequest(t, admin, http.MethodPut, "/admin/api/slots", "alice", "", `{"name":"tollarch/low","primary_model":"alt-m","revision":1}`, http.StatusOK)
 		waitReplica(t, pollInterval, "slot update at rev 2 (< 5)", func() bool {
-			s, ok := slotOnReplica(replica.g, "portico/low")
+			s, ok := slotOnReplica(replica.g, "tollarch/low")
 			return ok && s.PrimaryModel == "alt-m"
 		})
-		// Delete portico/low (tombstone revision 3 < 5).
-		limitsRequest(t, admin, http.MethodDelete, "/admin/api/slots", "alice", "", `{"name":"portico/low","revision":2}`, http.StatusOK)
+		// Delete tollarch/low (tombstone revision 3 < 5).
+		limitsRequest(t, admin, http.MethodDelete, "/admin/api/slots", "alice", "", `{"name":"tollarch/low","revision":2}`, http.StatusOK)
 		waitReplica(t, pollInterval, "slot delete at rev 3 (< 5)", func() bool {
-			_, ok := slotOnReplica(replica.g, "portico/low")
+			_, ok := slotOnReplica(replica.g, "tollarch/low")
 			return !ok
 		})
 
@@ -317,7 +317,7 @@ func TestReplicaPollerIdleNoReloadAndUpgradesPreviousDatabase(t *testing.T) {
 		}
 
 		// Plant an in-memory sentinel on replica.g.slots; idle polls must NOT reload or overwrite it.
-		sentinel := []modelSlot{{Name: "portico/idle-sentinel", PrimaryModel: "mock/echo", Revision: 99}}
+		sentinel := []modelSlot{{Name: "tollarch/idle-sentinel", PrimaryModel: "mock/echo", Revision: 99}}
 		replica.g.slots.mu.Lock()
 		replica.g.slots.rows.Store(&sentinel)
 		replica.g.slots.mu.Unlock()
@@ -328,7 +328,7 @@ func TestReplicaPollerIdleNoReloadAndUpgradesPreviousDatabase(t *testing.T) {
 				t.Fatalf("idle poll %d unexpectedly reloaded: changed=%v next=%+v wm=%+v err=%v", i, didChange, next, wm, err)
 			}
 		}
-		if _, ok := slotOnReplica(replica.g, "portico/idle-sentinel"); !ok {
+		if _, ok := slotOnReplica(replica.g, "tollarch/idle-sentinel"); !ok {
 			t.Fatal("idle RefreshIfChanged overwrote in-memory state when nothing changed")
 		}
 

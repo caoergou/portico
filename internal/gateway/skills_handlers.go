@@ -11,10 +11,11 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/skills"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/skills"
 )
 
 func (g *Gateway) skill(id string) *skills.Skill {
@@ -41,8 +42,8 @@ type wellKnownAgentSkillsIndex struct {
 // handleWellKnownAgentSkills implements RFC 8615 /.well-known/agent-skills/index.json
 // following the agentskills.io discovery schema with sha256 digests and ETag caching.
 func (g *Gateway) handleWellKnownAgentSkills(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -164,14 +165,39 @@ var errNoSkill = errors.New("no such skill")
 // that only recognize task markers from request headers.
 func (g *Gateway) withHeaderBilling(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r = g.withTask(r, nil)
-		ctx, err := g.withBillingGroup(r.Context(), principalFrom(r.Context()))
+		ctx, err := g.withHeaderAttribution(r)
 		if err != nil {
 			writeErr(w, err)
 			return
 		}
 		next(w, r.WithContext(ctx))
 	}
+}
+
+// Check the task after resolving an authorized skill and before reading any
+// files. A paused download has one receipt, even if it would pull many skills.
+func (g *Gateway) checkSkillPause(ctx context.Context, p *access.Principal, s *skills.Skill) (string, error) {
+	pause, err := g.taskPause(ctx, p)
+	if err != nil || pause == nil {
+		return "", err
+	}
+	// Preserve entitlement errors without asking for a quota reservation.
+	// A request already stopped by a pause cannot spend anything.
+	call := &Call{
+		RequestID: newID(), Principal: p, Client: recordedClient(ctx), Started: time.Now(),
+		Capability: "skill:" + s.ID, microdollars: new(int64), priceSource: priceNoEgress,
+	}
+	bindRecordedRequestID(ctx, call.RequestID)
+	err = g.checkCallEntitlement(ctx, call)
+	if err == nil {
+		err = pause
+		call.sessionPaused = true
+	}
+	call.deny(err)
+	if err := g.recordDurableCall(ctx, call); err != nil {
+		return call.RequestID, errLedgerUnavailable
+	}
+	return call.RequestID, err
 }
 
 // readSkill meters one read of a skill file.
@@ -183,6 +209,9 @@ func (g *Gateway) readSkill(ctx context.Context, p *access.Principal, name, file
 	ctx, err := withMCPBillingGroup(ctx)
 	if err != nil {
 		return nil, nil, "", err
+	}
+	if id, err := g.checkSkillPause(ctx, p, s); err != nil {
+		return nil, nil, id, err
 	}
 	call, err := g.begin(ctx, p, "skill:"+s.ID)
 	if err != nil {
@@ -207,7 +236,7 @@ func (g *Gateway) handleSkills(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleSkill(w http.ResponseWriter, r *http.Request) {
 	b, s, id, err := g.readSkill(r.Context(), principalFrom(r.Context()), r.PathValue("id"), "")
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if err != nil {
 		writeSkillErr(w, err)
@@ -219,7 +248,7 @@ func (g *Gateway) handleSkill(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleSkillFile(w http.ResponseWriter, r *http.Request) {
 	b, _, id, err := g.readSkill(r.Context(), principalFrom(r.Context()), r.PathValue("id"), r.PathValue("path"))
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if err != nil {
 		writeSkillErr(w, err)
@@ -232,6 +261,16 @@ func (g *Gateway) handleSkillFile(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleSkillsArchive(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	list := g.mySkills(p)
+	// The first pull supplies the request ID for the whole archive.
+	if len(list) > 0 {
+		if id, err := g.checkSkillPause(r.Context(), p, list[0]); err != nil {
+			if id != "" {
+				w.Header().Set("X-Tollarch-Request-Id", id)
+			}
+			writeSkillErr(w, err)
+			return
+		}
+	}
 	b, err := skills.Archive(list)
 	if err != nil {
 		writeErr(w, err)
@@ -239,8 +278,8 @@ func (g *Gateway) handleSkillsArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, s := range list {
 		call, err := g.begin(r.Context(), p, "skill:"+s.ID)
-		if call != nil && w.Header().Get("X-Portico-Request-Id") == "" {
-			w.Header().Set("X-Portico-Request-Id", call.RequestID)
+		if call != nil && w.Header().Get("X-Tollarch-Request-Id") == "" {
+			w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 		}
 		if err == nil {
 			g.finish(r.Context(), call, g.plugin(s.ID), "", map[string]float64{"pull": 1}, nil)
@@ -251,7 +290,7 @@ func (g *Gateway) handleSkillsArchive(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-// handlePullScript needs no key: the script itself reads PORTICO_API_KEY.
+// handlePullScript needs no key: the script itself reads TOLLARCH_API_KEY.
 func (g *Gateway) handlePullScript(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 	w.Write([]byte(skills.PullScript(g.baseURL(r))))
@@ -304,6 +343,10 @@ func (g *Gateway) callGetSkill(ctx context.Context, p *access.Principal, args ma
 	b, s, id, err := g.readSkill(ctx, p, name, file)
 	if errors.Is(err, errMCPBillingGroupUnavailable) {
 		return mcp.Result{}, err
+	}
+	var pause *pausedSession
+	if errors.As(err, &pause) || errors.Is(err, errLedgerUnavailable) {
+		return mcpToolError(ctx, err, g.showProviders(), id), nil
 	}
 	if err != nil {
 		return withMCPRequestID(mcp.TextResult(err.Error(), true), id), nil

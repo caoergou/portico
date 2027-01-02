@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // A credential, a scheduling share and a server-side history have different

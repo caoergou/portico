@@ -6,7 +6,7 @@ import { useI18n } from "@/i18n"
 import { useHeldDraft } from "@/lib/drafts"
 import { PortalError } from "@/lib/portal"
 import { exactDuration } from "@/lib/time"
-import { rateInDisplay, resolvedRate } from "../vendors/account"
+import { contractOf, rateToEdit, resolvedRate } from "../vendors/account"
 import type { Rate } from "../vendors/contract"
 import type { Changes } from "./changes"
 import type { Account, Directory, Route } from "./data"
@@ -75,7 +75,7 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
   // The price line shows the factor that applies now. Otherwise it only concerns the maker's prices to choose from.
   const factorApplies = !pricesDiffer && completePrice(price) && price.cost_factor_bps != null
   const plain = (own ?? row.routes[0].rate_card ?? resolvedRate(price)) as Rate
-  const saved = rateInDisplay({ ...plain, currency: plain.currency?.trim().toUpperCase() || "USD" })
+  const saved = rateToEdit({ ...plain, currency: plain.currency?.trim().toUpperCase() || "USD" }, !!status.own_price, contractOf(account))
   const priced = editableRate(saved)
   const accepts = (kind: InputKind) => row.routes.every((r) => !r.input_modalities || r.input_modalities.includes(kind))
   const start = startChoice(status)

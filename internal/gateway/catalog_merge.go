@@ -3,7 +3,7 @@ package gateway
 import (
 	"slices"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // mergedCatalogModel describes one public model served by several routes, such

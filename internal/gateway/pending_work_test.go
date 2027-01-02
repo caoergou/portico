@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type fullDirectory struct {
@@ -218,10 +218,10 @@ func TestPendingMatchesTheCompleteLists(t *testing.T) {
 	check("everything is off")
 	switchOn("a", true)
 
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "k")
-	saveTestConnection(t, e.g, Connection{ID: "keyless", Name: "Keyless", BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "k")
+	saveTestConnection(t, e.g, Connection{ID: "keyless", Name: "Keyless", BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 		Deployments: []Deployment{{ID: "keyless-1", Name: "x", Protocol: "openai-chat", PublicModel: "other", UpstreamModel: "gpt-4o", Enabled: true}}}, secretUpdate{})
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "")
 	for _, capability := range []string{"model:managed/pool", "model:managed/other"} {
 		if _, err := e.g.Access.RequestAccess("bob", capability, "please"); err != nil {
 			t.Fatal(err)

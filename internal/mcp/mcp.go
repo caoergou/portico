@@ -1,4 +1,4 @@
-// Package mcp serves Portico's aggregated MCP endpoint (Streamable HTTP,
+// Package mcp serves Tollarch's aggregated MCP endpoint (Streamable HTTP,
 // JSON responses) and talks to upstream MCP servers.
 package mcp
 
@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-// ProtocolVersion is the version Portico answers with.
+// ProtocolVersion is the version Tollarch answers with.
 const ProtocolVersion = "2025-11-25"
 
 // Request is a JSON-RPC request or notification.
@@ -145,7 +145,13 @@ type Server struct {
 	WriteToolError func(http.ResponseWriter, error) bool
 }
 
-const maxRequestBytes = 4 << 20
+const (
+	maxRequestBytes = 4 << 20
+	// MaxToolNameBytes bounds caller-supplied tool names on /mcp and in gateway dispatch.
+	MaxToolNameBytes  = 256
+	maxMethodBytes    = 128
+	maxFindQueryBytes = 1024
+)
 
 func newSessionID() string {
 	b := make([]byte, 16)
@@ -234,11 +240,17 @@ func (s *Server) handle(ctx context.Context, req Request) (any, *RPCError) {
 		if err := json.Unmarshal(req.Params, &p); err != nil {
 			return nil, &RPCError{-32602, "invalid params"}
 		}
+		if p.Name == "" || len(p.Name) > MaxToolNameBytes {
+			return nil, &RPCError{-32602, "invalid tool name"}
+		}
 		switch p.Name {
 		case "find_tools":
 			return s.findTools(ctx, p.Arguments), nil
 		case "call_tool":
 			name, _ := p.Arguments["name"].(string)
+			if name == "" || len(name) > MaxToolNameBytes {
+				return nil, &RPCError{-32602, "invalid tool name"}
+			}
 			args, _ := p.Arguments["arguments"].(map[string]any)
 			if s, ok := p.Arguments["arguments"].(string); ok {
 				_ = json.Unmarshal([]byte(s), &args)
@@ -251,6 +263,9 @@ func (s *Server) handle(ctx context.Context, req Request) (any, *RPCError) {
 		}
 		return res, nil
 	default:
+		if len(req.Method) > maxMethodBytes {
+			return nil, &RPCError{-32601, "method not found"}
+		}
 		return nil, &RPCError{-32601, "method not found: " + req.Method}
 	}
 }
@@ -267,6 +282,9 @@ func onDemandTools() []Tool {
 
 func (s *Server) findTools(ctx context.Context, args map[string]any) Result {
 	q, _ := args["query"].(string)
+	if len(q) > maxFindQueryBytes {
+		return TextResult("search query is too long", true)
+	}
 	tools, err := s.Provider.ListTools(ctx)
 	if err != nil {
 		return TextResult(err.Error(), true)

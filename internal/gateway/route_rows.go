@@ -5,9 +5,8 @@ import (
 	"mime"
 	"net/http"
 	"slices"
-	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // The console shows the routes of one account and model as one row. These writes
@@ -87,7 +86,7 @@ func matchSupplier(conns []Connection, refs []routeRef) (ci int, first Deploymen
 func routeAudit(actor auditActorContext, action, kind, id, name, summary string, changes access.AuditChanges) access.AuditEvent {
 	return withAuditChanges(access.AuditEvent{
 		RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod,
-		Action: action, TargetKind: kind, TargetID: id, Summary: summary, CreatedAt: time.Now().UTC(),
+		Action: action, TargetKind: kind, TargetID: id, Summary: summary, CreatedAt: actor.eventTime(),
 	}, name, changes)
 }
 
@@ -140,7 +139,7 @@ func (g *Gateway) archiveConfirmedRoutes(refs []routeRef, actor auditActorContex
 	}
 	previous := conns[ci]
 	c := previous.clone()
-	now := time.Now().UTC()
+	now := g.clockUTC()
 	var changes access.AuditChanges
 	for i := range c.Deployments {
 		d := &c.Deployments[i]
@@ -148,6 +147,7 @@ func (g *Gateway) archiveConfirmedRoutes(refs []routeRef, actor auditActorContex
 			continue
 		}
 		d.Enabled, d.archivedAt = false, &now
+		stampDisabledAt(d, &previous.Deployments[i], now)
 		if d.Revision, err = nextRevision(d.Revision); err != nil {
 			return err
 		}
@@ -158,6 +158,7 @@ func (g *Gateway) archiveConfirmedRoutes(refs []routeRef, actor auditActorContex
 		return err
 	}
 	conns[ci] = c
+	actor.now = now
 	ev := routeAudit(actor, "channel.archive", "connection", c.ID, c.Name+" · "+model.PublicModel,
 		fmt.Sprintf("channel.archive %s model=%s (rev=%d, routes=%d)", c.ID, model.PublicModel, c.Revision, len(refs)), changes)
 	return g.commitRoutingWithAudit(conns, g.channels.proxies, &ev)

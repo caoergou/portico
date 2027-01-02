@@ -18,10 +18,10 @@ import (
 
 	"modernc.org/sqlite"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestDirectoryNamesSecurityMatrix(t *testing.T) {
@@ -86,8 +86,8 @@ func TestDirectoryNamesSecurityMatrix(t *testing.T) {
 			if got := w.Header().Get("Cache-Control"); got != "no-store" {
 				t.Fatalf("Cache-Control = %q, want no-store", got)
 			}
-			if w.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatal("missing X-Portico-Request-Id")
+			if w.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatal("missing X-Tollarch-Request-Id")
 			}
 		})
 	}
@@ -314,7 +314,7 @@ func TestAuditIncludeConfigOptOutAndLegacyParity(t *testing.T) {
 func seedMultiMonthTracesFixture(tb testing.TB, days, perDay, configCount int) (*Gateway, time.Time) {
 	tb.Helper()
 	dir := tb.TempDir()
-	path := filepath.Join(dir, "portico.db")
+	path := filepath.Join(dir, "tollarch.db")
 	users := map[string]config.User{
 		"alice": {Name: "Alice Admin", Groups: []string{"admins"}},
 	}
@@ -323,7 +323,7 @@ func seedMultiMonthTracesFixture(tb testing.TB, days, perDay, configCount int) (
 		users[uid] = config.User{Name: fmt.Sprintf("Member %d", i), Groups: []string{"eng"}}
 	}
 	cfg := &config.Config{
-		PublicURL: "http://portico.test",
+		PublicURL: "http://tollarch.test",
 		Database:  path,
 		Users:     users,
 		Keys:      []config.Key{{Key: "ka", User: "alice"}},

@@ -9,12 +9,24 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
+
+var errMemberLockRequired = errors.New("member locks are required before modifying a reservation")
+
+func checkNeedsMemberLock(qtx access.QuotaTx) error {
+	if nl, ok := qtx.(interface{ NeedsMemberLock() bool }); ok && nl.NeedsMemberLock() {
+		return errMemberLockRequired
+	}
+	return nil
+}
 
 // ReserveInTx runs ReserveTx against an abstract access.QuotaTx.
 func ReserveInTx(ctx context.Context, qtx access.QuotaTx, requestID, user, currency string, amount int64, at, now time.Time, calendar Calendar, limits []Limit, exchange map[string]float64) error {
+	if err := checkNeedsMemberLock(qtx); err != nil {
+		return err
+	}
 	return reserveTx(ctx, qtx.SQLTx(), qtx.LocksOneMember(), requestID, user, currency, amount, at, now, calendar, limits, exchange)
 }
 
@@ -25,6 +37,9 @@ func CheckAvailableInTx(ctx context.Context, qtx access.QuotaTx, user string, at
 
 // ReleaseInTx runs ReleaseTx against an abstract access.QuotaTx.
 func ReleaseInTx(ctx context.Context, qtx access.QuotaTx, requestID string) error {
+	if err := checkNeedsMemberLock(qtx); err != nil {
+		return err
+	}
 	return ReleaseTx(ctx, qtx.SQLTx(), requestID)
 }
 

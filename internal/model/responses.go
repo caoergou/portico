@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type responsesUsage struct {
@@ -182,6 +182,7 @@ func relayResponsesWithHooks(report *Exchange, r io.Reader, w http.ResponseWrite
 		return err
 	}
 	err := readSSE(r, 32<<20, func(data, frame []byte) (bool, error) {
+		report.observeStreamReceipt(ProtocolResponses, data)
 		if len(data) == 0 {
 			return false, send(frame) // SSE comments and heartbeat frames
 		}

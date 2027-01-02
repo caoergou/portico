@@ -8,6 +8,7 @@ import { Time } from "@/components/time"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
+import { estimatedCharges } from "@/lib/charge"
 import { opensRow, plainClick } from "@/lib/rows"
 import { useTime } from "@/lib/time-zone"
 import { cn } from "@/lib/utils"
@@ -20,6 +21,7 @@ import {
   totalRequests,
   type BillingEntry,
   type BillingReport,
+  type BillingState,
   type BillingTotals,
 } from "./billing-data"
 import { recordPath } from "./detail"
@@ -27,9 +29,10 @@ import { FundingLabel } from "./funding"
 
 export const UNALLOCATED_VALUE = "__unallocated__"
 
-function stateLabelKey(state: string) {
+export function stateLabelKey(state: string) {
   switch (state) {
     case "settled": return "billing.state.settled" as const
+    case "estimated": return "billing.state.estimated" as const
     case "zero": return "billing.state.zero" as const
     case "not_billed": return "billing.state.not_billed" as const
     case "unpriced": return "billing.state.unpriced" as const
@@ -77,49 +80,93 @@ function PlanEstimate({ totals }: { totals: BillingTotals }) {
   </div>
 }
 
+type StateCountPart = { state: BillingState; text: string }
+
 /** The requests without a charge, in words: not billed and known zero outside subscription coverage. */
-function noChargeParts({ requests, subscription_zero_requests = 0 }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): string[] {
+function noChargeItems({ requests, subscription_zero_requests = 0 }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): StateCountPart[] {
   const { not_billed = 0, zero = 0 } = requests
-  const parts = [["billing.notBilled", not_billed], ["billing.zero", zero - subscription_zero_requests]] as const
-  return parts.filter(([, n]) => n > 0).map(([key, n]) => t(key, n.toLocaleString(locale)))
+  const parts = [
+    ["not_billed", "billing.notBilled", not_billed],
+    ["zero", "billing.zero", zero - subscription_zero_requests],
+  ] as const
+  return parts.filter(([, , n]) => n > 0).map(([state, key, n]) => ({ state, text: t(key, n.toLocaleString(locale)) }))
 }
 
 /** The requests left out of the settled total, in words, one part for each state that has any. */
-function outsideTotalParts({ requests }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): string[] {
+function outsideTotalItems({ requests }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): StateCountPart[] {
   const { unpriced = 0, pending = 0, running = 0 } = requests
-  const parts = [["billing.unpriced", unpriced], ["billing.pending", pending], ["billing.running", running]] as const
-  return parts.filter(([, n]) => n > 0).map(([key, n]) => t(key, n.toLocaleString(locale)))
+  const parts = [
+    ["unpriced", "billing.unpriced", unpriced],
+    ["pending", "billing.pending", pending],
+    ["running", "billing.running", running],
+  ] as const
+  return parts.filter(([, , n]) => n > 0).map(([state, key, n]) => ({ state, text: t(key, n.toLocaleString(locale)) }))
 }
 
-export function BillingSummary({ data }: { data: BillingReport }) {
+export function BillingSummary({ data, billingState, onSelectState }: {
+  data: BillingReport
+  billingState: string
+  onSelectState: (state: BillingState | "") => void
+}) {
   const { t, locale } = useI18n()
-  const { unpriced_search_fee: searchFee = 0 } = data.totals.requests
-  const noCharge = noChargeParts(data.totals, t, locale)
-  const outside = outsideTotalParts(data.totals, t, locale)
+  function toggle({ state, text }: StateCountPart) {
+    const active = billingState === state
+    return (
+      <Button
+        type="button"
+        variant="link"
+        data-billing-state={state}
+        aria-pressed={active}
+        aria-label={t("billing.filterState", text)}
+        onClick={() => onSelectState(active ? "" : state)}
+        className={cn(
+          "h-auto max-w-full rounded-sm p-0 text-left align-baseline text-xs font-normal whitespace-normal text-inherit underline underline-offset-2 hover:decoration-solid",
+          active ? "font-semibold decoration-2" : "decoration-dotted",
+        )}
+      >
+        {text}
+      </Button>
+    )
+  }
+  function counts(items: StateCountPart[]) {
+    return items.map((item, i) => (
+      <React.Fragment key={item.state}>{i > 0 && " · "}{toggle(item)}</React.Fragment>
+    ))
+  }
+
+  const { unpriced_search_fee: searchFee = 0, estimated = 0 } = data.totals.requests
+  const noCharge = noChargeItems(data.totals, t, locale)
+  const outside = outsideTotalItems(data.totals, t, locale)
   return (
     <section className="rounded-lg border bg-card px-4 py-3.5 tabular-nums" data-testid="billing-summary">
       <p className="text-xs text-muted-foreground">{t("billing.settledTitle")}</p>
       <div className="mt-1 text-lg font-semibold" data-testid="billing-stat-settled">
         <CurrencyLines settled={data.totals.settled_micros} empty={t("billing.noSettled")} />
       </div>
+      {estimated > 0 && <p className="mt-0.5 text-xs text-muted-foreground">
+        {toggle({ state: "estimated", text: estimatedCharges(estimated, t) })}
+      </p>}
       <PlanEstimate totals={data.totals} />
       <p className="mt-0.5 text-xs text-muted-foreground">
         {data.count === 1 ? t("billing.requestsOne") : t("billing.requestsTotal", data.count.toLocaleString(locale))}
       </p>
       {noCharge.length > 0 && (
         <p className="mt-1.5 text-xs text-muted-foreground" data-testid="billing-no-charge">
-          {t("billing.noCharge", noCharge.join(" · "))}
+          {t("billing.noCharge")}{counts(noCharge)}
         </p>
       )}
       {/* Their token amount is settled and in the total. Only the fee is missing. */}
       {searchFee > 0 && (
         <p className="mt-1.5 text-xs text-warning" data-testid="billing-search-fee">
-          {searchFee === 1 ? t("billing.searchFeeOne") : t("billing.searchFeeTotal", searchFee.toLocaleString(locale))}
+          {toggle({
+            state: "unpriced_search_fee",
+            text: searchFee === 1 ? t("billing.searchFeeOne") : t("billing.searchFeeTotal", searchFee.toLocaleString(locale)),
+          })}
         </p>
       )}
       {outside.length > 0 && (
         <p className="mt-1.5 text-xs text-warning" data-testid="billing-not-in-total">
-          {t("billing.notInTotal", outside.join(" · "))}
+          {t("billing.notInTotal")}{counts(outside)}
         </p>
       )}
     </section>
@@ -136,12 +183,12 @@ function ServiceCaller({ id, name }: { id: string; name?: string }) {
 
 export function BillingGroupsTable({
   rows,
-  teamValue,
+  billingGroupValue,
   displayGroup,
   onSelectGroup,
 }: {
   rows: readonly [string, BillingTotals][]
-  teamValue: string
+  billingGroupValue: string
   displayGroup: (id: string) => string
   onSelectGroup: (next: string) => void
 }) {
@@ -163,9 +210,9 @@ export function BillingGroupsTable({
           <TableBody className="@max-4xl:block">
             {rows.map(([groupId, totalsRow]) => {
               const label = displayGroup(groupId)
-              const isSelected = groupId === "" ? teamValue === UNALLOCATED_VALUE : teamValue === groupId
+              const isSelected = groupId === "" ? billingGroupValue === UNALLOCATED_VALUE : billingGroupValue === groupId
               const reqCount = totalRequests(totalsRow)
-              const breakdown = [...noChargeParts(totalsRow, t, locale), ...outsideTotalParts(totalsRow, t, locale)]
+              const breakdown = [...noChargeItems(totalsRow, t, locale), ...outsideTotalItems(totalsRow, t, locale)].map(item => item.text)
               const searchFee = totalsRow.requests.unpriced_search_fee ?? 0
               if (searchFee > 0) breakdown.push(t("billing.searchFee", searchFee.toLocaleString(locale)))
               const toggle = () => onSelectGroup(isSelected ? "" : (groupId || UNALLOCATED_VALUE))
@@ -198,6 +245,9 @@ export function BillingGroupsTable({
                     <span className="shrink-0 text-xs font-normal text-muted-foreground @4xl:hidden">{t("billing.colSettled")}</span>
                     <div className="min-w-0">
                       <CurrencyLines settled={totalsRow.settled_micros} empty="—" />
+                      {!!totalsRow.requests.estimated && <div className="text-xs font-normal text-muted-foreground">
+                        {estimatedCharges(totalsRow.requests.estimated, t)}
+                      </div>}
                       <PlanEstimate totals={totalsRow} />
                     </div>
                   </TableCell>
@@ -320,7 +370,7 @@ export function BillingRequestsTable({
                   <TableCell className="@max-4xl:order-1 @max-4xl:p-0 @max-4xl:font-semibold">{caller}</TableCell>
                   <TableCell className={cn(stackedRow, "@max-4xl:order-3")}>
                     <span className="text-muted-foreground @4xl:hidden">{t("billing.colGroup")}</span>
-                    <span>{displayGroup(r.team_id)}</span>
+                    <span>{displayGroup(r.billing_group_id)}</span>
                   </TableCell>
                   <TableCell className={cn(stackedRow, "@max-4xl:order-4", !r.run_id && "@max-4xl:hidden")}>
                     <span className="text-muted-foreground @4xl:hidden">{t("billing.colTask")}</span>

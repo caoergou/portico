@@ -1,6 +1,6 @@
 # web/ Rules
 
-Portico uses React, TypeScript, Vite, Tailwind v4 and shadcn/ui on Radix. Run `make web` before building the gateway. Vite copies `public/` and writes the production bundle to `internal/gateway/webui/dist`. Go embeds this directory in the binary. A Go-only checkout keeps `dist/.gitkeep` and serves build instructions until the bundle is built.
+Tollarch uses React, TypeScript, Vite, Tailwind v4 and shadcn/ui on Radix. Run `make web` before building the gateway. Vite copies `public/` and writes the production bundle to `internal/gateway/webui/dist`. Go embeds this directory in the binary. A Go-only checkout keeps `dist/.gitkeep` and serves build instructions until the bundle is built.
 
 Read `.agents/rules/frontend.md`, `PRODUCT.md` and `DESIGN.md` first. The rules below add to them.
 

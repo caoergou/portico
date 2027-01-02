@@ -24,7 +24,7 @@ func TestRedactIRStringsKeepsProtocolFields(t *testing.T) {
 	fields := func() map[string]any {
 		return map[string]any{
 			"type": "Ab3", "id": "Ab3", "call_id": "Ab3", "status": "Ab3", "name": "Ab3", "_mark": "Ab3",
-			"signature": "portico:rs1:Ab3.x", "encrypted_content": "Ab3\nAb3", "tools": []any{map[string]any{"name": "Ab3"}},
+			"signature": "tollarch:rs1:Ab3.x", "encrypted_content": "Ab3\nAb3", "tools": []any{map[string]any{"name": "Ab3"}},
 			"source":  map[string]any{"type": "base64", "media_type": "image/gif", "data": "Ab3="},
 			"content": []any{map[string]any{"type": "Ab3", "encrypted_content": "Ab3", "index": 13.0}, map[string]any{"type": "redacted_thinking", "data": "Ab3"}},
 			"parts":   []any{map[string]any{"inlineData": map[string]any{"data": "Ab3"}}},

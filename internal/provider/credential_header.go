@@ -3,7 +3,7 @@ package provider
 import (
 	"net/http"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // credentialHeader turns a stored credential into the header(s) that a supplier's

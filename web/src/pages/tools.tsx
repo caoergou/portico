@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import { ChevronRight, Layers } from "lucide-react"
 import { useNow } from "@/components/time"
 import { Heading } from "@/components/heading"
@@ -7,9 +7,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PortalErrorView, PortalLoading, PortalPage, PortalTabs } from "@/components/portal"
 import { useI18n } from "@/i18n"
-import { hasPortalKey, usePortal } from "@/lib/portal"
+import { hasPortalKey, useLastGood, usePortal } from "@/lib/portal"
+import { INLINE_LINK } from "@/lib/inline-link"
 import { selectOnArrow } from "@/lib/select-on-arrow"
 import { saveSetupContext } from "@/lib/setup-context"
+import { usePageLeave } from "@/lib/use-page-leave"
 import type { PageProps } from "@/pages"
 import { validOwner, validPath, type Profile, type Key } from "./keys/data"
 import { resources } from "./keys/resources"
@@ -22,12 +24,17 @@ import { switchSetupTab, useSetupChoice } from "./reference/navigation"
 import { detectOS, osToPlatform, type OS } from "./reference/os-icons"
 import { useCliManifest } from "@/lib/cli-manifest"
 import { chooseClient, preferencesFrom, settings, setupQuery, success, validUsage, type ClaudeTiers, type Path, type Preferences, type Usage } from "./tools/presets"
-import { useIssuedKeys } from "./tools/issued-keys"
+import type { Computers } from "./tools/installer"
+import { useIssuedKeys, type IssuedKeys } from "./tools/issued-keys"
 import { Setup } from "./tools/manual"
 import { groupedKeyOptions, type KeyOptionItem } from "./usage/data"
 
 type ListedKey = Pick<Key, "id" | "name" | "prefix" | "expires_at">
-const validKeys = (data: { keys: ListedKey[] }) => Array.isArray(data?.keys) && data.keys.every((k) =>
+type Listing = { keys: ListedKey[]; cli_computers?: number }
+// Absent when the gateway cannot tell, which is not the same as none.
+const signedInComputers = (data?: Listing) =>
+  Number.isSafeInteger(data?.cli_computers) && data!.cli_computers! >= 0 ? data!.cli_computers : undefined
+const validKeys = (data: Listing) => Array.isArray(data?.keys) && data.keys.every((k) =>
   validPath(k?.id) && (k.name === undefined || typeof k.name === "string") &&
   (k.prefix === undefined || typeof k.prefix === "string") &&
   (k.expires_at == null || Number.isFinite(Date.parse(k.expires_at))))
@@ -85,21 +92,32 @@ function ClaudeTierPanel({
   )
 }
 
-type ClientSetupProps = { base: string; models: Model[]; hash: string; user?: string; keyChoices?: KeyOptionItem[]; hasExistingKey?: boolean; keyUnknown?: boolean; onKeyCreated?: () => void; onVerified?: () => void }
-export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingKey = false, keyUnknown, onKeyCreated, onVerified }: ClientSetupProps) {
+// Addresses an administrator who can add a model on the Providers page.
+function AdminUnsupported({ client, protocol }: { client: string; protocol: string }) {
+  const { t } = useI18n()
+  const page = t("nav.vendors")
+  // Split on the page placeholder so the page name stays a real link.
+  const parts = t("tools.unsupportedAdmin", client, protocol, "\u0000").split("\u0000")
+  return <>{parts.map((part, i) => <Fragment key={i}>{i > 0 && <a href="/vendors" className={INLINE_LINK}>{page}</a>}{part}</Fragment>)}</>
+}
+
+type ClientSetupProps = { base: string; models: Model[]; hash: string; user?: string; keyChoices?: KeyOptionItem[]; hasExistingKey?: boolean; keyUnknown?: boolean; computers?: Computers; issued?: IssuedKeys; canAdminister?: boolean; onKeyCreated?: () => void; onVerified?: () => void }
+export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingKey = false, keyUnknown, computers, issued: pageKeys, canAdminister = false, onKeyCreated, onVerified }: ClientSetupProps) {
   const { t } = useI18n()
   const query = new URLSearchParams(hash.split("?")[1])
-  const [handoffCopied] = useState(() => query.get("handoff") === "copied")
+  // Set by the page that allowed a sign-in. A reload does not start the check again.
+  const [signedIn] = useState(() => query.get("check") === "1")
   useEffect(() => {
-    if (!handoffCopied || !window.history?.replaceState || !window.location?.href) return
+    if (!signedIn || !window.history?.replaceState || !window.location?.href) return
     const url = new URL(window.location.href)
-    if (!url.searchParams.has("handoff")) return
-    url.searchParams.delete("handoff")
+    if (!url.searchParams.has("check")) return
+    url.searchParams.delete("check")
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash)
-  }, [handoffCopied])
+  }, [signedIn])
   const history = usePortal<{ recent: Usage[] }>("/portal/api/usage?n=50", 0, validUsage)
   const manifest = useCliManifest()
-  const issued = useIssuedKeys()
+  const ownKeys = useIssuedKeys()
+  const issued = pageKeys ?? ownKeys
   const [chosen, choose] = useState<SetupClient>()
   const [saved, save] = useState<Partial<Record<SetupClient, Preferences>>>({})
   const recent = history.data?.recent ?? []
@@ -121,6 +139,7 @@ export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingK
     history.reload()
     // The installer can issue its own key. A local copy already refreshed the list.
     if (path !== "manual") onVerified?.()
+    else issued.markUsed(client)
   }
   const persistContext = (nextClient: SetupClient, nextPrefs: Preferences, nextModel?: string) => {
     saveSetupContext(new URLSearchParams(setupQuery(nextClient, {
@@ -205,10 +224,11 @@ export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingK
           seen={seen}
           onCopyContext={() => persistContext(client, prefs, model)}
           manifest={manifest}
+          computers={computers}
           keyChoices={keyChoices}
           hasExistingKey={hasExistingKey}
           keyUnknown={keyUnknown}
-          handoffCopied={handoffCopied}
+          autoCheck={signedIn && !chosen}
           onKeyCreated={onKeyCreated}
           issued={issued}
         />
@@ -223,7 +243,13 @@ export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingK
           )}
           <Button variant="link" className="px-0" asChild><a href="/connect">{t("reference.models")}</a></Button>
         </div>
-      ) : <p className="border-t pt-4">{t("tools.unsupported", names[client], protocols[required[client]].name)}</p>}
+      ) : (
+        <p className="border-t pt-4">
+          {canAdminister
+            ? <AdminUnsupported client={names[client]} protocol={protocols[required[client]].name} />
+            : t("tools.unsupported", names[client], protocols[required[client]].name)}
+        </p>
+      )}
     </section>
   )
 }
@@ -239,12 +265,14 @@ export default function ToolsPage({ hash }: PageProps) {
   const [keyRefresh, setKeyRefresh] = useState(0)
   // The shell already holds this profile. Show the MCP and skills tab only when the
   // installation serves them and at least one is available to this member.
-  const mcpProfile = usePortal<Profile & { capability_hub?: boolean }>("/portal/api/me", 0, validOwner)
+  const mcpProfile = usePortal<Profile & { capability_hub?: boolean; can_administer?: boolean }>("/portal/api/me", 0, validOwner)
   const hub = mcpProfile.data?.capability_hub === true && !!resources(mcpProfile.data.capabilities)?.length
+  // A personal key keeps its owner's role for data calls but cannot administer.
+  const canAdminister = mcpProfile.data?.can_administer === true
   const tab = chosen === "mcp" && mcpProfile.data && !hub ? "wizard" : chosen
   const bearer = hasPortalKey()
   const now = useNow()
-  const keys = usePortal<{ keys: ListedKey[] }>(bearer || tab !== "wizard" ? null : "/portal/api/keys", 0, validKeys)
+  const keys = usePortal<Listing>(bearer || tab !== "wizard" ? null : "/portal/api/keys", 0, validKeys)
   const { reload: reloadKeys } = keys
   useEffect(() => {
     if (keyRefresh > 0 && !bearer && tab === "wizard") reloadKeys()
@@ -256,8 +284,19 @@ export default function ToolsPage({ hash }: PageProps) {
     : active
   const keyChoices = groupedKeyOptions(listed, [], "", t("usage.key_unnamed")).active
   const hasExistingKey = bearer || keyCreated || !!active?.length
+  const listing = useLastGood(keys)
+  const computers = { count: signedInComputers(listing), loading: keys.loading && !listing }
+  // The sidebar has this link too, but a phone hides it from somebody who starts here.
+  const [newcomer, setNewcomer] = useState<boolean>()
+  if (newcomer === undefined && listing) setNewcomer(!listing.keys.length)
+  const user = mcpProfile.data?.principal.user
+  const issued = useIssuedKeys({ user })
+  const [editingTool, setEditingTool] = useState(false)
+  // With a draft open the panel asks about both losses, in either order of arrival.
+  usePageLeave("member-connect", issued.unsaved && !editingTool ? go => { if (window.confirm(t("tools.leaveKey"))) go() } : undefined)
   return (
-    <PortalPage ref={scroller} title={t("nav.member-connect")} testId="tools-page">
+    <PortalPage ref={scroller} title={t("nav.member-connect")} testId="tools-page"
+      actions={newcomer && <Button asChild variant="link" className="px-0"><a href="/connect">{t("tools.modelsFirst")}</a></Button>}>
       <PortalTabs
         tabs={[
           { id: "wizard", label: t("tools.tab_wizard") },
@@ -280,6 +319,7 @@ export default function ToolsPage({ hash }: PageProps) {
             scroller={scroller}
             profile={mcpProfile.data}
             refresh={mcpProfile.reload}
+            wizard={{ count: issued.unsavedCount, pending: issued.pending, onDraft: setEditingTool }}
             showEmpty
           />
         )
@@ -295,10 +335,13 @@ export default function ToolsPage({ hash }: PageProps) {
                 hash={hash}
                 base={base}
                 models={models}
-                user={mcpProfile.data?.principal.user}
+                user={user}
+                issued={issued}
+                computers={computers}
                 keyChoices={keyChoices}
                 hasExistingKey={hasExistingKey}
                 keyUnknown={!hasExistingKey && (!!keys.error || keys.loading)}
+                canAdminister={canAdminister}
                 onKeyCreated={() => {
                   setKeyCreated(true)
                   setKeyRefresh((n) => n + 1)

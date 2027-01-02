@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const (
@@ -48,7 +48,7 @@ func limitsFixture(t *testing.T) *env {
 func limitsRequest(t *testing.T, e *env, method, path, user, key, body string, want int) *httptest.ResponseRecorder {
 	t.Helper()
 	w := limitsResponse(e, method, path, user, key, body)
-	if w.Code != want || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != want || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("%s %s: got %d, want %d with request ID: %s", method, path, w.Code, want, w.Body)
 	}
 	return w
@@ -69,7 +69,7 @@ func limitsResponse(e *env, method, path, user, key, body string) *httptest.Resp
 		r.Header.Set("Authorization", "Bearer "+key)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }
@@ -95,7 +95,7 @@ func TestLimitsStaleRevisionDoesNotWriteOrAudit(t *testing.T) {
 				response *httptest.ResponseRecorder
 				count    int
 			}{{saved, 1}, {stale, 0}} {
-				events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: check.response.Header().Get("X-Portico-Request-Id")})
+				events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: check.response.Header().Get("X-Tollarch-Request-Id")})
 				if err != nil || len(events) != check.count || len(events) == 1 &&
 					(events[0].Actor != "alice" || events[0].Action != "quota.settings.update" || events[0].TargetID == "") {
 					t.Fatalf("audit: %+v, %v", events, err)
@@ -370,7 +370,7 @@ func TestLimitsRechecksStandbyAfterAdminLowersOrAddsLimit(t *testing.T) {
 				r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Replace(limitsChat, "mock/echo", "echo", 1))).WithContext(ctx)
 				r.Header.Set("Authorization", "Bearer kb")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				done <- w
 			}()
 			select {
@@ -432,7 +432,7 @@ func TestLimitsInvalidWritesDoNotEchoInput(t *testing.T) {
 			if strings.Contains(w.Body.String(), tc.private) {
 				t.Fatalf("validation echoed input: %s", w.Body)
 			}
-			events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+			events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 			if err != nil || len(events) != 0 {
 				t.Fatalf("invalid write was audited: %+v, %v", events, err)
 			}
@@ -666,7 +666,7 @@ func TestQuotaExemptFallbackDoesNotMixLedgerPolicies(t *testing.T) {
 
 func limitsLedgerEvent(t *testing.T, e *env, response *httptest.ResponseRecorder) meter.LedgerEvent {
 	t.Helper()
-	rows, err := e.g.Ledger.QueryHistory(context.Background(), meter.UsageFilter{RequestID: response.Header().Get("X-Portico-Request-Id")})
+	rows, err := e.g.Ledger.QueryHistory(context.Background(), meter.UsageFilter{RequestID: response.Header().Get("X-Tollarch-Request-Id")})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("expected one ledger row: %+v, %v", rows, err)
 	}
@@ -776,7 +776,7 @@ func startPoolLimitCall(t *testing.T, e *env, entered <-chan struct{}) <-chan *h
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Replace(limitsChat, "mock/echo", "managed/pool", 1))).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		done <- w
 	}()
 	select {
@@ -804,7 +804,7 @@ func TestModelExemptionAPIRejectsUnknownTargetsAndInvalidWrites(t *testing.T) {
 	for _, body := range []string{`{"revision":0}`, `{"revision":0,"quota_exempt":null}`, `{"revision":0,"quota_exempt":"private-field"}`, `{"revision":0,"quota_exempt":true,"private-field":true}`, `{"revision":0,"quota_exempt":true} "private-field"`, `{"revision":-1,"quota_exempt":true}`} {
 		w := limitsRequest(t, e, "PUT", limitsModel, "alice", "", body, 400)
 		readActionable(t, w, 400, "invalid_request")
-		events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+		events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 		if strings.Contains(w.Body.String(), "private-field") || err != nil || len(events) != 0 {
 			t.Fatalf("invalid write leaked input or audit: %s %+v %v", w.Body, events, err)
 		}
@@ -816,7 +816,7 @@ func TestModelExemptionAuditRecordsTargetAndValue(t *testing.T) {
 	e := limitsFixture(t)
 	for revision, value := range []bool{true, false} {
 		w := limitsRequest(t, e, "PUT", limitsModel, "alice", "", fmt.Sprintf(`{"revision":%d,"quota_exempt":%t}`, revision, value), 200)
-		events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+		events, err := e.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 		if err != nil || len(events) != 1 {
 			t.Fatalf("expected one audit: %+v %v", events, err)
 		}
@@ -938,7 +938,7 @@ func TestModelExemptionNeverSharesRowAcrossModels(t *testing.T) {
 	limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":1000000}]}`, 200)
 	limitsRequest(t, e, "PUT", "/admin/api/limits/models/mockb/echo", "alice", "", `{"revision":0,"quota_exempt":true}`, 200)
 	w := limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", strings.Replace(limitsChat, "mock/echo", "echo", 1))
-	if w.Code == 200 || hits.Load() != 1 || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code == 200 || hits.Load() != 1 || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("exempt standby of another model shared the held row: %d hits=%d %s", w.Code, hits.Load(), w.Body)
 	}
 	row := limitsLedgerEvent(t, e, w)
@@ -1016,8 +1016,8 @@ func TestQuotaHoldsListAndManualRelease(t *testing.T) {
 		cross.AddCookie(cookie)
 	}
 	crossed := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(crossed, cross)
-	if crossed.Code != 403 || crossed.Header().Get("X-Portico-Request-Id") == "" || len(holdAuditEvents(t, e)) != 0 || len(readHolds(t, e)) != 1 {
+	e.requestHandler().ServeHTTP(crossed, cross)
+	if crossed.Code != 403 || crossed.Header().Get("X-Tollarch-Request-Id") == "" || len(holdAuditEvents(t, e)) != 0 || len(readHolds(t, e)) != 1 {
 		t.Fatalf("cross-origin release was not refused cleanly: %d %s", crossed.Code, crossed.Body)
 	}
 	w := limitsRequest(t, e, "DELETE", limitsHolds+"/hold-bob", "alice", "", "", 200)
@@ -1026,7 +1026,7 @@ func TestQuotaHoldsListAndManualRelease(t *testing.T) {
 	}
 	events := holdAuditEvents(t, e)
 	if len(events) != 1 || events[0].TargetKind != "member" || events[0].TargetID != "bob" || events[0].Summary != "request_id=hold-bob" ||
-		events[0].RequestID != w.Header().Get("X-Portico-Request-Id") || !slices.Equal(events[0].ChangedFields, []string{"holds"}) ||
+		events[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") || !slices.Equal(events[0].ChangedFields, []string{"holds"}) ||
 		events[0].Actor != "alice" || events[0].AuthMethod != "oidc_session" {
 		t.Fatalf("release audit: %+v", events)
 	}
@@ -1094,8 +1094,8 @@ func TestReleasedHoldStopsStandbyAndSettlesInFlightSpend(t *testing.T) {
 			close(release)
 			w := <-done
 			e.g.Bus.Wait()
-			if w.Code != tc.status || w.Header().Get("X-Portico-Request-Id") != id || primary.Load() != 1 || standby.Load() != 0 {
-				t.Fatalf("after release: status=%d id=%q primary=%d standby=%d: %s", w.Code, w.Header().Get("X-Portico-Request-Id"), primary.Load(), standby.Load(), w.Body)
+			if w.Code != tc.status || w.Header().Get("X-Tollarch-Request-Id") != id || primary.Load() != 1 || standby.Load() != 0 {
+				t.Fatalf("after release: status=%d id=%q primary=%d standby=%d: %s", w.Code, w.Header().Get("X-Tollarch-Request-Id"), primary.Load(), standby.Load(), w.Body)
 			}
 			row := limitsLedgerEvent(t, e, w)
 			lim := readLimitsMember(t, e, "kb", "").Limits[0]

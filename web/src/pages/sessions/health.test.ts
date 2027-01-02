@@ -67,7 +67,7 @@ describe("session health", () => {
     expect(render({ ...degraded, cache_health_reason: "sudden_drop" })).toContain("Cache hit rate dropped")
     const timeline = render({ ...degraded, cache_health_reason: "low_hit_rate", cache_warning_since: 5 }, [step])
     expect(timeline).toContain("Low cache hit rate since step 5")
-    expect(timeline).not.toMatch(/coverage|Denied · 0|Retries · 0|Backup switches · 0/)
+    expect(timeline).not.toMatch(/coverage|Refused · 0|Retries · 0|Backup switches · 0/)
   })
 
   it("uses each step's evidence without copying the latest threshold onto past or unknown models", () => {

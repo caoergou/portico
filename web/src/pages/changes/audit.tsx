@@ -34,14 +34,6 @@ export type AuditFilters = {
   page: number
 }
 
-export const defaultAuditFilters: AuditFilters = {
-  search: "",
-  action: "",
-  targetKind: "",
-  period: "all",
-  page: 0,
-}
-
 type Translate = ReturnType<typeof useI18n>["t"]
 type LabelGroup = "action" | "kind" | "field" | "method" | "failure"
 
@@ -212,7 +204,7 @@ export function looksLikeInternalId(raw: string): boolean {
 // Defensive redaction so no full API key or bearer secret can ever reach screen.
 function redactSecret(raw: string): string {
   return raw
-    .replace(/\b(ptc_[a-zA-Z0-9_-]{8})[a-zA-Z0-9_-]{8,}\b/g, "$1…")
+    .replace(/\b((?:tla|ptc)_[a-zA-Z0-9_-]{8})[a-zA-Z0-9_-]{8,}\b/g, "$1…")
     .replace(/\b(sk-(?:[a-zA-Z0-9_-]{6}))[a-zA-Z0-9_-]{10,}\b/g, "$1…")
 }
 

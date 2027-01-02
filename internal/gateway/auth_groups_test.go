@@ -20,14 +20,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestGatewayOIDCGroupLogin(t *testing.T) {
 	e := setup(t)
 	t.Cleanup(func() { _ = e.g.Access.Close() })
-	state := filepath.Join(t.TempDir(), "portico.db")
+	state := filepath.Join(t.TempDir(), "tollarch.db")
 	if err := e.g.Access.UseStore(state); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestGatewayOIDCGroupLogin(t *testing.T) {
 	mgr, sign := groupLoginIDP(t, e.g.Cfg.PublicURL, e.g.Cfg.OIDC.UserClaim)
 	mgr.UseSessions(e.g.Access.SQLiteStore().Session)
 	e.g.Auth = mgr
-	handler := e.g.Handler()
+	handler := e.requestHandler()
 
 	login := func(t *testing.T, groups any, present bool) *http.Cookie {
 		t.Helper()
@@ -53,11 +53,11 @@ func TestGatewayOIDCGroupLogin(t *testing.T) {
 		r.AddCookie(w.Result().Cookies()[0])
 		w = httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
-		if w.Code != http.StatusFound || w.Header().Get("X-Portico-Request-Id") == "" {
+		if w.Code != http.StatusFound || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("unexpected callback response: %d", w.Code)
 		}
 		for _, c := range w.Result().Cookies() {
-			if c.Name == "portico_session" && c.Value != "" {
+			if c.Name == "tollarch_session" && c.Value != "" {
 				return c
 			}
 		}
@@ -190,7 +190,7 @@ func TestGatewayOIDCGroupCallbackRequestID(t *testing.T) {
 	g := &Gateway{Auth: mgr, Cfg: &config.Config{}}
 	w := httptest.NewRecorder()
 	g.handleCallback(w, httptest.NewRequest(http.MethodGet, "/auth/callback?code=FAKE-TEST-MARKER", nil))
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code != http.StatusUnauthorized || id == "" || !strings.Contains(logs.String(), "request_id="+id) {
 		t.Fatalf("OIDC callback failure: status=%d, correlated request ID missing", w.Code)
 	}
@@ -228,12 +228,12 @@ func groupLoginIDP(t *testing.T, portal, userClaim string) (*auth.Manager, func(
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "FAKE-TEST-MARKER", "id_token": token.Load().(string)})
 	})
-	mgr, err := auth.New(context.Background(), auth.Config{Issuer: issuer, ClientID: "portico", ClientSecret: "FAKE-TEST-MARKER", SessionSecret: strings.Repeat("FAKE-TEST-MARKER", 3), PublicURL: portal, GroupsClaim: "groups", UserClaim: userClaim})
+	mgr, err := auth.New(context.Background(), auth.Config{Issuer: issuer, ClientID: "tollarch", ClientSecret: "FAKE-TEST-MARKER", SessionSecret: strings.Repeat("FAKE-TEST-MARKER", 3), PublicURL: portal, GroupsClaim: "groups", UserClaim: userClaim})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return mgr, func(nonce string, groups any, present bool) {
-		payload := map[string]any{"iss": issuer, "aud": "portico", "sub": "fixture-subject", "en_name": "fixture-member", "nonce": nonce, "exp": time.Now().Add(time.Minute).Unix()}
+		payload := map[string]any{"iss": issuer, "aud": "tollarch", "sub": "fixture-subject", "en_name": "fixture-member", "nonce": nonce, "exp": time.Now().Add(time.Minute).Unix()}
 		if present {
 			payload["groups"] = groups
 		}

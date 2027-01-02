@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type memberUsageFilter struct {
@@ -20,7 +20,7 @@ type memberUsageFilter struct {
 	model     string
 	client    string
 	status    string // "", "ok", "error", "denied", "pending", "unknown", "failed"
-	cost      string // "" or costUncounted, which the number beside a limit opens
+	cost      string // "", costEstimated or costUncounted
 	search    string
 	sortBy    string // "time", "cost", "duration"
 	dir       string // "desc", "asc"
@@ -37,6 +37,7 @@ type memberUsageSummary struct {
 	Unsuccessful      int                `json:"unsuccessful"`
 	Cost              map[string]float64 `json:"cost"`
 	PendingCostRows   int                `json:"pending_cost_rows"`
+	EstimatedRequests int                `json:"estimated_requests,omitempty"`
 	UnknownSearchFees int                `json:"unknown_search_fees,omitempty"`
 	UnpricedRows      int                `json:"unpriced_rows"`
 	Tokens            *int64             `json:"tokens,omitempty"`
@@ -52,6 +53,7 @@ type memberUsageBucket struct {
 	Errors            int                `json:"errors"`
 	Cost              map[string]float64 `json:"cost"`
 	PendingCostRows   int                `json:"pending_cost_rows"`
+	EstimatedRequests int                `json:"estimated_requests,omitempty"`
 	UnknownSearchFees int                `json:"unknown_search_fees,omitempty"`
 	UnpricedRows      int                `json:"unpriced_rows"`
 	Tokens            *int64             `json:"tokens,omitempty"`
@@ -120,8 +122,8 @@ func parseMemberUsageFilter(r *http.Request, user string) (memberUsageFilter, er
 	default:
 		return f, badRequestError{hint: "Send status as ok, error, denied, pending, unknown or failed.", param: "status"}
 	}
-	if f.cost = q.Get("cost"); f.cost != "" && f.cost != costUncounted {
-		return f, badRequestError{hint: "Send cost as uncounted.", param: "cost"}
+	if f.cost = q.Get("cost"); f.cost != "" && f.cost != costUncounted && f.cost != costEstimated {
+		return f, badRequestError{hint: "Send cost as estimated or uncounted.", param: "cost"}
 	}
 	switch f.sortBy {
 	case "", "time":
@@ -267,7 +269,7 @@ func memberUsageRowFromMeter(row meter.Row) memberUsageRow {
 	}
 	return memberUsageRow{
 		Time: row.Time, RequestID: row.RequestID, User: row.User, Key: row.Key, KeyID: row.KeyID, Client: row.Client, Capability: row.MemberCapability(),
-		RequestedModel: row.RequestedModel, IsSlot: row.SlotRevision > 0, Status: row.Status, LatencyMS: row.LatencyMS, Dims: dims, Cost: rowCost, CostPending: pending,
+		RequestedModel: row.RequestedModel, IsSlot: row.SlotRevision > 0, Status: row.Status, LatencyMS: row.LatencyMS, Dims: dims, Cost: rowCost, CostPending: pending, CostEstimated: row.CostEstimated && charge == "",
 		Charge: charge,
 		Reason: memberReasonForRow(row), memberUsageFacts: usageFacts(row, charge),
 	}
@@ -358,7 +360,7 @@ func (g *Gateway) queryMemberUsage(ctx context.Context, f memberUsageFilter) (me
 		if f.client != "" && r.Client != f.client {
 			return
 		}
-		if !f.matchesStatus(r) || f.cost == costUncounted && !missingFromLimits(r, costVerdict(r)) {
+		if !f.matchesStatus(r) || f.cost != "" && !hasCost(f.cost, r, costVerdict(r)) {
 			return
 		}
 		if f.search != "" {
@@ -381,6 +383,7 @@ func (g *Gateway) queryMemberUsage(ctx context.Context, f memberUsageFilter) (me
 			summary.Cost[cur] += v
 		}
 		summary.PendingCostRows += cost.PendingCostRows
+		summary.EstimatedRequests += cost.EstimatedRequests
 		missingSearch := memberCharge(r) == chargeSearchFee
 		if missingSearch {
 			summary.UnknownSearchFees++
@@ -403,6 +406,7 @@ func (g *Gateway) queryMemberUsage(ctx context.Context, f memberUsageFilter) (me
 				b.Cost[cur] += v
 			}
 			b.PendingCostRows += cost.PendingCostRows
+			b.EstimatedRequests += cost.EstimatedRequests
 			if missingSearch {
 				b.UnknownSearchFees++
 			}

@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // ProxyAnthropic passes an Anthropic Messages request through to an upstream
@@ -103,6 +103,7 @@ func readMessagesStream(r io.Reader, emit func(messageEvent, []byte) error) (pri
 func readMessagesStreamWithReport(r io.Reader, report *Exchange, emit func(messageEvent, []byte) error) (pricing.Usage, error) {
 	var usage anthropicUsage
 	err := readSSE(r, maxMessagesSSEFrameBytes, func(data, frame []byte) (bool, error) {
+		report.observeStreamReceipt(ProtocolMessages, data)
 		var e messageEvent
 		if len(data) > 0 {
 			if err := json.Unmarshal(data, &e); err != nil || e.Type == "" {
@@ -439,7 +440,7 @@ func filterCountTokensBetaHeader(raw string) string {
 }
 
 // ProxyAnthropicCountTokens forwards an Anthropic /v1/messages/count_tokens
-// request through Portico's credentialed egress choke point (DoChannelRequest),
+// request through Tollarch's credentialed egress choke point (DoChannelRequest),
 // allowlisting safe top-level fields and rewriting the target model.
 // A failure's usage is evidence of acceptance, separate from the requested count.
 func ProxyAnthropicCountTokens(ctx context.Context, m *manifest.Manifest, upstreamModel string, body map[string]any, headers http.Header) (int64, pricing.Usage, http.Header, int, error) {

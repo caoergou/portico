@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // What the gateway decides about a limit, or about a member as a whole.
@@ -306,6 +306,19 @@ func (s savedSettings) ReadSetting(_ context.Context, kind, target string, value
 		return 0, nil
 	}
 	return found.revision, json.Unmarshal([]byte(found.raw), value)
+}
+
+func (s savedSettings) ReadSettings(_ context.Context, keys []access.QuotaSettingKey) (map[access.QuotaSettingKey]access.QuotaSettingRow, error) {
+	out := make(map[access.QuotaSettingKey]access.QuotaSettingRow, len(keys))
+	for _, k := range keys {
+		if k.Kind == "_watermark" {
+			continue
+		}
+		if found, ok := s.values[savedSettingKey{k.Kind, k.Target}]; ok {
+			out[k] = access.QuotaSettingRow{Raw: found.raw, Revision: found.revision}
+		}
+	}
+	return out, nil
 }
 
 func readSavedSettings(ctx context.Context, tx access.QuotaTx) (map[savedSettingKey]savedSetting, error) {

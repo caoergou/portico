@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // connectionSyncInterval is the daily background directory refresh cadence.
@@ -247,6 +247,7 @@ func (g *Gateway) persistSyncState(ctx context.Context, connID string, revision 
 	// Prices in the list apply to the next request, so both views change together.
 	conns := slices.Clone(g.channels.connections)
 	conns[idx].SyncState = state
+	conns[idx].syncStateRaw = nil
 	rows, err := projectChannels(conns, g.channels.proxies)
 	if err != nil {
 		return err
@@ -260,7 +261,7 @@ func (g *Gateway) persistSyncState(ctx context.Context, connID string, revision 
 	}
 	state.raw = raw
 	if repo := g.configRepo(); repo != nil {
-		applied, err := repo.UpdateChannelSyncState(ctx, connID, revision, raw, ev, snapshotText(current.SyncState))
+		applied, err := repo.UpdateChannelSyncState(ctx, connID, revision, raw, ev, current.storedSyncState())
 		if err != nil {
 			return err
 		}

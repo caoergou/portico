@@ -1,4 +1,5 @@
 import { editableRate } from "../models/validation"
+import { groupLabel } from "../overview/overview-data"
 import { displayCurrency, inCurrency } from "@/lib/currency"
 import { pricePair } from "@/lib/model-price"
 export {
@@ -28,7 +29,26 @@ export {
   type PasteResult,
 } from "./paste-parsers"
 import { endpoint, validModel, validKey, credentialAllowed, serviceAccountAddress, iamAddress } from "./paste-parsers"
-import { type Account, type BillingMode, type Directory, type Form, type Model, type Preset, type Rate, type ResolvedPrice, type Route } from "./contract"
+import { type Account, type BillingMode, type Directory, type Entitlements, type Form, type Model, type OfficialTerms, type Preset, type Rate, type ResolvedPrice, type Route } from "./contract"
+
+/** The label shown for a group in the vendor forms; the built-in default group uses its localized name. */
+export function vendorGroupLabel(name: string, adminLabel: string, defaultLabel: string) {
+  return name === "selfhost" ? defaultLabel : groupLabel(name, adminLabel)
+}
+
+/** Groups preselected on a new account: the configured default groups, or the built-in default group for selfhost. */
+export function vendorGroupDefaults(entitlements: Pick<Entitlements, "groups" | "default_groups">, account?: Account) {
+  const configured = account ? account.default_groups ?? [] : entitlements.default_groups ?? []
+  if (configured.length || account) return configured
+  return entitlements.groups.some(g => !g.admin && g.name === "selfhost") ? ["selfhost"] : []
+}
+
+/** Every group a provider may be opened to, including the built-in default group. */
+export function vendorGroupChoices(entitlements: Pick<Entitlements, "groups" | "default_groups">, account?: Account) {
+  const choices = new Set(entitlements.groups.filter(g => !g.admin).map(g => g.name))
+  for (const name of vendorGroupDefaults(entitlements, account)) choices.add(name)
+  return [...choices]
+}
 
 export function suggested(preset?: Preset) {
   return [...new Set(preset?.deployments.map(item => item.model))].slice(0, 5)
@@ -80,14 +100,32 @@ export function formatCostFactorInput(bps?: number | null): string {
   return (bps / 10000).toFixed(4).replace(/\.?0+$/, "")
 }
 
-export function parseBillingPolicy(form: FormData, saved?: Account): {
-  billing_mode?: BillingMode
-  cost_factor_bps?: number
-  preferred_currency?: string
-} {
+/** A decimal as an integer of its last place, or undefined when it is not one. */
+function fixed(raw: string, places: number) {
+  const [, units, fraction = ""] = /^(\d+)(?:\.(\d+))?$/.exec(raw.trim()) ?? []
+  if (units === undefined || fraction.length > places) return
+  const value = Number(units + fraction.padEnd(places, "0"))
+  return Number.isSafeInteger(value) ? value : undefined
+}
+
+/** The terms of an account that charges official prices. Undefined while a number
+ * is missing or malformed: none of them has a default. */
+export function officialTerms(factor: string, currency: string, rate: string) {
+  const cost_factor_bps = fixed(factor, 4)
+  const rate_micros = currency === "USD" ? 1_000_000 : fixed(rate, 6)
+  if (!cost_factor_bps || cost_factor_bps > 1_000_000 || !/^[A-Z]{3}$/.test(currency) || !rate_micros || rate_micros > 1e12) return
+  return { cost_factor_bps, official_pricing: { currency, rate_micros } }
+}
+
+export const sameTerms = (a?: OfficialTerms | null, b?: OfficialTerms | null) =>
+  a?.currency === b?.currency && a?.rate_micros === b?.rate_micros
+
+export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft, "billing_mode" | "cost_factor_bps" | "preferred_currency" | "official_pricing"> {
   const rawMode = String(form.get("billing_mode") ?? "").trim() || "paygo"
   if (rawMode !== "paygo" && rawMode !== "subscription_quota" && rawMode !== "free_pool") throw new Error()
   const rawFactor = String(form.get("cost_factor") ?? "").trim()
+  // Without the official prices an empty multiplier means 1. With them it has to be stated.
+  if (form.has("official_pricing") && !officialTerms(rawFactor, "USD", "")) throw new OfficialPricingError("officialMultiplierMissing")
   let bps: number | undefined
   if (rawFactor) {
     if (!/^\d+(?:\.\d{1,4})?$/.test(rawFactor)) throw new Error()
@@ -99,7 +137,7 @@ export function parseBillingPolicy(form: FormData, saved?: Account): {
   const rawPref = String(form.get("preferred_currency") ?? "").trim().toUpperCase()
   if (rawPref && !/^[A-Z]{3}$/.test(rawPref)) throw new Error()
 
-  const out: { billing_mode?: BillingMode; cost_factor_bps?: number; preferred_currency?: string } = {}
+  const out: ReturnType<typeof parseBillingPolicy> = {}
   const priorMode = (saved?.billing_mode ?? "").trim()
   if (rawMode !== "paygo" || (priorMode && priorMode !== "paygo")) {
     out.billing_mode = rawMode
@@ -116,7 +154,22 @@ export function parseBillingPolicy(form: FormData, saved?: Account): {
   } else if (priorPref) {
     out.preferred_currency = ""
   }
+  if (form.has("official_pricing")) {
+    const terms = officialTerms(rawFactor, String(form.get("official_currency") ?? ""), String(form.get("official_rate") ?? ""))
+    if (!terms) throw new OfficialPricingError("invalidOfficialPricing")
+    Object.assign(out, terms)
+  } else if (saved?.official_pricing && form.has("official_pricing_shown")) {
+    out.official_pricing = null
+  }
   return out
+}
+
+export class OfficialPricingError extends Error {
+  readonly key: "officialMultiplierMissing" | "invalidOfficialPricing"
+  constructor(key: OfficialPricingError["key"]) {
+    super(key)
+    this.key = key
+  }
 }
 
 export function catalogRate(model: Model): Rate {
@@ -136,15 +189,22 @@ export function catalogRate(model: Model): Rate {
 export function suggestedRate(model: Model): Rate | undefined {
   const src = model.suggested_rate_card
   if (!src || src.input_microdollars_per_1m == null || src.output_microdollars_per_1m == null) return undefined
+  if (src.currency != null && typeof src.currency !== "string") return undefined
+  if (src.tiers != null && !Array.isArray(src.tiers)) return undefined
   const cur = src.currency?.trim().toUpperCase() || "USD"
   if (!/^[A-Z]{3}$/.test(cur)) return undefined
   const rate: Rate = {
     currency: cur,
     input_microdollars_per_1m: src.input_microdollars_per_1m,
     output_microdollars_per_1m: src.output_microdollars_per_1m,
+    ...(src.cache_read_microdollars_per_1m != null && { cache_read_microdollars_per_1m: src.cache_read_microdollars_per_1m }),
+    ...(src.cache_write_microdollars_per_1m != null && { cache_write_microdollars_per_1m: src.cache_write_microdollars_per_1m }),
+    ...(src.tiers != null && { tiers: src.tiers.map(tier => ({ ...tier })) }),
+    ...(src.explicit_cache_read_microdollars_per_1m != null && { explicit_cache_read_microdollars_per_1m: src.explicit_cache_read_microdollars_per_1m }),
+    ...(src.cache_write_1h_microdollars_per_1m != null && { cache_write_1h_microdollars_per_1m: src.cache_write_1h_microdollars_per_1m }),
+    ...(src.explicit_cache_read_bps != null && { explicit_cache_read_bps: src.explicit_cache_read_bps }),
+    ...(src.cache_write_1h_bps != null && { cache_write_1h_bps: src.cache_write_1h_bps }),
   }
-  if (src.cache_read_microdollars_per_1m != null) rate.cache_read_microdollars_per_1m = src.cache_read_microdollars_per_1m
-  if (src.cache_write_microdollars_per_1m != null) rate.cache_write_microdollars_per_1m = src.cache_write_microdollars_per_1m
   return editableRate(rate) ? rate : undefined
 }
 
@@ -159,6 +219,21 @@ export function resolvedRate(price: ResolvedPrice | null | undefined): Rate {
   })
 }
 
+/** The terms of an account that charges official prices now. A plan has no price per request. */
+export const contractOf = (account?: { billing_mode?: string; official_pricing?: OfficialTerms }) =>
+  (account?.billing_mode || "paygo") === "paygo" ? account?.official_pricing : undefined
+
+/** A price as a form shows it, in the currency in which the typed amounts are saved and
+ * charged. That is the one of the contract, or of a price that a person typed before.
+ * At other accounts it is the display currency. */
+export function rateToEdit(rate: Rate, own: boolean, contract?: OfficialTerms): Rate {
+  if (!contract) return rateInDisplay(rate)
+  return own || rate.currency === contract.currency ? rate : { currency: contract.currency }
+}
+
+/** The default prices in use. Official prices replace them, as in the gateway. */
+export const defaultRate = (account: Pick<Account, "rate_card" | "official_pricing">) => account.official_pricing ? undefined : account.rate_card
+
 // The account's current default, when present, takes precedence over a
 // catalog preview when currencies match.
 export function accountRates(prices: Map<string, Rate>, defaults?: Rate) {
@@ -170,10 +245,13 @@ export function accountRates(prices: Map<string, Rate>, defaults?: Rate) {
     if (!editableRate(price)) throw new Error()
     const priceCurrency = price.currency?.trim().toUpperCase() || "USD"
     const rate: Rate = {
+      ...price,
       currency: priceCurrency,
       input_microdollars_per_1m: price.input_microdollars_per_1m,
       output_microdollars_per_1m: price.output_microdollars_per_1m,
     }
+    delete rate.cache_read_microdollars_per_1m
+    delete rate.cache_write_microdollars_per_1m
     if (priceCurrency === defaultCurrency) {
       if (defaults.cache_read_microdollars_per_1m != null) rate.cache_read_microdollars_per_1m = defaults.cache_read_microdollars_per_1m
       if (defaults.cache_write_microdollars_per_1m != null) rate.cache_write_microdollars_per_1m = defaults.cache_write_microdollars_per_1m
@@ -205,6 +283,8 @@ export function editRate(previous: Rate, input: string, output: string, currency
       currency: nextCurrency,
       input_microdollars_per_1m: updated.input_microdollars_per_1m,
       output_microdollars_per_1m: updated.output_microdollars_per_1m,
+      ...(previous.explicit_cache_read_bps != null && { explicit_cache_read_bps: previous.explicit_cache_read_bps }),
+      ...(previous.cache_write_1h_bps != null && { cache_write_1h_bps: previous.cache_write_1h_bps }),
     }
     if (cacheRead !== undefined && updated.cache_read_microdollars_per_1m != null) fresh.cache_read_microdollars_per_1m = updated.cache_read_microdollars_per_1m
     if (cacheWrite !== undefined && updated.cache_write_microdollars_per_1m != null) fresh.cache_write_microdollars_per_1m = updated.cache_write_microdollars_per_1m
@@ -233,12 +313,23 @@ export function rateInDisplay<R extends Rate>(r: R): R {
   const from = r.currency?.trim().toUpperCase() || "USD", to = displayCurrency()
   const per = inCurrency({ [from]: 1 }, to)[to]
   if (from === to || !per || !editableRate(r)) return r
-  const out: R = { ...r, currency: to }
+  const out: Rate = { ...r, currency: to }
   for (const [key] of rateFields) {
     const v = r[key]
     if (v != null) out[key] = Math.round(v * per)
   }
-  return out
+  if (r.explicit_cache_read_microdollars_per_1m != null) out.explicit_cache_read_microdollars_per_1m = Math.round(r.explicit_cache_read_microdollars_per_1m * per)
+  if (r.cache_write_1h_microdollars_per_1m != null) out.cache_write_1h_microdollars_per_1m = Math.round(r.cache_write_1h_microdollars_per_1m * per)
+  if (r.tiers) {
+    out.tiers = r.tiers.map(tier => ({
+      ...tier,
+      ...(tier.input_microdollars_per_1m != null && { input_microdollars_per_1m: Math.round(tier.input_microdollars_per_1m * per) }),
+      ...(tier.output_microdollars_per_1m != null && { output_microdollars_per_1m: Math.round(tier.output_microdollars_per_1m * per) }),
+      ...(tier.cache_read_microdollars_per_1m != null && { cache_read_microdollars_per_1m: Math.round(tier.cache_read_microdollars_per_1m * per) }),
+      ...(tier.cache_write_microdollars_per_1m != null && { cache_write_microdollars_per_1m: Math.round(tier.cache_write_microdollars_per_1m * per) }),
+    }))
+  }
+  return out as R
 }
 
 export function formatRatePair(t: Parameters<typeof pricePair>[0], r: Rate, type?: string) {
@@ -265,7 +356,16 @@ export type Draft = {
   name: string; base_url: string; provider?: string; credential_env: string; proxy: string
   default_groups: string[]; auto_sync: boolean; icon: string; weight: number; rate_card?: Rate
   billing_mode?: BillingMode; cost_factor_bps?: number; preferred_currency?: string
+  official_pricing?: OfficialTerms | null
 }
+
+const pricedBy = ["base_url", "provider", "credential_env", "billing_mode", "cost_factor_bps", "preferred_currency",
+  "official_pricing"] as const
+
+/** The part of a save that decides prices, as the gateway is asked for them before the
+ * save. It is taken from the same draft, so nothing can be sent that was not shown. */
+export const priceRequest = (saved: Account, draft: Draft) => JSON.stringify({ revision: saved.revision,
+  ...Object.fromEntries(pricedBy.map(key => [key, draft[key]])) })
 
 // Construct the write shape explicitly. Echoing the whole view would resend
 // the directory (up to 1,000 entries), masked hints and other read-only data.

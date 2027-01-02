@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/url"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // Permission to use one account does not imply interchangeability. Only a

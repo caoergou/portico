@@ -46,14 +46,15 @@ const (
 
 // Errors returned by admission, sink validation, and reader queries.
 var (
-	ErrBufferFull        = errors.New("archive: required tier buffer full")
-	ErrScopeFailClosed   = errors.New("archive: scope is fail-closed until recovery")
-	ErrInvalidPath       = errors.New("archive: invalid path segment")
-	ErrNotFound          = errors.New("archive: record not found")
-	ErrInvalidTier       = errors.New("archive: invalid tier")
-	ErrInvalidView       = errors.New("archive: invalid view")
-	ErrPrincipalRequired = errors.New("archive: principal scope is required")
-	ErrOverlapProtected  = errors.New("archive: directory must be separate from gateway data and keys directories")
+	ErrBufferFull           = errors.New("archive: required tier buffer full")
+	ErrScopeFailClosed      = errors.New("archive: scope is fail-closed until recovery")
+	ErrInvalidPath          = errors.New("archive: invalid path segment")
+	ErrNotFound             = errors.New("archive: record not found")
+	ErrInvalidTier          = errors.New("archive: invalid tier")
+	ErrInvalidView          = errors.New("archive: invalid view")
+	ErrPrincipalRequired    = errors.New("archive: principal scope is required")
+	ErrOverlapProtected     = errors.New("archive: directory must be separate from gateway data and keys directories")
+	ErrMissingSchemaVersion = errors.New("record has no schema_version")
 )
 
 // Message represents a single conversation turn in an archived call.
@@ -77,7 +78,7 @@ type Usage struct {
 	Known        bool `json:"known"`
 }
 
-// Record is the versioned ARC0 archive record (superset of legacy format).
+// Record is the versioned ARC0 archive record.
 type Record struct {
 	SchemaVersion    string            `json:"schema_version"`
 	RequestID        string            `json:"request_id"`
@@ -102,49 +103,6 @@ type Record struct {
 	ToolCalls        []ToolCall        `json:"tool_calls,omitempty"`
 	Usage            Usage             `json:"usage"`
 	Metadata         map[string]any    `json:"metadata,omitempty"`
-}
-
-// LegacyRecord models unversioned records emitted by an earlier gateway.
-type LegacyRecord struct {
-	RequestID    string            `json:"request_id"`
-	CreatedAt    time.Time         `json:"created_at"`
-	User         string            `json:"user"`
-	Key          string            `json:"key"`
-	Model        string            `json:"model"`
-	Prompt       string            `json:"prompt"`
-	Reply        string            `json:"reply"`
-	RequestBody  string            `json:"request_body"`
-	ResponseBody string            `json:"response_body"`
-	Headers      map[string]string `json:"headers"`
-}
-
-// ToRecord converts a LegacyRecord into a normalized ARC0 Record.
-func (l LegacyRecord) ToRecord() Record {
-	prompt := l.Prompt
-	if prompt == "" {
-		prompt = l.RequestBody
-	}
-	reply := l.Reply
-	if reply == "" {
-		reply = l.ResponseBody
-	}
-	var msgs []Message
-	if prompt != "" {
-		msgs = []Message{{Role: "user", Content: prompt}}
-	}
-	return Record{
-		SchemaVersion:  SchemaVersion,
-		RequestID:      l.RequestID,
-		Timestamp:      l.CreatedAt.UTC(),
-		Principal:      l.User,
-		KeyID:          l.Key,
-		Model:          l.Model,
-		Tier:           TierBestEffort,
-		Status:         RecordStatusComplete,
-		RequestHeaders: l.Headers,
-		Messages:       msgs,
-		ResponseText:   reply,
-	}
 }
 
 // ProjectView returns a copy of r filtered to the requested view.

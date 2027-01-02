@@ -15,7 +15,7 @@ const attempts = [
   { status: 'ok', http_status: 200, latency_ms: 60, upstream_model: 'm-b', supplier_name: 'Fireworks AI',
     connection_id: 'account', deployment_id: 'east', dims: [{ dim: 'output_tokens', quantity: 0 }] },
 ];
-const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Portico-Request-Id': id } });
+const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Tollarch-Request-Id': id } });
 
 test('a record keeps attempts in order, their models, usage and preflight refusals', async () => {
   const { RequestView } = await load('pages/traces/request.tsx');
@@ -674,16 +674,16 @@ test('the address filter sends what was typed and shows the refusal of the gatew
 
 test('every key of a member shows its last client and address', async t => {
   const { Keys } = await load('pages/people/access.tsx');
-  const keys = [{ id: 'k1', name: 'laptop', prefix: 'ptc_a…', last_client: 'claude-code', last_used_ip: '203.0.113.7', last_used_ip_location: { country: 'US', operator: 'Example Net' }, last_used_at: '2026-12-05T08:00:00Z' },
-    { id: 'k2', name: 'script', prefix: 'ptc_b', last_client: 'other', last_used_ip: '2001:db8::9', last_used_ip_location: {} }, { id: 'k3', name: 'old', prefix: 'ptc_c' }];
+  const keys = [{ id: 'k1', name: 'laptop', prefix: 'tla_a…', last_client: 'claude-code', last_used_ip: '203.0.113.7', last_used_ip_location: { country: 'US', operator: 'Example Net' }, last_used_at: '2026-12-05T08:00:00Z' },
+    { id: 'k2', name: 'script', prefix: 'tla_b', last_client: 'other', last_used_ip: '2001:db8::9', last_used_ip_location: {} }, { id: 'k3', name: 'old', prefix: 'tla_c' }];
   const ui = await mount(t, h(Keys, { keys, path: '/admin/api/people/m/keys', reload() {} }), { api: () => failure(500, 'req-other') });
   assert.deepEqual(ui.el.tags('span').filter(n => /font-mono/.test(n.getAttribute('class') ?? '')).map(n => n.textContent), ['203.0.113.7', '2001:db8::9']);
   assert.match(ui.el.textContent, /laptop.*Claude Code · 203\.0\.113\.7 · .*2026.*United States · Example Net \(approximate\).*script.*Other client · 2001:db8::9No location data.*old/);
   // The shared time: a tap or focus shows both zones.
   assert.ok(ui.find('button', n => n.tags('time').length === 1));
-  assert.equal(ui.el.tags('code')[0].textContent, 'ptc_a…');
+  assert.equal(ui.el.tags('code')[0].textContent, 'tla_a…');
   await ui.el.button('Revoke').click();
-  assert.match(ui.el.textContent, /Revoke laptop · ptc_a…[?]/);
+  assert.match(ui.el.textContent, /Revoke laptop · tla_a…[?]/);
 });
 
 test('account links distinguish unauthenticated, forbidden and stale writes and clear single-use values', async t => {
@@ -816,14 +816,14 @@ test('pausing is its own write, keeps the limits on screen and needs a review af
   const resume = () => ui.find('button', n => n.textContent === 'Resume spending');
   const writes = () => ui.calls.filter(c => c.method === 'PUT').map(c => [c.url.split(path)[1], JSON.parse(c.body)]);
   const show = key => ui.render(h(Limits, { key, path, group }));
-  assert.doesNotMatch(ui.el.textContent, /blocked|Resume spending/);
+  assert.doesNotMatch(ui.el.textContent, /refused|Resume spending/);
 
   await ui.click('Pause spending');
   assert.match(ui.el.textContent, /The limits are kept/);
   assert.deepEqual(writes(), []);
   await ui.click('Pause spending');
   assert.deepEqual(writes(), [['/pause', { revision: 4, paused: true }]]);
-  assert.match(ui.el.textContent, /New model requests are blocked\. The limits below apply/);
+  assert.match(ui.el.textContent, /New model requests are refused\. The limits below apply/);
   await ui.click('Resume spending');
   assert.deepEqual(writes().at(-1), ['/pause', { revision: 5, paused: false }]);
   assert.deepEqual(doc.limits, kept);
@@ -936,7 +936,7 @@ test('settings distinguish empty and missing method lists without inferring meth
       }] },
     };
     const ui = await mount(t, null, {
-      prefs: { 'portico-lang': lang }, api: path => Response.json(data[path]),
+      prefs: { 'tollarch-lang': lang }, api: path => Response.json(data[path]),
     });
     const expected = lang === 'en' ? ['Password · Gateway key', 'None', 'Unknown'] : ['密码 · 网关密钥', '无', '未知'];
     for (const [index, methods] of [['password', 'gateway_key'], [], undefined].entries()) {
@@ -944,12 +944,12 @@ test('settings distinguish empty and missing method lists without inferring meth
       await ui.render(h(Settings, { key: index }));
       // The value comes first; the note under it names the install setting that controls it.
       const dds = ui.el.tags('dd');
-      const urlDD = dds.find(el => /PORTICO_PUBLIC_URL/.test(el.textContent));
-      const methodsDD = dds.find(el => /PORTICO_OIDC_ISSUER/.test(el.textContent));
+      const urlDD = dds.find(el => /TOLLARCH_PUBLIC_URL/.test(el.textContent));
+      const methodsDD = dds.find(el => /TOLLARCH_OIDC_ISSUER/.test(el.textContent));
       assert.ok(urlDD && methodsDD);
       assert.equal(methodsDD.firstChild.textContent, expected[index]);
-      assert.match(methodsDD.textContent, /PORTICO_OIDC_ISSUER.*oidc\.issuer/);
-      assert.match(urlDD.textContent, /PORTICO_PUBLIC_URL.*publicURL/);
+      assert.match(methodsDD.textContent, /TOLLARCH_OIDC_ISSUER.*oidc\.issuer/);
+      assert.match(urlDD.textContent, /TOLLARCH_PUBLIC_URL.*publicURL/);
       assert.doesNotMatch(ui.el.textContent, /Single sign-on|单点登录|网关托管/);
     }
     ui.win.location.search = '?tab=proxies';
@@ -960,7 +960,7 @@ test('settings distinguish empty and missing method lists without inferring meth
 
 test('invite groups show a readable name without persisting the single-use link', async t => {
   const { default: Invite } = await load('pages/invite.tsx');
-  const groups = ['product_team', 'portico-local-admin'];
+  const groups = ['product_team', 'tollarch-local-admin'];
   const ui = await mount(t, null, { api: () => Response.json({ email: person.email, group: groups.shift() }) });
   ui.win.location.pathname = '/invite/accept';
   let status;
@@ -969,7 +969,7 @@ test('invite groups show a readable name without persisting the single-use link'
     const token = { current: 'one-time-token' };
     await ui.render(h(Invite, { key, token }));
     await act(status);
-    assert.doesNotMatch(ui.el.textContent, /product_team|portico-local-admin|one-time-token/);
+    assert.doesNotMatch(ui.el.textContent, /product_team|tollarch-local-admin|one-time-token/);
     return token;
   };
   await open(1);
@@ -996,7 +996,7 @@ test('current alerts name the provider, then who is affected, count a cooldown d
   const alert = { connection: 'research', name: 'Research account', model: 'm', state: 'cooldown', reason: 'rate_limited', remaining_seconds: 42, direct_fails: true, fixed_names: [], backups: [], members_affected: true };
   const alerts = [alert, { ...alert, connection: '', name: 'Backup account', state: 'disabled', reason: undefined, remaining_seconds: 0, direct_fails: false, backups: [{ connection: 'peer', name: 'Peer' }], members_affected: false }];
   for (const lang of ['en', 'zh-CN']) await t.test(lang, async t => {
-    const ui = await mount(t, null, { prefs: { 'portico-lang': lang } });
+    const ui = await mount(t, null, { prefs: { 'tollarch-lang': lang } });
     const hide = visibility(ui.doc);
     let now = Date.parse('2026-12-05T09:02:44Z');
     t.mock.method(Date, 'now', () => now);
@@ -1079,12 +1079,12 @@ test('billing by group reconciles totals per currency, drills into a group, filt
     },
     requests: [
       {
-        request_id: 'req-1', team_id: 'eng', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
+        request_id: 'req-1', billing_group_id: 'eng', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
         state: 'settled', started_at: '2026-12-10T10:00:00Z', cost_micros: 84_200_000, currency: 'USD',
         native_cost_micros: 673_600_000, native_currency: 'CNY', fx_rate_bps: 1250, admin_test: false, quota_exempt: false,
       },
       {
-        request_id: 'req-2', team_id: 'design', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
+        request_id: 'req-2', billing_group_id: 'design', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
         state: 'settled', started_at: '2026-12-10T10:05:00Z', cost_micros: 4_800_000, currency: 'USD',
         native_cost_micros: 4_800_000, native_currency: 'USD', fx_rate_bps: 10000, admin_test: false, quota_exempt: false,
       },
@@ -1096,7 +1096,7 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   let dirStatus = 200;
   let omitServices = false;
   let serviceNames = [{ id: 'svc_1', name: 'Runner' }];
-  const csvBody = 'BilledCost,BillingCurrency,x_portico_request_id,x_portico_team_id\r\n84.200000,USD,req-1,eng\r\n';
+  const csvBody = 'BilledCost,BillingCurrency,x_tollarch_request_id,x_tollarch_billing_group_id\r\n84.200000,USD,req-1,eng\r\n';
   const ui = await mount(t, null, {
     api: path => {
       if (path === '/admin/api/directory/names') {
@@ -1131,13 +1131,13 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   assert.equal(filter().tagName, 'BUTTON');
   assert.equal(filter().getAttribute('aria-pressed'), 'false');
 
-  // Clicking the group row filters both JSON and CSV by team_id=eng, keeping last good data mounted during load.
+  // Clicking the group row filters both JSON and CSV by billing_group_id=eng, keeping last good data mounted during load.
   holdNextBilling = true;
   await ui.el.by('data-billing-group', 'eng').click();
   assert.ok(ui.el.by('data-testid', 'billing-groups-table'), 'last good data stays visible while next loads');
   assert.equal(ui.el.by('data-state', 'ready').getAttribute('aria-busy'), 'true');
   await act(async () => { releasePending(); });
-  assert.equal(new URL(ui.win.location.href).searchParams.get('team_id'), 'eng');
+  assert.equal(new URL(ui.win.location.href).searchParams.get('billing_group_id'), 'eng');
   assert.equal(filter().getAttribute('aria-pressed'), 'true');
 
   await ui.click('Export CSV');
@@ -1145,9 +1145,28 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   const latestBilling = billingCalls.at(-1);
   const csvCall = ui.calls.find(c => c.url.includes('/admin/api/usage/export.csv?'));
   assert.ok(latestBilling && csvCall, 'expected both billing JSON and FOCUS CSV requests');
-  assert.equal(new URL(latestBilling.url).searchParams.get('team_id'), 'eng');
-  assert.equal(new URL(csvCall.url).searchParams.get('team_id'), 'eng');
+  assert.equal(new URL(latestBilling.url).searchParams.get('billing_group_id'), 'eng');
+  assert.equal(new URL(csvCall.url).searchParams.get('billing_group_id'), 'eng');
   assert.equal(new URL(csvCall.url).search, new URL(latestBilling.url).search);
+
+  // Summary counts narrow the same selection as the chip, including the export.
+  for (const state of ['not_billed', 'zero', 'unpriced', 'running']) {
+    const count = () => ui.el.by('data-billing-state', state);
+    assert.equal(count().getAttribute('aria-pressed'), 'false');
+    await count().click();
+    assert.equal(count().getAttribute('aria-pressed'), 'true');
+    assert.equal(ui.el.by('data-filter', 'billing_state').getAttribute('data-value'), state);
+    const report = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/billing?')).at(-1).url);
+    assert.equal(report.searchParams.get('billing_state'), state);
+    assert.equal(report.searchParams.get('billing_group_id'), 'eng');
+    assert.equal(report.searchParams.get('subscription_zeros'), state === 'zero' ? 'exclude' : null);
+    await ui.click('Export CSV');
+    const csv = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/export.csv?')).at(-1).url);
+    assert.equal(csv.search, report.search);
+    await count().click();
+    assert.equal(new URL(ui.win.location.href).searchParams.has('billing_state'), false);
+    assert.equal(count().getAttribute('aria-pressed'), 'false');
+  }
 
   // Clicking a task in Requests shows the removable chip with full hash in title.
   await ui.el.by('aria-label', 'Filter by task #a1b2c3d4').click();
@@ -1253,7 +1272,7 @@ test('a service account billing group guards unsaved edits, re-reads on revision
   // Selecting a new group registers dirty with the leave guard and Next/close panel switch.
   select.value = 'design';
   await select.emit('change');
-  const nav = new CustomEvent('portico:before-navigate', {
+  const nav = new CustomEvent('tollarch:before-navigate', {
     cancelable: true,
     detail: { to: '/overview', go: () => { selectedNext = '/overview'; } },
   });
@@ -1277,7 +1296,7 @@ test('a service account billing group guards unsaved edits, re-reads on revision
   assert.deepEqual(writes, [{ primary_billing_group_id: 'design', revision: 'sa-rev-2' }]);
 
   // A save in progress asks before leaving too.
-  const during = new CustomEvent('portico:before-navigate', { cancelable: true, detail: { to: '/overview', go: () => {} } });
+  const during = new CustomEvent('tollarch:before-navigate', { cancelable: true, detail: { to: '/overview', go: () => {} } });
   await act(async () => { ui.win.dispatchEvent(during); });
   assert.equal(during.defaultPrevented, true);
   assert.match(question, /saving|saved|progress/i);
@@ -1314,17 +1333,17 @@ test('a service account billing group guards unsaved edits, re-reads on revision
 async function billingTab(t, { address = '', first = {}, later = first, pools }) {
   const { default: Traces } = await load('pages/traces.tsx');
   const report = change => {
-    const request = { request_id: 'req-1', team_id: 'eng_team', user_id: 'svc_1', principal_kind: 'service', state: 'settled', started_at: '2026-12-10T10:00:00Z',
+    const request = { request_id: 'req-1', billing_group_id: 'eng_team', user_id: 'svc_1', principal_kind: 'service', state: 'settled', started_at: '2026-12-10T10:00:00Z',
       cost_micros: 5_000_000, currency: 'USD', admin_test: false, quota_exempt: false, ...change };
     const totals = { settled_micros: { USD: 5_000_000 }, requests: { settled: 1 } };
-    return { totals, by_group: { [request.team_id]: totals }, requests: [request], count: 1 };
+    return { totals, by_group: { [request.billing_group_id]: totals }, requests: [request], count: 1 };
   };
   const ui = await mount(t, null, {
     api: path => {
       if (path === '/admin/api/directory/names') return Response.json({ people: [person], service_accounts: [{ id: 'svc_1', name: 'Runner' }] });
       if (path === '/admin/api/entitlements') return Response.json({ groups: [{ name: 'eng_team', admin: false, members: [], allow: [] }], grants: [] });
       if (path === '/admin/api/budget-pools') return pools();
-      if (path.startsWith('/admin/api/usage/billing?')) return Response.json(report(path.includes('team_id=') ? later : first));
+      if (path.startsWith('/admin/api/usage/billing?')) return Response.json(report(path.includes('billing_group_id=') ? later : first));
       return Response.json({}, { status: 404 });
     },
   });
@@ -1347,7 +1366,7 @@ test('billing calls a group by the name it was given, in the totals, the request
   const pool = { group_id: 'eng_team', name: 'Platform crew', shared_pool_enabled: false, shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 0 };
   let name = 'Platform crew';
   let status = 200;
-  const ui = await billingTab(t, { address: '&team_id=eng_team', pools: () => Response.json({ pools: [{ ...pool, name }] }, { status }) });
+  const ui = await billingTab(t, { address: '&billing_group_id=eng_team', pools: () => Response.json({ pools: [{ ...pool, name }] }, { status }) });
   assert.match(ui.part('billing-groups-table').textContent, /Platform crew/);
   assert.match(ui.part('billing-requests-table').textContent, /Platform crew/);
   const chip = () => ui.find('button', n => n.getAttribute('data-filter') === 'team');
@@ -1374,7 +1393,7 @@ test('billing calls a group by the name it was given, in the totals, the request
 // carries what was true when the gateway got the question; a write counts when it is released.
 async function billingField(t) {
   const { Services } = await load('pages/people/access.tsx');
-  const keys = ['k1', 'k2', 'k3'].map(id => ({ id, name: id, prefix: 'ptc_' + id }));
+  const keys = ['k1', 'k2', 'k3'].map(id => ({ id, name: id, prefix: 'tla_' + id }));
   // With `aborts` a cancelled read fails at once, as in a browser. Without it the answer still comes.
   const server = { group: 'eng', revision: 1, account: 1, keys, hold: [], puts: [], status: 200, readStatus: 200, aborts: false, reads: [] };
   const waiting = [];
@@ -1649,4 +1668,105 @@ test('closing Manage with an unsaved billing group asks once', async t => {
   assert.deepEqual(questions, ['Discard unsaved changes?']);
   assert.equal(ui.win.location.pathname + ui.win.location.search, '/people?services');
   assert.equal(!!ui.doc.body.by('data-testid', 'billing-group-select-svc_2'), false);
+});
+
+test('the invitation panel shows the chosen group models and per-member limit', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const limited = { ...group, access: { all_models: false, providers: [], patterns: [], models: ['managed/a', 'managed/b'], configured: [], other: [], revision: 'r' },
+    member_limits: [
+      { layer: 'group', group: 'product_team', period: 'monthly', currency: 'USD', amount: 20_000_000 },
+      { layer: 'everyone', period: 'daily', currency: 'USD', amount: 5_000_000 },
+    ] };
+  const ui = await mount(t, h(AccountLink, { groups: [limited] }), { api: () => failure(404, 'unused') });
+  const access = ui.el.by('data-testid', 'invite-group-access');
+  assert.match(access.textContent, /Models.*2 models/);
+  assert.match(access.textContent, /Limit per member/);
+  assert.match(ui.el.by('data-testid', 'invite-group-limit').textContent, /\$20\.00\s*Monthly/);
+  assert.match(ui.el.by('data-testid', 'invite-group-limit').textContent, /Daily default for everyone: \$5\.00/);
+  assert.equal(ui.el.button('Set limit for each member').getAttribute('aria-expanded'), 'false');
+  assert.equal(ui.el.by('data-testid', 'invite-group-limits'), undefined);
+});
+
+test('the invitation panel edits and saves a per-member limit in place', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const path = '/admin/api/limits/groups/product_team';
+  let doc = { revision: 1, paused: false, limits: [] };
+  const puts = [];
+  const reload = t.mock.fn();
+  const ui = await mount(t, h(AccountLink, { groups: [group], reloadAccess: reload, close() {} }), {
+    api: (url, { method, body }) => {
+      if (url.startsWith(path + '/preview')) return Response.json({ affected: 0, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, members: [] });
+      if (url !== path) return failure(404, 'other');
+      if (method === 'GET') return Response.json(doc);
+      const sent = JSON.parse(body);
+      puts.push(sent);
+      doc = { ...doc, revision: 2, limits: sent.limits };
+      return Response.json(doc);
+    },
+  });
+  await ui.el.button('Set limit for each member').click();
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.ok(ui.el.by('data-testid', 'group-limits-editor'));
+  const editor = ui.el.by('data-testid', 'invite-group-limits');
+  const monthly = editor.tags('input').find(n => n.name === 'monthlyUSD');
+  await monthly.input('15');
+  await act(async () => { await new Promise(done => setTimeout(done, 360)); });
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.equal(ui.el.button('Create invite link').disabled, true, 'unsaved limit edits wait for Save limits');
+  const hide = ui.el.by('data-testid', 'invite-group-access').button('Hide limit editor');
+  assert.equal(hide.disabled, true);
+  const save = editor.button('Save limits');
+  assert.equal(save.disabled, false);
+  await save.closest('form').emit('submit');
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.deepEqual(puts, [{ revision: 1, limits: [{ period: 'monthly', currency: 'USD', amount: 15e6 }] }]);
+  assert.equal(reload.mock.callCount(), 1);
+  assert.equal(ui.el.button('Create invite link').disabled, false);
+  assert.equal(hide.disabled, false);
+});
+
+test('unsaved limit edits keep the invitation group unchanged', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const path = '/admin/api/limits/groups/product_team';
+  const design = { ...group, name: 'design', member_limits: [] };
+  let doc = { revision: 1, paused: false, limits: [] };
+  const ui = await mount(t, h(AccountLink, { groups: [group, design], close() {} }), {
+    api: (url, { method, body }) => {
+      if (url.startsWith(path + '/preview')) return Response.json({ affected: 0, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, members: [] });
+      if (url !== path) return failure(404, 'other');
+      if (method === 'GET') return Response.json(doc);
+      doc = { ...doc, revision: 2, limits: JSON.parse(body).limits };
+      return Response.json(doc);
+    },
+  });
+  const select = ui.el.tags('select')[0];
+  select.value = group.name;
+  await select.emit('change');
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  await ui.el.button('Set limit for each member').click();
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  const monthly = () => ui.el.by('data-testid', 'invite-group-limits').tags('input').find(n => n.name === 'monthlyUSD');
+  await monthly().input('15');
+  await act(async () => { await new Promise(done => setTimeout(done, 360)); });
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.equal(select.disabled, true, 'changing the group would discard unsaved limit edits');
+  select.value = design.name;
+  await select.emit('change');
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.equal(monthly().value, '15');
+  assert.equal(ui.el.button('Create invite link').disabled, true);
+  assert.equal(select.disabled, true);
+});
+
+test('creating an invitation copies its link in the same click', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const link = { url: 'https://portal.invalid/invite/accept#temporary', expires_at: '2030-01-01T00:00:00Z' };
+  const ui = await mount(t, h(AccountLink, { groups: [group] }), { api: () => Response.json(link) });
+  const form = ui.find('form');
+  form.tags('input')[0].value = person.email;
+  form.tags('select')[0].value = group.name;
+  await form.emit('submit');
+  assert.equal(ui.find('code').textContent, link.url);
+  assert.deepEqual(ui.copies, [link.url]);
+  assert.ok(ui.find('button', n => n.textContent === 'Copied'), 'the copy button reports the automatic copy');
 });

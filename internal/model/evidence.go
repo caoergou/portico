@@ -13,9 +13,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/echo"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/echo"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // Marks that stand for removed text. The console shows them in the reader's

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestExplicitCacheReadIsPricedByTheRequest(t *testing.T) {
@@ -35,12 +35,12 @@ func TestExplicitCacheReadIsPricedByTheRequest(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(`{"model":"pool","max_tokens":2000,`+tc.body+`}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", tc.name, w.Code, w.Body)
 		}
-		row := waitForAuditRow(t, e, w.Header().Get("X-Portico-Request-Id"))
+		row := waitForAuditRow(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 		var unit float64
 		for _, d := range row.Dims {
 			if d.Dim == "cache_read_tokens" {

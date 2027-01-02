@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func newMemberKeysTestEnv(t *testing.T, profile string) (*Gateway, http.Handler, string) {
@@ -25,7 +25,7 @@ func newMemberKeysTestEnv(t *testing.T, profile string) (*Gateway, http.Handler,
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile:      profile,
 		PublicURL:    "https://portal.example.test",
-		DatabasePath: filepath.Join(dir, "portico.db"),
+		DatabasePath: filepath.Join(dir, "tollarch.db"),
 		Users: map[string]config.User{
 			"alice": {Name: "Alice", Groups: []string{"admins", "eng"}},
 			"bob":   {Name: "Bob", Groups: []string{"eng"}},
@@ -184,7 +184,7 @@ func TestLastClientTrackedAcrossDataPlaneRoutesAndNeverStoresRawUA(t *testing.T)
 	if adminW.Code != http.StatusOK {
 		t.Fatalf("GET /admin/api/people/bob/keys = %d: %s", adminW.Code, adminW.Body.String())
 	}
-	if adminW.Header().Get("Cache-Control") != "no-store" || adminW.Header().Get("X-Portico-Request-Id") == "" {
+	if adminW.Header().Get("Cache-Control") != "no-store" || adminW.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("响应头缺少 no-store 或请求 ID: %v", adminW.Header())
 	}
 	var rawAdmin struct {
@@ -196,6 +196,7 @@ func TestLastClientTrackedAcrossDataPlaneRoutesAndNeverStoresRawUA(t *testing.T)
 	allowedFields := map[string]bool{
 		"id": true, "name": true, "prefix": true, "created_at": true,
 		"last_used_at": true, "last_client": true, "last_used_ip": true, "last_used_ip_location": true, "service_account": true,
+		"expires_at": true, "allowed_models": true, "sub_budget_micros": true, "sub_budget_currency": true, "ip_allowlist_cidr": true, "limits_unreadable": true,
 	}
 	if len(rawAdmin.Keys) != 5 {
 		t.Fatalf("管理员视图应返回 5 把 key，实际=%d", len(rawAdmin.Keys))
@@ -219,7 +220,7 @@ func TestLastClientTrackedAcrossDataPlaneRoutesAndNeverStoresRawUA(t *testing.T)
 
 	// 3. 确认 SQLite 数据库文件与日志状态中彻底不存在原始 User-Agent。
 	_, _ = g.Access.SQLiteStore().DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-	for _, file := range []string{filepath.Join(dir, "portico.db"), filepath.Join(dir, "portico.db-wal"), filepath.Join(dir, "state.json")} {
+	for _, file := range []string{filepath.Join(dir, "tollarch.db"), filepath.Join(dir, "tollarch.db-wal"), filepath.Join(dir, "state.json")} {
 		data, readErr := os.ReadFile(file)
 		if readErr != nil {
 			continue
@@ -301,8 +302,8 @@ func TestAdminMemberKeysServiceAccountAndRevoke(t *testing.T) {
 	ghostReq.AddCookie(aliceCookie)
 	ghostW := httptest.NewRecorder()
 	h.ServeHTTP(ghostW, ghostReq)
-	if ghostW.Code != http.StatusNotFound || ghostW.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("未知用户查询 = %d reqID=%q, want 404", ghostW.Code, ghostW.Header().Get("X-Portico-Request-Id"))
+	if ghostW.Code != http.StatusNotFound || ghostW.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("未知用户查询 = %d reqID=%q, want 404", ghostW.Code, ghostW.Header().Get("X-Tollarch-Request-Id"))
 	}
 
 	postAdmin := func(path string) *httptest.ResponseRecorder {
@@ -317,7 +318,7 @@ func TestAdminMemberKeysServiceAccountAndRevoke(t *testing.T) {
 
 	// 3. 管理员吊销 bob 的第一把个人 key：该 key 立即 401，第二把仍 200，恰好 1 条审计。
 	revW := postAdmin("/admin/api/people/bob/keys/" + bobMeta1.ID + "/revoke")
-	if revW.Code != http.StatusOK || revW.Header().Get("X-Portico-Request-Id") == "" {
+	if revW.Code != http.StatusOK || revW.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("吊销 bob key 失败: %d %s", revW.Code, revW.Body.String())
 	}
 	checkKey := func(plain string, want int) {
@@ -393,7 +394,7 @@ func TestAdminSignOutUserInvalidatesSessionsWithoutTouchingKeys(t *testing.T) {
 	req.AddCookie(aliceCookie)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("POST /admin/api/people/bob/sign-out = %d headers=%v body=%s", w.Code, w.Header(), w.Body.String())
 	}
 
@@ -470,7 +471,7 @@ func TestPortalSignOutOthersReissuesCurrentCookieWithoutExtendingTTL(t *testing.
 	req.AddCookie(currentCookie)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("POST /portal/api/session/sign-out-others = %d headers=%v body=%s", w.Code, w.Header(), w.Body.String())
 	}
 	cookies := w.Result().Cookies()
@@ -524,15 +525,15 @@ func TestPortalSignOutOthersReissuesCurrentCookieWithoutExtendingTTL(t *testing.
 	apiKeyReq.Header.Set("Content-Type", "application/json")
 	apiKeyW := httptest.NewRecorder()
 	hDemo.ServeHTTP(apiKeyW, apiKeyReq)
-	if apiKeyW.Code != http.StatusForbidden || apiKeyW.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("demo 模式 API key 调用 sign-out-others = %d reqID=%q, want 403", apiKeyW.Code, apiKeyW.Header().Get("X-Portico-Request-Id"))
+	if apiKeyW.Code != http.StatusForbidden || apiKeyW.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("demo 模式 API key 调用 sign-out-others = %d reqID=%q, want 403", apiKeyW.Code, apiKeyW.Header().Get("X-Tollarch-Request-Id"))
 	}
 	anonReq := httptest.NewRequest("POST", "/portal/api/session/sign-out-others", strings.NewReader(`{}`))
 	anonReq.Header.Set("Content-Type", "application/json")
 	anonW := httptest.NewRecorder()
 	hDemo.ServeHTTP(anonW, anonReq)
-	if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("demo 模式匿名调用 sign-out-others = %d reqID=%q, want 401", anonW.Code, anonW.Header().Get("X-Portico-Request-Id"))
+	if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("demo 模式匿名调用 sign-out-others = %d reqID=%q, want 401", anonW.Code, anonW.Header().Get("X-Tollarch-Request-Id"))
 	}
 }
 
@@ -581,8 +582,8 @@ func TestMemberKeysRoutesRejectAPIKeysInDemoProfileAndPreserveNoStore(t *testing
 			req.Header.Set("User-Agent", "claude-code/1.9.0")
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
-			if w.Code != http.StatusForbidden || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("demo %s %s (%s) = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, tc.name, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("X-Portico-Request-Id"))
+			if w.Code != http.StatusForbidden || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("demo %s %s (%s) = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, tc.name, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("X-Tollarch-Request-Id"))
 			}
 		}
 
@@ -593,8 +594,8 @@ func TestMemberKeysRoutesRejectAPIKeysInDemoProfileAndPreserveNoStore(t *testing
 		}
 		anonW := httptest.NewRecorder()
 		h.ServeHTTP(anonW, anonReq)
-		if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("Cache-Control") != "no-store" || anonW.Header().Get("X-Portico-Request-Id") == "" {
-			t.Fatalf("demo anon %s %s = %d cc=%q reqID=%q, want 401+no-store", rt.method, rt.path, anonW.Code, anonW.Header().Get("Cache-Control"), anonW.Header().Get("X-Portico-Request-Id"))
+		if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("Cache-Control") != "no-store" || anonW.Header().Get("X-Tollarch-Request-Id") == "" {
+			t.Fatalf("demo anon %s %s = %d cc=%q reqID=%q, want 401+no-store", rt.method, rt.path, anonW.Code, anonW.Header().Get("Cache-Control"), anonW.Header().Get("X-Tollarch-Request-Id"))
 		}
 
 		// 3. 成员 Cookie 访问管理员路由返回 403 且带 no-store 与请求 ID。
@@ -607,8 +608,8 @@ func TestMemberKeysRoutesRejectAPIKeysInDemoProfileAndPreserveNoStore(t *testing
 			memReq.AddCookie(bobCookie)
 			memW := httptest.NewRecorder()
 			h.ServeHTTP(memW, memReq)
-			if memW.Code != http.StatusForbidden || memW.Header().Get("Cache-Control") != "no-store" || memW.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("demo member cookie %s %s = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, memW.Code, memW.Header().Get("Cache-Control"), memW.Header().Get("X-Portico-Request-Id"))
+			if memW.Code != http.StatusForbidden || memW.Header().Get("Cache-Control") != "no-store" || memW.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("demo member cookie %s %s = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, memW.Code, memW.Header().Get("Cache-Control"), memW.Header().Get("X-Tollarch-Request-Id"))
 			}
 		}
 	}
@@ -638,7 +639,7 @@ func TestDataPlaneReadOnlyRoutesTrackLastClientAndPreserveContracts(t *testing.T
 	anonLimits := httptest.NewRequest("GET", "/v1/me/limits", nil)
 	anonLimitsW := httptest.NewRecorder()
 	h.ServeHTTP(anonLimitsW, anonLimits)
-	if anonLimitsW.Code != http.StatusUnauthorized || anonLimitsW.Header().Get("X-Portico-Request-Id") == "" ||
+	if anonLimitsW.Code != http.StatusUnauthorized || anonLimitsW.Header().Get("X-Tollarch-Request-Id") == "" ||
 		anonLimitsW.Header().Get("Cache-Control") != "no-store" || anonLimitsW.Header().Get("Vary") != "Authorization, X-API-Key, Cookie" {
 		t.Fatalf("匿名 GET /v1/me/limits 契约异常: %d %v", anonLimitsW.Code, anonLimitsW.Header())
 	}
@@ -646,7 +647,7 @@ func TestDataPlaneReadOnlyRoutesTrackLastClientAndPreserveContracts(t *testing.T
 	headLimits := httptest.NewRequest("HEAD", "/v1/me/limits", nil)
 	headLimitsW := httptest.NewRecorder()
 	h.ServeHTTP(headLimitsW, headLimits)
-	if headLimitsW.Code != http.StatusMethodNotAllowed || headLimitsW.Header().Get("Allow") != "GET" || headLimitsW.Header().Get("X-Portico-Request-Id") == "" {
+	if headLimitsW.Code != http.StatusMethodNotAllowed || headLimitsW.Header().Get("Allow") != "GET" || headLimitsW.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("HEAD /v1/me/limits 应透传原 handler 返回 405+Allow: %d %v", headLimitsW.Code, headLimitsW.Header())
 	}
 
@@ -666,7 +667,7 @@ func TestDataPlaneReadOnlyRoutesTrackLastClientAndPreserveContracts(t *testing.T
 	anonSkills := httptest.NewRequest("GET", "/.well-known/agent-skills/index.json", nil)
 	anonSkillsW := httptest.NewRecorder()
 	h.ServeHTTP(anonSkillsW, anonSkills)
-	if anonSkillsW.Code != http.StatusUnauthorized || anonSkillsW.Header().Get("X-Portico-Request-Id") == "" ||
+	if anonSkillsW.Code != http.StatusUnauthorized || anonSkillsW.Header().Get("X-Tollarch-Request-Id") == "" ||
 		anonSkillsW.Header().Get("Cache-Control") != "no-store" || anonSkillsW.Header().Get("Vary") != "Authorization, X-API-Key" {
 		t.Fatalf("匿名 GET /.well-known/agent-skills/index.json 契约异常: %d %v", anonSkillsW.Code, anonSkillsW.Header())
 	}
@@ -769,5 +770,157 @@ func TestDisabledServiceAccountKeyReturns401WithoutMutatingLastClient(t *testing
 	after := fetchSAKey()
 	if after.LastClient != "curl" || after.LastUsedAt == nil || !after.LastUsedAt.Equal(*before.LastUsedAt) {
 		t.Fatalf("停用服务账号 401 改写了使用元数据: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestAdminMemberKeysExposeLimitsAndExpiry(t *testing.T) {
+	g, h, _ := newMemberKeysTestEnv(t, "selfhost")
+	aliceCookie := issueSessionCookie(t, g, "alice", time.Hour)
+	ctx := context.Background()
+
+	expires := time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)
+	budget := int64(12_500_000)
+	_, scopedMeta, err := g.Access.CreateScopedKey(ctx, "alice", "scoped", access.ScopedKeyOptions{
+		ExpiresAt: &expires, AllowedModels: []string{"tollarch/coding", "demo-*"}, SubBudgetMicros: &budget, SubBudgetCurrency: "USD", IPAllowlistCIDR: "203.0.113.0/24",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, modelIPMeta, err := g.Access.CreateScopedKey(ctx, "alice", "model-ip", access.ScopedKeyOptions{
+		AllowedModels: []string{"tollarch/coding"}, IPAllowlistCIDR: "198.51.100.0/24",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, plainMeta, err := g.Access.CreateKey("alice", "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev0 := uint64(0)
+	sa, err := g.Access.SaveServiceAccount(ctx, "", access.ServiceAccountChange{
+		Revision: &rev0, Name: "Deploy Bot", Owner: "alice", Groups: []string{"eng"},
+	}, access.AuditEvent{Actor: "alice", AuthMethod: "oidc_session", RequestID: "seed-sa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saRev := sa.Revision
+	_, saKey, _, err := g.Access.IssueServiceKey(ctx, sa.ID, access.ServiceAccountChange{
+		Revision: &saRev, Name: "runner",
+	}, access.AuditEvent{Actor: "alice", AuthMethod: "oidc_session", RequestID: "seed-sa-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list := func() map[string]map[string]any {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/admin/api/people/alice/keys", nil)
+		req.AddCookie(aliceCookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /admin/api/people/alice/keys = %d: %s", w.Code, w.Body.String())
+		}
+		var out struct {
+			Keys []map[string]any `json:"keys"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		byID := map[string]map[string]any{}
+		for _, row := range out.Keys {
+			id, _ := row["id"].(string)
+			byID[id] = row
+		}
+		return byID
+	}
+
+	got := list()
+	scoped := got[scopedMeta.ID]
+	if scoped == nil {
+		t.Fatalf("scoped key missing: %+v", got)
+	}
+	if scoped["expires_at"] != "2027-01-15T00:00:00Z" {
+		t.Errorf("expires_at = %v, want 2027-01-15T00:00:00Z", scoped["expires_at"])
+	}
+	if scoped["sub_budget_micros"] != float64(budget) {
+		t.Errorf("sub_budget_micros = %v, want %d", scoped["sub_budget_micros"], budget)
+	}
+	if scoped["sub_budget_currency"] != "USD" {
+		t.Errorf("sub_budget_currency = %v, want USD", scoped["sub_budget_currency"])
+	}
+	if _, ok := scoped["limits_unreadable"]; ok {
+		t.Errorf("readable key has limits_unreadable: %v", scoped)
+	}
+	if models, ok := scoped["allowed_models"].([]any); !ok || len(models) != 2 || models[0] != "tollarch/coding" || models[1] != "demo-*" {
+		t.Errorf("allowed_models = %v, want [tollarch/coding demo-*]", scoped["allowed_models"])
+	}
+	if scoped["ip_allowlist_cidr"] != "203.0.113.0/24" {
+		t.Errorf("ip_allowlist_cidr = %v, want 203.0.113.0/24", scoped["ip_allowlist_cidr"])
+	}
+	modelIP := got[modelIPMeta.ID]
+	if modelIP == nil {
+		t.Fatalf("model-ip key missing: %+v", got)
+	}
+	if models, ok := modelIP["allowed_models"].([]any); !ok || len(models) != 1 || models[0] != "tollarch/coding" {
+		t.Errorf("model-ip allowed_models = %v, want [tollarch/coding]", modelIP["allowed_models"])
+	}
+	if modelIP["ip_allowlist_cidr"] != "198.51.100.0/24" {
+		t.Errorf("model-ip ip_allowlist_cidr = %v, want 198.51.100.0/24", modelIP["ip_allowlist_cidr"])
+	}
+	if _, ok := modelIP["limits_unreadable"]; ok {
+		t.Errorf("model-ip key has limits_unreadable: %v", modelIP)
+	}
+	for _, field := range []string{"expires_at", "sub_budget_micros", "sub_budget_currency"} {
+		if _, ok := modelIP[field]; ok {
+			t.Errorf("model-ip key should omit %s: %v", field, modelIP)
+		}
+	}
+	for _, id := range []string{plainMeta.ID, saKey.ID} {
+		row := got[id]
+		if row == nil {
+			t.Fatalf("key %s missing: %+v", id, got)
+		}
+		for _, field := range []string{"expires_at", "allowed_models", "sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr", "limits_unreadable"} {
+			if _, ok := row[field]; ok {
+				t.Errorf("key %s should omit %s: %v", id, field, row)
+			}
+		}
+	}
+
+	db := g.Access.SQLiteStore().DB()
+	damages := []struct {
+		name string
+		set  string
+	}{
+		{"budget", `sub_budget_micros = 'five'`},
+		{"currency", `sub_budget_currency = '?'`},
+		{"expiry", `expires_at = 'tomorrow'`},
+		{"models", `allowed_models_json = '["pool'`},
+		{"ip", `ip_allowlist_cidr = 'not-a-cidr'`},
+	}
+	for _, damage := range damages {
+		t.Run(damage.name, func(t *testing.T) {
+			_, meta, err := g.Access.CreateScopedKey(ctx, "alice", "damaged-"+damage.name, access.ScopedKeyOptions{
+				ExpiresAt: &expires, SubBudgetMicros: &budget, SubBudgetCurrency: "USD",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`UPDATE api_keys SET `+damage.set+` WHERE id = ?`, meta.ID); err != nil {
+				t.Fatal(err)
+			}
+			row := list()[meta.ID]
+			if row == nil {
+				t.Fatal("damaged key missing from the admin list")
+			}
+			if row["limits_unreadable"] != true {
+				t.Errorf("limits_unreadable = %v, want true: %v", row["limits_unreadable"], row)
+			}
+			for _, field := range []string{"expires_at", "allowed_models", "sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr"} {
+				if _, ok := row[field]; ok {
+					t.Errorf("damaged key shows %s = %v: %v", field, row[field], row)
+				}
+			}
+		})
 	}
 }

@@ -78,6 +78,16 @@ describe("one display currency everywhere", () => {
     expect(rateInDisplay({ currency: "USD", input_microdollars_per_1m: 400_000, output_microdollars_per_1m: 1_600_000 }))
       .toEqual({ currency: "CNY", input_microdollars_per_1m: 3_200_000, output_microdollars_per_1m: 12_800_000 })
     expect(rateInDisplay({ currency: "EUR", input_microdollars_per_1m: 1 })).toEqual({ currency: "EUR", input_microdollars_per_1m: 1 })
+    expect(rateInDisplay({ currency: "USD", input_microdollars_per_1m: 400_000, output_microdollars_per_1m: 1_600_000,
+      explicit_cache_read_microdollars_per_1m: 50_000, cache_write_1h_microdollars_per_1m: 800_000,
+      explicit_cache_read_bps: 1_000, cache_write_1h_bps: 20_000,
+      tiers: [{ above_tokens: 200_000, input_microdollars_per_1m: 1_000_000, output_microdollars_per_1m: 2_000_000,
+        cache_read_microdollars_per_1m: 100_000 }] })).toEqual({
+      currency: "CNY", input_microdollars_per_1m: 3_200_000, output_microdollars_per_1m: 12_800_000,
+      explicit_cache_read_microdollars_per_1m: 400_000, cache_write_1h_microdollars_per_1m: 6_400_000,
+      explicit_cache_read_bps: 1_000, cache_write_1h_bps: 20_000,
+      tiers: [{ above_tokens: 200_000, input_microdollars_per_1m: 8_000_000, output_microdollars_per_1m: 16_000_000,
+        cache_read_microdollars_per_1m: 800_000 }] })
   })
 
   it("does not rewrite a saved price the form only showed converted", () => {

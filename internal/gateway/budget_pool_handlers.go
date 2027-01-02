@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Keep the recorded reason stable for both a spent limit and a request that
@@ -654,7 +654,7 @@ func (g *Gateway) handleBillingGroup(w http.ResponseWriter, r *http.Request) {
 		actor := g.auditActor(w, r)
 		state, err = g.Access.SavePrimaryBilling(r.Context(), id, access.BillingGroup{
 			GroupID: *in.GroupID, Revision: *in.Revision,
-		}, access.AuditEvent{Actor: actor.actor, AuthMethod: actor.authMethod, RequestID: actor.requestID})
+		}, access.AuditEvent{Actor: actor.actor, AuthMethod: actor.authMethod, RequestID: actor.requestID, CreatedAt: actor.eventTime()})
 	default:
 		w.Header().Set("Allow", "GET, HEAD, PUT")
 		w.WriteHeader(http.StatusMethodNotAllowed)

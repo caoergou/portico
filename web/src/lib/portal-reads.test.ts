@@ -160,3 +160,17 @@ it("defers directory refresh until the account workflow finishes and does not re
   await vi.waitFor(() => expect(cache.snapshot(list)?.error?.message).toBe("directory unavailable"))
   expect(read).toHaveBeenCalledTimes(2)
 })
+
+it("reports a failed shared read as refreshing while it is read again", async () => {
+  const read = ready().mockRejectedValueOnce(new Error("offline"))
+  const cache = new PortalReads(read, {})
+  cache.subscribe(list, vi.fn())
+  await vi.waitFor(() => expect(cache.snapshot(list)?.error?.message).toBe("offline"))
+  let finish!: (data: Payload) => void
+  read.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  cache.reload(list)
+  expect(cache.snapshot(list)?.refreshing).toBe(true)
+  finish(item("back"))
+  await vi.waitFor(() => expect(cache.snapshot(list)?.data?.id).toBe("back"))
+  expect(cache.snapshot(list)?.refreshing).toBeFalsy()
+})

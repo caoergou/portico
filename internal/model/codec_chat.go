@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type chatProtocolCodec struct{}
@@ -1026,7 +1026,7 @@ func (chatProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCodecS
 		if modelName != "" {
 			doc["model"] = modelName
 		}
-		// 将 DecodeResponse 已封包的 portico:rs1: 推理信封写回同协议响应文档，防止裸密文透传导致切备失能。
+		// 将 DecodeResponse 已封包的 tollarch:rs1: 推理信封写回同协议响应文档，防止裸密文透传导致切备失能。
 		for _, p := range resp.Parts {
 			if p.Kind == PartReasoning && IsReasoningEnvelope(p.SealedOrRawData) {
 				if choices, ok := doc["choices"].([]any); ok && len(choices) > 0 {
@@ -1090,7 +1090,7 @@ func (chatProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCodecS
 			}
 			id := p.ID
 			if id == "" {
-				id = fmt.Sprintf("call_portico_%d", len(toolCalls))
+				id = fmt.Sprintf("call_tollarch_%d", len(toolCalls))
 			}
 			toolCalls = append(toolCalls, map[string]any{
 				"id":   id,
@@ -1129,7 +1129,7 @@ func (chatProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCodecS
 
 	id := resp.ID
 	if id == "" {
-		id = fmt.Sprintf("chatcmpl_portico_%d", time.Now().UnixNano())
+		id = fmt.Sprintf("chatcmpl_tollarch_%d", time.Now().UnixNano())
 	} else if !strings.HasPrefix(id, "chatcmpl") {
 		id = "chatcmpl_" + id
 	}
@@ -1197,6 +1197,7 @@ func (chatProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, state *I
 	}
 
 	err := readSSE(r, 32<<20, func(data, frame []byte) (bool, error) {
+		searchReport(ctx).observeStreamReceipt(ProtocolChat, data)
 		if len(data) == 0 {
 			ev := CanonicalStreamEvent{Kind: StreamEventKeepAlive, OriginProtocol: ProtocolChat, RawFrame: slices.Clone(frame)}
 			verifier.Observe(ev)
@@ -1434,7 +1435,7 @@ func (chatProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRCodecS
 		w:       w,
 		flusher: fl,
 		state:   state,
-		id:      fmt.Sprintf("chatcmpl_portico_%d", time.Now().UnixNano()),
+		id:      fmt.Sprintf("chatcmpl_tollarch_%d", time.Now().UnixNano()),
 		created: time.Now().Unix(),
 	}
 }
@@ -1562,7 +1563,7 @@ func (e *chatIRStreamEncoder) WriteEvent(ev CanonicalStreamEvent) error {
 		}
 		callID := ev.ToolCallID
 		if callID == "" {
-			callID = fmt.Sprintf("call_portico_%d", ev.Index)
+			callID = fmt.Sprintf("call_tollarch_%d", ev.Index)
 		}
 		tc := map[string]any{
 			"index": ev.Index,

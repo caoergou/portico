@@ -1,8 +1,8 @@
 # If a job hits its budget on step nine, do the first eight still count?
 
-**Yes.** In this Portico demo, the first eight requests cost **$0.898** in total. The ninth costs **$0**. Portico refused it before sending it to a provider. The earlier charges still count against the team's monthly limit.
+**Yes.** In this Tollarch demo, the first eight requests cost **$0.898** in total. The ninth costs **$0**. Tollarch refused it before sending it to a provider. The earlier charges still count against the team's monthly limit.
 
-Priya and the **Weekly report** service account share the **Data** group budget. Before sending a request, Portico checks how much it needs to reserve. On step nine, the amount left after spending and existing holds was too small.
+Priya and the **Weekly report** service account share the **Data** group budget. Before sending a request, Tollarch checks how much it needs to reserve. On step nine, the amount left after spending and existing holds was too small.
 
 ## Read the bill
 
@@ -17,11 +17,11 @@ The demo simulates providers. No money changes hands. These figures come from a 
 
 ## Check the nine requests yourself
 
-1. On the [demo page](https://eric.run.place/portico/#demo), select **Open the hosted demo**, or [run it locally](https://eric.run.place/portico/#quickstart). For this example, sign in as **Alice**, the administrator.
+1. On the [demo page](https://tollarch.itseric.dev/#demo), select **Open the hosted demo**, or [run it locally](https://tollarch.itseric.dev/#quickstart). For this example, sign in as **Alice**, the administrator.
 2. Under **Members** → **Service accounts**, find **Weekly report**. Alice owns it. In **Groups & limits**, open **Data** to see the shared monthly limit.
 3. In **Request records**, search for `Weekly report`. Open the refused request, copy its request ID and check the limit, spending and holds at the time.
 4. Close the details and select **Task sessions** → **Last 7 days**. Open the **Weekly report** run with nine requests. Eight settled. Note the run date.
-5. To check the CSV locally, open **Request records** → **Billing** and choose a period that includes that run. Early in the month, it can fall in the previous month. Select **Export CSV** and find the copied ID in `x_portico_request_id`. That row has `not_billed` in `x_portico_charge`. Filter by its `x_portico_run_id` to see all nine rows.
+5. To check the CSV locally, open **Request records** → **Billing** and choose a period that includes that run. Early in the month, it can fall in the previous month. Select **Export CSV** and find the copied ID in `x_tollarch_request_id`. That row has `not_billed` in `x_tollarch_charge`. Filter by its `x_tollarch_run_id` to see all nine rows.
 
 A request that fails **after** reaching a provider can still cost money. If the provider has yet to report usage, leave that cost pending until you can confirm it.
 

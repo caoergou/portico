@@ -9,7 +9,7 @@ import (
 )
 
 func TestServiceAccountRequestDecisionIsAtomic(t *testing.T) {
-	s := setupServiceStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	s := setupServiceStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	ctx := t.Context()
 	admin := AuditEvent{Actor: "admin"}
 	member := AuditEvent{Actor: "member", ID: "request-audit"}
@@ -87,7 +87,7 @@ func TestServiceAccountRequestDecisionIsAtomic(t *testing.T) {
 }
 
 func TestServiceAccountRejectOffboardedRequester(t *testing.T) {
-	s := setupServiceStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	s := setupServiceStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	ctx := t.Context()
 	admin := AuditEvent{Actor: "admin"}
 	member := AuditEvent{Actor: "member"}
@@ -115,7 +115,7 @@ func TestServiceAccountRejectOffboardedRequester(t *testing.T) {
 }
 
 func TestDelegatedServiceAccountTransferAndKeys(t *testing.T) {
-	s := setupServiceStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	s := setupServiceStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	ctx := t.Context()
 	admin := AuditEvent{Actor: "admin"}
 	member := AuditEvent{Actor: "member"}

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func lastAudit(t *testing.T, e *env, action, target string) access.AuditEvent {
@@ -198,10 +198,10 @@ func TestSessionViewsStripManagedPrefixAndIncludeNamedKeyContext(t *testing.T) {
 	for _, sess := range [][2]string{{"sess-alpha", "claude-code/1.0"}, {"sess-beta", "cursor/0.48"}} {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"demo-gpt-5-mini","messages":[{"role":"user","content":"hi"}]}`))
 		r.Header.Set("Authorization", "Bearer "+issued.Key)
-		r.Header.Set("X-Portico-Session-Id", sess[0])
+		r.Header.Set("X-Tollarch-Session-Id", sess[0])
 		r.Header.Set("User-Agent", sess[1])
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("direct managed call (%s): %d %s", sess[0], w.Code, w.Body.String())

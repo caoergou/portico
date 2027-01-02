@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Model protocols describe member-facing text requests. Native extensions and
@@ -65,10 +65,11 @@ func memberProfile(record *catalog.Model, policy []string) *memberModelProfile {
 }
 
 type modelClients struct {
-	Model      string   `json:"model"`
-	Protocols  []string `json:"protocols"`
-	ClaudeCode bool     `json:"claude_code"`
-	ready      []*Channel
+	Model          string   `json:"model"`
+	Protocols      []string `json:"protocols"`
+	ClaudeCode     bool     `json:"claude_code"`
+	CodexWebSearch bool     `json:"codex_web_search,omitempty"`
+	ready          []*Channel
 }
 
 // Both portals use the same snapshot and effective credentials/egress checks.
@@ -95,6 +96,19 @@ func (g *Gateway) channelModelClients(channels []Channel) map[string]modelClient
 			}
 		}
 		out[c.PublicModel] = m
+	}
+	for k, m := range out {
+		if len(m.ready) > 0 {
+			supported := true
+			for _, route := range m.ready {
+				if !g.routeSupportsCodexWebSearch(route.candidate("model:managed/" + route.PublicModel)) {
+					supported = false
+					break
+				}
+			}
+			m.CodexWebSearch = supported
+			out[k] = m
+		}
 	}
 	return out
 }
@@ -171,6 +185,7 @@ type portalModelCard struct {
 	Modalities       *catalog.Modalities    `json:"modalities,omitempty"`
 	ClientProtocols  []string               `json:"client_protocols,omitempty"`
 	ClaudeCode       bool                   `json:"claude_code,omitempty"`
+	CodexWebSearch   bool                   `json:"codex_web_search,omitempty"`
 	FixedName        bool                   `json:"fixed_name,omitempty"`
 	ViaBackup        bool                   `json:"via_backup,omitempty"`
 	Availability     string                 `json:"availability"` // ready | cooldown | failed | disabled
@@ -215,7 +230,8 @@ func (g *Gateway) portalManagedModelPrice(ch Channel, showProviders bool) *porta
 	}
 	if id, linked := rates.Source.List(); linked {
 		list := g.Catalog.PriceListFor(id, rates.BaseModel)
-		if price.Official = list.Official; list.Official && showProviders {
+		// Amounts at the terms of an account are not those that the maker publishes.
+		if price.Official = list.Official && rates.Charged == nil; price.Official && showProviders {
 			price.List = &list
 		}
 	}
@@ -292,6 +308,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 				if showProviders {
 					card.PricesByProvider = g.portalManagedPricesByProvider(readyRoutes)
 				}
+				card.CodexWebSearch = g.routesSupportCodexWebSearch(readyRoutes)
 			}
 			applyCatalogToPortalCard(&card, g.resolveDisplayCatalogModel(readyRoutes, c.Model))
 			card.Video = videoCapability(&card, g.videoRoutes(readyRoutes))
@@ -309,6 +326,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 				sanitizeHiddenModelCard(&card, c.Model, supplierTokens)
 			}
 		} else {
+			card.CodexWebSearch = c.CodexWebSearch
 			switch {
 			case c.Available && len(c.ClientProtocols) > 0:
 				card.Availability = "ready"
@@ -358,6 +376,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 			card.DataLeavesRegion = mergeDataLeavesRegion(card.DataLeavesRegion, c.DataLeavesRegion)
 			if !showProviders && c.Available {
 				card.ClaudeCode = card.ClaudeCode || c.ClaudeCode
+				card.CodexWebSearch = card.CodexWebSearch && c.CodexWebSearch
 				card.ClientProtocols = unionClientProtocols(card.ClientProtocols, c.ClientProtocols)
 			}
 			continue
@@ -382,6 +401,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 		}
 		card.ID, card.Name = slot.name, slot.name
 		card.FixedName, card.ViaBackup = true, slot.viaBackup
+		card.CodexWebSearch = slot.codexWebSearch
 		cards = append(cards, card)
 	}
 
@@ -620,17 +640,24 @@ func (c *portalTryCapture) Header() http.Header         { return c.header }
 func (c *portalTryCapture) WriteHeader(statusCode int)  { c.code = statusCode }
 func (c *portalTryCapture) Write(p []byte) (int, error) { return c.body.Write(p) }
 
+func (g *Gateway) portalTryBodyLimit(r *http.Request) int64 {
+	if g != nil && g.PublicDemo != nil {
+		return publicDemoBodyBytes
+	}
+	return bodyLimitForRequest(r)
+}
+
 // handlePortalTry serves POST /portal/api/try as a concise inline smoke test
 // dispatched through the gateway's own model handler with redacted errors (INV-11).
 func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
 	reqID := newID()
-	w.Header().Set("X-Portico-Request-Id", reqID)
+	w.Header().Set("X-Tollarch-Request-Id", reqID)
 	w.Header().Set("Cache-Control", "no-store")
 
 	show := g.showProviders()
 	var req portalTryRequest
 	if err := decode(r, &req); err != nil {
-		if g.PublicDemo != nil && uploadFailure(r.Context()) == nil && demoTrialTooLarge(r, err) {
+		if uploadFailure(r.Context()) == nil && trialBodyTooLarge(r, err, g.portalTryBodyLimit(r)) {
 			const code = "request_too_large"
 			body, _ := actionableErrorBody(w, code, code, nil)
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"ok": false, "request_id": reqID, "error": body})
@@ -641,7 +668,7 @@ func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
 			if uploadFailure(r.Context()) != nil {
 				status, reason = http.StatusRequestTimeout, map[string]string{"type": "upload_incomplete", "message": err.Error()}
 			}
-			writeJSON(w, status, map[string]any{"ok": false, "request_id": w.Header().Get("X-Portico-Request-Id"), "error": reason})
+			writeJSON(w, status, map[string]any{"ok": false, "request_id": w.Header().Get("X-Tollarch-Request-Id"), "error": reason})
 		})
 		return
 	}
@@ -792,9 +819,9 @@ func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
 	}
 	latencyMS := time.Since(start).Milliseconds()
 
-	if rid := rec.Header().Get("X-Portico-Request-Id"); rid != "" {
+	if rid := rec.Header().Get("X-Tollarch-Request-Id"); rid != "" {
 		reqID = rid
-		w.Header().Set("X-Portico-Request-Id", reqID)
+		w.Header().Set("X-Tollarch-Request-Id", reqID)
 	}
 
 	if rec.code < 200 || rec.code >= 300 {
@@ -929,6 +956,7 @@ func mergeHiddenCapability(dst *Capability, src Capability) {
 		return
 	}
 	dst.ClaudeCode = dst.ClaudeCode || src.ClaudeCode
+	dst.CodexWebSearch = dst.CodexWebSearch && src.CodexWebSearch
 	dst.ClientProtocols = unionClientProtocols(dst.ClientProtocols, src.ClientProtocols)
 	dst.DataLeavesRegion = mergeDataLeavesRegion(dst.DataLeavesRegion, src.DataLeavesRegion)
 	dst.Request = mergeHiddenRequest(dst.Request, src.Request, dst.Entitled)

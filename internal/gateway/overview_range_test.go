@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestParseDayRange(t *testing.T) {
@@ -313,8 +313,8 @@ func TestOverviewAndFlowsRefuseAnUnreadableLedger(t *testing.T) {
 		req.AddCookie(cookie)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, req)
-	if w.Code != 503 || w.Header().Get("X-Portico-Request-Id") == "" {
+	e.requestHandler().ServeHTTP(w, req)
+	if w.Code != 503 || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("an unreadable ledger must answer 503 with a request ID: %d %v %s", w.Code, w.Header(), w.Body)
 	}
 	// A range the handler refuses still carries the ID (INV-05).
@@ -325,8 +325,8 @@ func TestOverviewAndFlowsRefuseAnUnreadableLedger(t *testing.T) {
 			req.AddCookie(cookie)
 		}
 		bad := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(bad, req)
-		if bad.Code != 400 || bad.Header().Get("X-Portico-Request-Id") == "" {
+		e.requestHandler().ServeHTTP(bad, req)
+		if bad.Code != 400 || bad.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("%s must answer 400 with a request ID: %d %v", query, bad.Code, bad.Header())
 		}
 	}

@@ -4,7 +4,7 @@ import type { Account, Routes } from "@/pages/overview/overview-data"
 
 // The window the page announces after an administrator decides something, so
 // the sidebar badge can read its count again.
-export const PENDING_CHANGED = "portico:pending-changed"
+export const PENDING_CHANGED = "tollarch:pending-changed"
 
 export const formatCount = (value: number, locale: string) => value.toLocaleString(locale)
 

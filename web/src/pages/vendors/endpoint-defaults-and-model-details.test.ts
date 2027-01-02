@@ -212,7 +212,7 @@ describe("Wave 3 Zero-Config Console UX & Live Model Intelligence", () => {
     const slotsHTML = render(
       h(SlotsPanel, {
         models: [pubModel, successorModel],
-        slots: [{ name: "portico/reasoning", primary_model: "deepseek-reasoner", fallback_models: [], revision: 1 }],
+        slots: [{ name: "tollarch/reasoning", primary_model: "deepseek-reasoner", fallback_models: [], revision: 1 }],
         loading: false,
         error: undefined,
         reload: vi.fn(),

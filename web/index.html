@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Portico</title>
+    <title>Tollarch</title>
     <script>
       // Apply the saved or system theme before the first paint.
       try {
-        var m = localStorage.getItem("portico-theme")
+        var m = localStorage.getItem("tollarch-theme")
         var dark = m === "dark" || (m !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)
         document.documentElement.classList.toggle("dark", dark)
       } catch (e) {}

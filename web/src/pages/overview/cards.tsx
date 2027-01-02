@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils"
 import type { MemberLimit } from "../people/data"
 import { limitVerdict, periodNow } from "../people/meter"
 import { alertGroups, alertProvider, type Alert } from "../status/data"
+import type { HealthVerdict } from "../status/health"
 import { PausedAccount } from "../status/paused-account"
 import { AlertText, HealthLine } from "../status/verdict"
 import {
@@ -43,15 +44,16 @@ const TOP_MEMBERS_SHOWN = 5
 
 // How the providers are, and below it what waits in the inbox: two facts, each with its own link.
 // Every alert comes from the gateway with its impact; the page decides none.
-function OverviewAlerts({ alerts }: { alerts: Alert[] }) {
+function OverviewAlerts({ alerts, verdict }: { alerts: Alert[]; verdict?: HealthVerdict }) {
   const { t, locale } = useI18n()
   const [expanded, setExpanded] = React.useState(false)
   const groups = alertGroups(alerts)
+  const providerOf = (alert: Alert) => verdict?.providers.find(p => p.connection === alert.connection)
   if (!groups.some(([a]) => a.state === "credential_paused")) {
     const alert = alerts[0]
     return (
       <>
-        <AlertText alert={alert} />
+        <AlertText alert={alert} provider={providerOf(alert)} />
         <span className="flex flex-wrap items-center gap-x-4">
           {alerts.length > 1 && <a href="/status" className={`${LINK} text-xs`}>{t("overview.status.more", formatCount(alerts.length - 1, locale))}</a>}
           <a href={alertProvider(alert)} className={`${LINK} text-xs`}>{t("status.troubleshoot")}</a>
@@ -64,7 +66,7 @@ function OverviewAlerts({ alerts }: { alerts: Alert[] }) {
       {(expanded ? groups : groups.slice(0, 1)).map((group, i) => group.length > 1
         ? <PausedAccount key={`paused:${group[0].connection}`} alerts={group} />
         : <div key={i} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 wrap-anywhere">
-          <AlertText alert={group[0]} />
+          <AlertText alert={group[0]} provider={providerOf(group[0])} />
           <a href={alertProvider(group[0])} className={`${LINK} text-xs`}>{t("status.troubleshoot")}</a>
         </div>)}
       {groups.length > 1 && <Button type="button" data-testid="more-overview-alerts" variant="link" size="sm"
@@ -102,7 +104,7 @@ export function StatusLine({
     <div id={STATUS_LINE} tabIndex={-1} className="divide-y rounded-lg border px-3.5 text-sm">
       <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2", alert && "justify-between gap-x-4")}>
         {alert ? (
-          <OverviewAlerts alerts={flows.alerts} />
+          <OverviewAlerts alerts={flows.alerts} verdict={flows.health_verdict} />
         ) : noProviders ? (
           <>
             <StatusDot tone="muted" label={t("overview.status.no_providers")} />

@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import { useI18n } from "@/i18n"
 import { tokenCounts } from "../usage/data"
 import { Button } from "@/components/ui/button"
+import { estimatedCharges } from "@/lib/charge"
 import { estimateAmount, unitMoney } from "@/lib/currency"
 import { queryModelFilter, type Funding, type FundingTotal, type Trace } from "./data"
 
@@ -126,11 +127,12 @@ export function FundingSummary({ items, matched, monthly, selected, subscription
     const equivalent = equivalentText(item, t)
     const amounts = [
       ...cost.map(value => t("vendors.fundSettled", value)),
+      estimatedCharges(item.estimated_requests, t),
       estimate ? t("vendors.fundEstimated", estimateAmount(estimate)) : equivalent ? t("vendors.fundEstimate", equivalent)
         : item.mode === "subscription_quota" && !cost.length && !item.pending_cost_rows && t("vendors.fundEstimateMissing"),
       item.pending_cost_rows ? t("vendors.fundPending", item.pending_cost_rows) : "",
     ].filter(Boolean).join(" · ")
-    const hideDetails = hasDetails && !expanded && !item.pending_cost_rows
+    const hideDetails = hasDetails && !expanded && !item.pending_cost_rows && !item.estimated_requests
     return <Button key={id} type="button" variant="ghost" aria-pressed={selected === id}
       onClick={() => select(selected === id ? "" : id)}
       className="grid h-auto min-h-11 w-full grid-cols-12 gap-1 px-1 py-1 text-start @2xl:gap-x-2 @2xl:px-2 whitespace-normal aria-pressed:bg-muted">

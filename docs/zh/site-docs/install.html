@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,25 +48,25 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在单机上安装，配置登录方式与 HTTPS。">
-  <title>安装与登录 — Portico 文档</title>
-  <link rel="canonical" href="https://eric.run.place/portico/zh/site-docs/install.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
-  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/install.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/install.html">
+  <title>安装与登录 — Tollarch 文档</title>
+  <link rel="canonical" href="https://tollarch.itseric.dev/zh/site-docs/install.html">
+  <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://tollarch.itseric.dev/site-docs/install.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://tollarch.itseric.dev/zh/site-docs/install.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../guide/install.zh-CN.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
-        <a class="wide-nav" href="../../zh/index.html#why-portico">主要功能</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
         <a href="../../zh/index.html#docs" class="active">文档</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../../site-docs/install.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
@@ -87,6 +87,8 @@
         <p class="nav-group-title">日常管理</p>
         <ul class="nav-list">
           <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="coding-budget.html">Claude Code 和 Codex 预算</a></li>
+          <li><a href="agent-budget.html">排查 Agent 持续扣费</a></li>
           <li><a href="inspect-request.html">排查请求</a></li>
           <li><a href="upgrade-and-backup.html">升级与备份</a></li>
           <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
@@ -96,7 +98,11 @@
         <p class="nav-group-title">选型与版本</p>
         <ul class="nav-list">
           <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="facts.html">产品概览</a></li>
+          <li><a href="faq.html">常见问题</a></li>
           <li><a href="comparison.html">网关选型</a></li>
+          <li><a href="litellm-alternative.html">试用 LiteLLM 替代方案</a></li>
+          <li><a href="gateway-trial.html">四款网关试用指南</a></li>
           <li><a href="roadmap.html">路线图</a></li>
           <li><a href="known-limitations.html">已知限制</a></li>
         </ul>
@@ -111,7 +117,7 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/install.zh-CN.md">docs/guide/install.zh-CN.md</a></div>
+      <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/install.zh-CN.md">docs/guide/install.zh-CN.md</a></div>
       <p>开始 · 1 / 3 · <a href="../../site-docs/install.html">English</a></p>
 <h1 id="安装">安装</h1>
 <blockquote>
@@ -119,101 +125,106 @@
 </blockquote>
 <p>部署需要一台装有 Docker 的主机。一个人使用时步骤相同，你自己就是管理员。默认只允许从部署主机访问。<strong>首次启动前先选定登录方式。</strong> 默认使用本地账号。需要公司单点登录时，请在首次启动前配置 <a href="#可选-oidc-登录">OIDC</a>。用本地账号初始化后，无法原地切换到 OIDC。</p>
 <h2 id="新建实例">新建实例</h2>
-<p>首个公开版本预计是 <strong>v0.1.0</strong>，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>再操作。</p>
+<p>首个公开版本预计是 <strong>v0.1.0</strong>，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。</p>
+<p>从 <code>main</code> 发布<a href="https://github.com/caoergou/tollarch/issues/30">预览镜像</a>的工作流已停用。维护者需启用工作流并授予软件包写入权限，将镜像发布到 GitHub Container Registry，公开软件包，再确认无需登录即可拉取镜像。</p>
+<p>新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>再操作。</p>
 <ol>
-<li>构建镜像。首次构建要几分钟。如果运行本地演示时已经构建过 <code>portico</code>，可以跳过这一步。</li>
+<li>构建镜像。首次构建要几分钟。如果运行本地演示时已经构建过 <code>tollarch</code>，可以跳过这一步。</li>
 </ol>
-<pre><code class="language-sh">docker build -t portico https://github.com/caoergou/portico.git</code></pre>
+<pre><code class="language-sh">docker build -t tollarch https://github.com/caoergou/tollarch.git</code></pre>
 
 <ol start="2">
 <li>如果本地演示还在运行，先停止演示，它占用 8080 端口。然后确认本文使用的两个卷名在本机上还没有被占用。</li>
 </ol>
-<pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^portico-(data|keys)$&#x27;</code></pre>
+<pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^tollarch-(data|keys)$&#x27;</code></pre>
 
 <p>没有输出，说明两个卷名都可用。如果有输出，说明以前安装时已用过列出的卷名。请先停在这里，阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>。本文只适用于新建实例。</p>
 <ol start="3">
-<li><strong>使用 OIDC 时，不要运行下面这条命令。</strong> 请改用<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的启动命令。使用本地账号时，运行下面的命令启动 Portico。</li>
+<li><strong>使用 OIDC 时，不要运行下面这条命令。</strong> 请改用<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的启动命令。使用本地账号时，运行下面的命令启动 Tollarch。</li>
 </ol>
-<pre><code class="language-sh">docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
+<pre><code class="language-sh">docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch</code></pre>
 
-<p><code>portico-data</code> 存放数据库，<code>portico-keys</code> 存放自动生成的密钥。请保留这两个卷。不挂载卷时，删除容器会一并删掉数据。</p>
-<p>如果 Docker 提示端口已被占用（<code>port is already allocated</code>），运行 <code>docker rm portico</code>。把上面启动命令中的第一个 <code>8080</code> 换成其他端口号，再运行一次启动命令。第 5 步的地址也要改用这个端口号。</p>
+<p>这条命令采用 Docker 默认的安全、重启和停止设置。主机要给其他人使用时，请改用 <a href="#给其他人使用的主机用-compose">Compose</a>。</p>
+<p><code>tollarch-data</code> 存放数据库，<code>tollarch-keys</code> 存放自动生成的密钥。请保留这两个卷。不挂载卷时，删除容器会一并删掉数据。</p>
+<p>如果 Docker 提示端口已被占用（<code>port is already allocated</code>），运行 <code>docker rm tollarch</code>。把上面启动命令中的第一个 <code>8080</code> 换成其他端口号，再运行一次启动命令。第 5 步的地址也要改用这个端口号。</p>
 <ol start="4">
-<li>读取一次性初始化口令。命令会等待服务器写入口令，最多等 10 秒。Portico 不会把口令打印到日志中。</li>
+<li>读取一次性初始化口令。命令会等待服务器写入口令，最多等 10 秒。Tollarch 不会把口令打印到日志中。</li>
 </ol>
-<pre><code class="language-sh">docker exec portico portico-server setup-token</code></pre>
+<pre><code class="language-sh">docker exec tollarch tollarch-server setup-token</code></pre>
 
-<p>若未显示口令，用 <code>docker logs portico</code> 查看启动报错后重试。若已完成初始化，请直接登录。口令一小时后过期。若还没完成初始化口令就已过期，运行 <code>docker restart portico</code> 再重做这一步。</p>
+<p>若未显示口令，用 <code>docker logs tollarch</code> 查看启动报错后重试。若已完成初始化，请直接登录。口令一小时后过期。若还没完成初始化口令就已过期，运行 <code>docker restart tollarch</code> 再重做这一步。</p>
 <ol start="5">
 <li>在宿主机上打开 <a href="http://localhost:8080/setup">http://localhost:8080/setup</a>。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，<code>/v1/models</code> 这类模型接口返回 <code>503 setup_required</code>。</li>
-<li>在初始化完成页面下载凭证封存密钥的备份。备份只能下载一次。请将备份存入有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。如果数据卷丢失，又没有这把密钥，就无法解密已保存的供应商密钥和出站代理凭证。</li>
+<li>在初始化完成页面下载凭证封存密钥的备份（<code>tollarch-credential-key.txt</code>），并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。下载只有一次：第二次请求 <code>POST /setup/backup</code> 会返回 <code>404</code>，下载前重启 Tollarch 也会返回 <code>404</code>。关闭页面只会隐藏下载按钮，该备份仍可由已登录的管理员会话获取，直到完成下载或重启 Tollarch。如果错过了下载，可以从 <code>tollarch-keys</code> 数据卷直接复制出同一把密钥：</li>
 </ol>
+<pre><code class="language-sh">docker cp tollarch:/keys/credential-key tollarch-credential-key.txt</code></pre>
+
+<p>使用 Compose 时，执行 <code>docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt</code>。将该文件存入受访问控制的密钥库后删除本地副本。缺少该密钥时，数据卷丢失后将无法解密已保存的供应商密钥与出站代理凭证。</p>
 <h3 id="以后修改设置">以后修改设置</h3>
 <p>修改设置后，需要重新创建容器。除了这次修改的选项，其他启动选项都要保持不变。数据保留在卷里。请把启动选项保存在下面两个文件里，避免遗漏。这样还会启用与 Compose 相同的保护措施。</p>
 <ol>
-<li>在一个单独的目录里，把设置存为 <code>portico.env</code>。如果启动时用了 OIDC，直接在已有文件中添加下面这行即可。<strong>不要给变量值加引号</strong>，否则 Docker 会把引号一起传给 Portico。文件里可能有密钥，请运行 <code>chmod 600 portico.env</code>。</li>
+<li>在一个单独的目录里，把设置存为 <code>tollarch.env</code>。如果启动时用了 OIDC，直接在已有文件中添加下面这行即可。<strong>不要给变量值加引号</strong>，否则 Docker 会把引号一起传给 Tollarch。文件里可能有密钥，请运行 <code>chmod 600 tollarch.env</code>。</li>
 </ol>
-<pre><code class="language-env">PORTICO_CATALOG_URL=https://models.dev/api.json</code></pre>
+<pre><code class="language-env">TOLLARCH_CATALOG_URL=https://models.dev/api.json</code></pre>
 
 <p>这项设置会定期更新模型目录和价格。</p>
 <ol start="2">
-<li>在同一目录里，把完整命令存为 <code>portico-run.sh</code>。如果启动 Portico 时用的端口与示例不同，请在命令中换成实际的端口。原来用过的额外选项也要保留。</li>
+<li>在同一目录里，把完整命令存为 <code>tollarch-run.sh</code>。如果启动 Tollarch 时用的端口与示例不同，请在命令中换成实际的端口。原来用过的额外选项也要保留。</li>
 </ol>
-<pre><code class="language-sh">docker run -d --name portico \&#10;  --read-only --cap-drop ALL --security-opt no-new-privileges \&#10;  --restart unless-stopped --stop-timeout 20 \&#10;  --env-file portico.env \&#10;  -p 127.0.0.1:8080:8080 \&#10;  -v portico-data:/var/lib/portico -v portico-keys:/keys \&#10;  portico</code></pre>
+<pre><code class="language-sh">docker run -d --pull=never --name tollarch \&#10;  --read-only --cap-drop ALL --security-opt no-new-privileges \&#10;  --restart unless-stopped --stop-timeout 20 \&#10;  --env-file tollarch.env \&#10;  -p 127.0.0.1:8080:8080 \&#10;  -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys \&#10;  tollarch</code></pre>
 
-<p>这些选项会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。</p>
 <ol start="3">
 <li>替换容器。以后每次改动这两个文件中的任何一个，都要重做这一步。</li>
 </ol>
-<pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;sh portico-run.sh</code></pre>
+<pre><code class="language-sh">docker stop tollarch&#10;docker rm tollarch&#10;sh tollarch-run.sh</code></pre>
 
-<p>用 <code>docker ps --filter name=portico</code> 确认状态变为 <code>healthy</code>。若启动失败，运行 <code>docker logs portico</code> 查看原因，改正文件后重做这一步。</p>
-<p><strong>下文各节以 Compose 为例。</strong> 提到 <code>.env</code> 时，改用 <code>portico.env</code>。提到 <code>docker compose up -d</code> 时，重做第 3 步。<code>PORTICO_PORT</code> 只在 Compose 中有效。</p>
+<p>用 <code>docker ps --filter name=tollarch</code> 确认状态变为 <code>healthy</code>。若启动失败，运行 <code>docker logs tollarch</code> 查看原因，改正文件后重做这一步。</p>
+<p><strong>下文各节以 Compose 为例。</strong> 提到 <code>.env</code> 时，改用 <code>tollarch.env</code>。提到 <code>docker compose up -d</code> 时，重做第 3 步。<code>TOLLARCH_PORT</code> 只在 Compose 中有效。</p>
 <p>升级或回滚请按<a href="upgrade-and-backup.html#升级单个容器">升级单个容器</a>操作。</p>
 <h3 id="给其他人使用的主机用-compose">给其他人使用的主机用 Compose</h3>
-<p><strong>已经在用 <code>docker run</code> 运行 Portico？</strong> 请<a href="#把已有实例迁到-compose">把已有实例迁到 Compose</a>。下面的步骤会另外创建一个空实例。</p>
-<p>Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。</p>
+<p><strong>已经在用 <code>docker run</code> 运行 Tollarch？</strong> 请<a href="#把已有实例迁到-compose">把已有实例迁到 Compose</a>。下面的步骤会另外创建一个空实例。</p>
+<p>Compose v2 和 <code>tollarch-run.sh</code> 示例使用同一个本地镜像。两者都将容器的根文件系统设为只读，移除全部 Linux capability，并禁止进程在执行程序时获得额外权限（<code>no-new-privileges</code>）。停止容器时，Docker 最多等待 20 秒。除非你手动停止容器，否则 Docker 会自动重启它。两个示例都启用了模型目录和价格的定期更新。</p>
 <ol>
-<li>按<a href="#新建实例">新建实例</a>的第 1 步构建镜像，把 <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。</li>
-<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 <code>portico</code> 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。</li>
+<li>按<a href="#新建实例">新建实例</a>的第 1 步构建镜像，把 <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。</li>
+<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 <code>tollarch</code> 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。</li>
 </ol>
-<pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-pilot&#10;PORTICO_IMAGE=portico</code></pre>
+<pre><code class="language-env">COMPOSE_PROJECT_NAME=tollarch-pilot&#10;TOLLARCH_IMAGE=tollarch</code></pre>
 
 <ol start="3">
-<li>运行 <code>docker compose config --images</code>，确认输出为 <code>portico</code>，再启动。命令会等到 Portico 就绪才返回。如果失败，用 <code>docker compose logs portico</code> 查看原因。</li>
+<li>运行 <code>docker compose config --images</code>，确认输出为 <code>tollarch</code>，再启动。命令会等到 Tollarch 就绪才返回。如果失败，用 <code>docker compose logs tollarch</code> 查看原因。</li>
 </ol>
 <pre><code class="language-sh">docker compose up -d --wait --pull never</code></pre>
 
 <ol start="4">
 <li>使用本地账号时，读取初始化口令，再做<a href="#新建实例">新建实例</a>的第 5、6 步。使用 OIDC 时，直接打开公开地址。</li>
 </ol>
-<pre><code class="language-sh">docker compose exec portico portico-server setup-token</code></pre>
+<pre><code class="language-sh">docker compose exec tollarch tollarch-server setup-token</code></pre>
 
 <h3 id="把已有实例迁到-compose">把已有实例迁到 Compose</h3>
-<p>以下步骤适用于按本指南创建的 <code>portico</code> 容器，使用两个命名卷和本机回环端口。请保留原启动命令和设置。如果用了 <code>--rm</code>、自定义网络或其他启动命令，请停在这里。安排停机时间，验证完成前暂停对外服务。</p>
-<p><strong>准备新目录。</strong> 把 <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到该目录，在这里打开新的 Bash 终端。确认项目名 <code>portico-move</code> 和本地镜像标签 <code>portico:move</code> 尚未使用。终端变量优先于 <code>.env</code>，所以先清除它们。列出挂载、变量名和端口，再给当前运行的镜像打标签。即便回滚到了 <code>portico:previous</code>，也会用对镜像。</p>
-<pre><code class="language-sh">unset &quot;${!PORTICO_@}&quot; &quot;${!COMPOSE_@}&quot; DATABASE_URL
-docker inspect --format '{{range .Mounts}}{{println .Type .Name .Destination}}{{end}}' portico
-docker inspect --format '{{range .Config.Env}}{{println (index (split . &quot;=&quot;) 0)}}{{end}}' portico
-docker port portico
-docker tag &quot;$(docker inspect --format '{{.Image}}' portico)&quot; portico:move
+<p>以下步骤适用于按本指南创建的 <code>tollarch</code> 容器，使用两个命名卷和本机回环端口。请保留原启动命令和设置。如果用了 <code>--rm</code>、自定义网络或其他启动命令，请停在这里。安排停机时间，验证完成前暂停对外服务。</p>
+<p><strong>准备新目录。</strong> 把 <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到该目录，在这里打开新的 Bash 终端。确认项目名 <code>tollarch-move</code> 和本地镜像标签 <code>tollarch:move</code> 尚未使用。终端变量优先于 <code>.env</code>，所以先清除它们。列出挂载、变量名和端口，再给当前运行的镜像打标签。即便回滚到了 <code>tollarch:previous</code>，也会用对镜像。</p>
+<pre><code class="language-sh">unset &quot;${!TOLLARCH_@}&quot; &quot;${!COMPOSE_@}&quot; DATABASE_URL
+docker inspect --format '{{range .Mounts}}{{println .Type .Name .Destination}}{{end}}' tollarch
+docker inspect --format '{{range .Config.Env}}{{println (index (split . &quot;=&quot;) 0)}}{{end}}' tollarch
+docker port tollarch
+docker tag &quot;$(docker inspect --format '{{.Image}}' tollarch)&quot; tollarch:move
 </code></pre>
-<p><strong>新建仅自己可读写的 <code>.env</code></strong>（权限 <code>600</code>）。按本指南首次启动的实例可用以下设置。若改过模型目录设置，请沿用原值。若主机端口不是 8080，请把 <code>PORTICO_PORT</code> 设为原端口。</p>
-<pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-move
-PORTICO_IMAGE=portico:move
-PORTICO_CATALOG_URL=off
+<p><strong>新建仅自己可读写的 <code>.env</code></strong>（权限 <code>600</code>）。按本指南首次启动的实例可用以下设置。若改过模型目录设置，请沿用原值。若主机端口不是 8080，请把 <code>TOLLARCH_PORT</code> 设为原端口。</p>
+<pre><code class="language-env">COMPOSE_PROJECT_NAME=tollarch-move
+TOLLARCH_IMAGE=tollarch:move
+TOLLARCH_CATALOG_URL=off
 </code></pre>
-<p>把原 <code>portico.env</code> 中的设置和所有 <code>-e</code> 选项都写进去，包括对外地址和密钥。每个变量只保留实际生效的值。密钥值用单引号括起来。对照上面的变量名逐一核对。找不到原值就停下。<code>docker inspect</code> 和 <code>docker compose config</code> 的原始输出可能含有密钥。</p>
-<p><strong>在 <code>compose.yaml</code> 旁保存 <code>compose.override.yaml</code>。</strong> 对照上面 <code>/var/lib/portico</code> 和 <code>/keys</code> 对应的卷名，<strong>只改两处 <code>name:</code> 后面的值</strong>。服务引用的是上一行的键名。改了键名，服务可能挂载空卷。</p>
+<p>把原 <code>tollarch.env</code> 中的设置和所有 <code>-e</code> 选项都写进去，包括对外地址和密钥。每个变量只保留实际生效的值。密钥值用单引号括起来。对照上面的变量名逐一核对。找不到原值就停下。<code>docker inspect</code> 和 <code>docker compose config</code> 的原始输出可能含有密钥。</p>
+<p><strong>在 <code>compose.yaml</code> 旁保存 <code>compose.override.yaml</code>。</strong> 对照上面 <code>/var/lib/tollarch</code> 和 <code>/keys</code> 对应的卷名，<strong>只改两处 <code>name:</code> 后面的值</strong>。服务引用的是上一行的键名。改了键名，服务可能挂载空卷。</p>
 <pre><code class="language-yaml">volumes:
-  portico-data:
-    name: portico-data
+  tollarch-data:
+    name: tollarch-data
     external: true
-  portico-keys:
-    name: portico-keys
+  tollarch-keys:
+    name: tollarch-keys
     external: true
 </code></pre>
-<p>Compose 只传递列出的变量。每个额外变量都要在覆盖文件的 <code>services.portico.environment</code> 下加一行，例如 <code>PORTICO_OPERATOR_SOCKET: ${PORTICO_OPERATOR_SOCKET:?required}</code>。用过 <code>PORTICO_DATABASE_URL</code> 或 <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> 也要照此添加。在 <code>services.portico.volumes</code> 下补齐原来的文件挂载，保留主机绝对路径、容器内路径和读写权限。参见<a href="#用配置文件设置-oidc">配置文件示例</a>。</p>
+<p>Compose 只传递列出的变量。每个额外变量都要在覆盖文件的 <code>services.tollarch.environment</code> 下加一行，例如 <code>TOLLARCH_OPERATOR_SOCKET: ${TOLLARCH_OPERATOR_SOCKET:?required}</code>。用过 <code>TOLLARCH_DATABASE_URL</code> 或 <code>TOLLARCH_CREDENTIAL_SEAL_KEYS</code> 也要照此添加。在 <code>services.tollarch.volumes</code> 下补齐原来的文件挂载，保留主机绝对路径、容器内路径和读写权限。参见<a href="#用配置文件设置-oidc">配置文件示例</a>。</p>
 <p><strong>切换前核对。</strong> 只创建新容器，暂不启动。下面的 Python 3 脚本会比较镜像、挂载、端口和所有原环境变量的值，不输出变量值。任一命令失败或没看到 <code>OK</code>，都请保持原容器运行，改正文件后重新核对。</p>
 <pre><code class="language-sh">docker compose create --pull never &amp;&amp;
 python3 - &lt;&lt;'PY'
@@ -229,8 +240,8 @@ def mounts(c):
 def env(c):
     return dict(v.split(&quot;=&quot;, 1) for v in c[&quot;Config&quot;][&quot;Env&quot;])
 
-new_id = docker(&quot;compose&quot;, &quot;ps&quot;, &quot;--all&quot;, &quot;-q&quot;, &quot;portico&quot;)
-old, new = json.loads(docker(&quot;inspect&quot;, &quot;portico&quot;, new_id))
+new_id = docker(&quot;compose&quot;, &quot;ps&quot;, &quot;--all&quot;, &quot;-q&quot;, &quot;tollarch&quot;)
+old, new = json.loads(docker(&quot;inspect&quot;, &quot;tollarch&quot;, new_id))
 if old[&quot;Image&quot;] != new[&quot;Image&quot;] or mounts(old) != mounts(new):
     raise SystemExit(&quot;Check image and mounts&quot;)
 if old[&quot;HostConfig&quot;][&quot;PortBindings&quot;] != new[&quot;HostConfig&quot;][&quot;PortBindings&quot;]:
@@ -239,53 +250,53 @@ before, after = env(old), env(new)
 for key, value in before.items():
     if after.get(key) != value:
         raise SystemExit(&quot;Check &quot; + key)
-defaults = {&quot;PORTICO_CATALOG_URL&quot;: &quot;off&quot;, &quot;PORTICO_ALLOW_LOOPBACK_EGRESS&quot;: &quot;0&quot;,
-            &quot;PORTICO_DATA_DIR&quot;: &quot;/var/lib/portico&quot;, &quot;PORTICO_KEYS_DIR&quot;: &quot;/keys&quot;}
+defaults = {&quot;TOLLARCH_CATALOG_URL&quot;: &quot;off&quot;, &quot;TOLLARCH_ALLOW_LOOPBACK_EGRESS&quot;: &quot;0&quot;,
+            &quot;TOLLARCH_DATA_DIR&quot;: &quot;/var/lib/tollarch&quot;, &quot;TOLLARCH_KEYS_DIR&quot;: &quot;/keys&quot;}
 for key in after.keys() - before.keys():
     if after[key] and after[key] != defaults.get(key):
         raise SystemExit(&quot;Unexpected &quot; + key)
 print(&quot;OK&quot;)
 PY
 </code></pre>
-<p><strong>切换容器。</strong> 运行 <code>docker stop -t 30 portico</code> 释放端口。趁停机把<a href="upgrade-and-backup.html#需要备份的内容">数据库和密钥备份</a>到主机外。让原容器保持停止状态，只启动刚核对过的新容器。</p>
-<pre><code class="language-sh">docker compose start portico
+<p><strong>切换容器。</strong> 运行 <code>docker stop -t 30 tollarch</code> 释放端口。趁停机把<a href="upgrade-and-backup.html#需要备份的内容">数据库和密钥备份</a>到主机外。让原容器保持停止状态，只启动刚核对过的新容器。</p>
+<pre><code class="language-sh">docker compose start tollarch
 docker compose ps --all
 </code></pre>
-<p>等状态变为 <code>healthy</code> 后，用原管理员账号登录，核对成员和设置。如果出现初始化页面，<strong>不要继续初始化</strong>。要恢复原容器，执行 <code>docker compose down &amp;&amp; docker start portico</code>。确认迁移成功后，用 <code>docker rm portico</code> 移除已停止的原容器。保留两个卷和覆盖文件。</p>
+<p>等状态变为 <code>healthy</code> 后，用原管理员账号登录，核对成员和设置。如果出现初始化页面，<strong>不要继续初始化</strong>。要恢复原容器，执行 <code>docker compose down &amp;&amp; docker start tollarch</code>。确认迁移成功后，用 <code>docker rm tollarch</code> 移除已停止的原容器。保留两个卷和覆盖文件。</p>
 <h2 id="先自己用">先自己用</h2>
 <p>用刚创建的管理员账号即可。无需另建分组、服务账号，也不用设置共用额度或 OIDC。以下测试和调用都可能产生费用。</p>
 <ol>
-<li>在「供应商」里<a href="connect-provider.html#手动录入与模型授权">添加一个供应商</a>，选一个模型，核对价格，点击「保存并测试」。显示「未计价」时，点它填写价格，否则费用未知。这一步检查供应商，成功后还要用自己的账号发一次请求。</li>
+<li>在「供应商」里<a href="connect-provider.html#手动录入与模型授权">添加一个供应商</a>，选一个模型，核对价格，点击「保存并测试」。除非实例配置了其他默认分组，新自建实例会在「对谁开放」里预选「默认分组」；保留它，成员就能使用这个模型，也可以以后再分享。显示「未计价」时，点它填写价格，否则费用未知。这一步检查供应商，成功后还要用自己的账号发一次请求。</li>
 <li>打开「模型与额度」，点击模型名，在「试用模型」里点「发送」。收到回复后，打开「我的用量」，在「最近请求」里按时间和模型找到这条记录，点开核对请求 ID 和费用。</li>
 <li><strong>客户端接入</strong> → 选择已安装的客户端 → <strong>更改</strong>，核对模型和操作系统。Cursor 需要公网 HTTPS，本地地址请选择其他客户端。<ul>
 <li><strong>创建密钥并复制配置</strong> → 粘贴到页面指定的文件。</li>
 <li><strong>创建密钥并复制命令</strong> → 在本机运行，保存密钥后再把配置复制到指定文件。</li>
-<li>已有密钥？使用模板前，在本机把 <code>YOUR_PORTICO_API_KEY</code> 换成已保存的密钥。</li>
-<li>如果有<strong>命令行工具</strong>，可点<strong>复制</strong>，在终端运行命令。首次使用请点<strong>先安装</strong>。<a href="member-setup.html#命令行工具">安装说明</a></li>
+<li>已有密钥？使用模板前，在本机把 <code>YOUR_TOLLARCH_API_KEY</code> 换成已保存的密钥。</li>
+<li>如果有<strong>命令行工具</strong>，可点<strong>复制</strong>，在终端运行命令。没有已登录的电脑时，先复制安装命令。<a href="member-setup.html#命令行工具">安装说明</a></li>
 </ul>
 </li>
 <li><strong>验证接入</strong> → 如有提示，先选择密钥 → 按页面提示发一条短消息。在<strong>我的用量</strong>里按时间和模型核对费用。一条消息可能产生多次计费请求。</li>
 </ol>
-<p>以后可以在同一实例邀请同事，无需重装或迁移。远程访问先按下文配置 HTTPS。你添加的模型目前只有管理员能用，要先分享：打开「成员与预算」的「分组与上限」，点「默认分组」的「可用模型」一栏，勾选模型并保存。关闭面板，切回「成员」标签页，点「邀请成员」。填写同事的邮箱，确认选择了「默认分组」，点「生成邀请链接」。</p>
+<p>以后可以在同一实例邀请同事，无需重装或迁移。远程访问先按下文配置 HTTPS。如果添加供应商时保留了「对谁开放」里的「默认分组」，成员已经可以使用这些模型。否则要先分享：打开「成员与预算」的「分组与上限」，点「默认分组」的「可用模型」一栏，勾选模型并保存。关闭面板，切回「成员」标签页，点「邀请成员」。填写同事的邮箱，确认选择了「默认分组」（面板会显示该组可用的模型数和每人上限；点 <strong>设置每人上限</strong> 可直接修改上限），点「生成邀请链接」。生成链接后会自动复制；如果浏览器不允许复制，再点「复制链接」，私发给同事。</p>
 <h2 id="公开地址https-反向代理与可信代理">公开地址、HTTPS 反向代理与可信代理</h2>
-<p>在邀请远程成员前，请在 Portico 前方配置 HTTPS 反向代理：</p>
+<p>在邀请远程成员前，请在 Tollarch 前方配置 HTTPS 反向代理：</p>
 <ul>
-<li>保持 Portico 仅绑定在 <code>127.0.0.1:8080</code>，由反向代理终结 TLS。</li>
+<li>保持 Tollarch 仅绑定在 <code>127.0.0.1:8080</code>，由反向代理终结 TLS。</li>
 <li>保留公开的 <code>Host</code> 请求头，并关闭响应缓冲，确保 Server-Sent Events（SSE）流式输出不产生延迟。</li>
-<li>在 <code>.env</code> 中显式设置公开的 HTTPS 源地址（或在 <code>portico.yaml</code> 中设置 <code>public_url</code>）——Portico 使用该配置项而非读取 <code>X-Forwarded-Proto</code>：</li>
+<li>在 <code>.env</code> 中显式设置公开的 HTTPS 源地址（或在 <code>tollarch.yaml</code> 中设置 <code>public_url</code>）——Tollarch 使用该配置项而非读取 <code>X-Forwarded-Proto</code>：</li>
 </ul>
-<pre><code class="language-env">PORTICO_PUBLIC_URL=https://ai.example.com</code></pre>
+<pre><code class="language-env">TOLLARCH_PUBLIC_URL=https://ai.example.com</code></pre>
 
 <ul>
-<li>配置可信反向代理的 IP 或 CIDR（在 <code>portico.yaml</code> 中设置 <code>trusted_proxies</code>，或在 <code>.env</code> 中以逗号分隔设置 <code>PORTICO_TRUSTED_PROXIES</code>，例如 <code>127.0.0.1/32,10.0.0.0/8</code>），并让反向代理转发 <code>X-Forwarded-For</code> 或 <code>X-Real-IP</code>。这样登录、首次设置与接入码的速率限制会按各真实客户端分别计数，避免全部流量共享反向代理地址；密钥的 IP 白名单与最近使用 IP 也会指向真实客户端，不配置时两者看到的都是反向代理。请求记录里的来源地址遵循同一规则。来自未列入列表对端的转发头会被直接忽略。</li>
-<li>如需经由反向代理或从非回环地址抓取 <code>/metrics</code>，请在 <code>.env</code> 中设置 <code>PORTICO_METRICS_TOKEN</code>，并在请求时携带 <code>Authorization: Bearer &lt;token&gt;</code>。</li>
+<li>配置可信反向代理的 IP 或 CIDR（在 <code>tollarch.yaml</code> 中设置 <code>trusted_proxies</code>，或在 <code>.env</code> 中以逗号分隔设置 <code>TOLLARCH_TRUSTED_PROXIES</code>，例如 <code>127.0.0.1/32,10.0.0.0/8</code>），并让反向代理转发 <code>X-Forwarded-For</code> 或 <code>X-Real-IP</code>。这样登录、首次设置与接入码的速率限制会按各真实客户端分别计数，避免全部流量共享反向代理地址；密钥的 IP 白名单与最近使用 IP 也会指向真实客户端，不配置时两者看到的都是反向代理。请求记录里的来源地址遵循同一规则。来自未列入列表对端的转发头会被直接忽略。</li>
+<li>如需经由反向代理或从非回环地址抓取 <code>/metrics</code>，请在 <code>.env</code> 中设置 <code>TOLLARCH_METRICS_TOKEN</code>，并在请求时携带 <code>Authorization: Bearer &lt;token&gt;</code>。</li>
 </ul>
-<p>修改 <code>.env</code> 后执行 <code>docker compose up -d</code> 使其生效。其他可选设置（如默认值为 <code>8080</code> 的 <code>PORTICO_PORT</code>、用于放行私网供应商的 <code>PORTICO_EGRESS_ALLOW_CIDRS</code>）详见<a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md">自托管指南</a>。加载签名插件包需要另一个 Compose 文件和一个 Portico 能读取的目录，见<a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包">加载签名插件包</a>。</p>
-<p><strong>“当前地址与 Portico 的对外地址不一致。”</strong> 登录前或保存更改被拒绝时（<a href="api.html#portal-sign-in-methods"><code>403 origin_mismatch</code></a>），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。</p>
-<p>如果提示的地址已过期，管理员可以更正 <code>.env</code> 中的 <code>PORTICO_PUBLIC_URL</code>，然后执行 <code>docker compose up -d --pull never</code>。使用配置文件时，请更正 <code>portico.yaml</code> 中的 <code>public_url</code> 并重启 Portico。使用 OIDC 时，还要更新已登记的回调地址。请确认反向代理原样转发 <code>Host</code> 和 <code>Origin</code> 请求头。重新从对外地址登录，再试一次刚才的操作。</p>
+<p>修改 <code>.env</code> 后执行 <code>docker compose up -d</code> 使其生效。其他可选设置（如默认值为 <code>8080</code> 的 <code>TOLLARCH_PORT</code>、用于放行私网供应商的 <code>TOLLARCH_EGRESS_ALLOW_CIDRS</code>）详见<a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md">自托管指南</a>。如果修改了 <code>TOLLARCH_PORT</code> 且前方没有反向代理，请在该宿主机端口打开 <code>/setup</code>，或将 <code>TOLLARCH_PUBLIC_URL</code> 设为匹配的地址（例如 <code>http://localhost:&lt;端口&gt;</code>），因为容器内的 Tollarch 无法获知宿主机映射端口。加载签名插件包需要另一个 Compose 文件和一个 Tollarch 能读取的目录，见<a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包">加载签名插件包</a>。</p>
+<p><strong>“当前地址与 Tollarch 的对外地址不一致。”</strong> 登录前或保存更改被拒绝时（<a href="api.html#portal-sign-in-methods"><code>403 origin_mismatch</code></a>），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。</p>
+<p>如果提示的地址已过期，管理员可以更正 <code>.env</code> 中的 <code>TOLLARCH_PUBLIC_URL</code>，然后执行 <code>docker compose up -d --pull never</code>。使用配置文件时，请更正 <code>tollarch.yaml</code> 中的 <code>public_url</code> 并重启 Tollarch。使用 OIDC 时，还要更新已登记的回调地址。请确认反向代理原样转发 <code>Host</code> 和 <code>Origin</code> 请求头。重新从对外地址登录，再试一次刚才的操作。</p>
 <h2 id="可选的出站连接上限">可选的出站连接上限</h2>
-<p>如果所用镜像和 Compose 文件支持以下设置，可以调整两批请求之间保留的空闲 HTTP 连接数。每个出站连接池的空闲连接总上限由 <code>PORTICO_EGRESS_MAX_IDLE_CONNS</code> 设置，默认 <code>512</code>。单个主机的空闲连接上限由 <code>PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST</code> 设置，默认 <code>128</code>。这两项设置不限制在途请求数。</p>
-<p>如果经常向同一供应商同时发出 200 个 HTTP/1.1 请求，可尝试在 <code>.env</code> 中设置 <code>PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST=256</code>。调高上限可减少重复握手，但各代理的独立连接池也可能占用更多内存和文件描述符。Portico 在启动时读取正整数，缺失或无效的设置使用各自的默认值，单主机上限不会超过连接池总上限。修改后执行 <code>docker compose up -d</code> 使其生效。</p>
+<p>如果所用镜像和 Compose 文件支持以下设置，可以调整两批请求之间保留的空闲 HTTP 连接数。每个出站连接池的空闲连接总上限由 <code>TOLLARCH_EGRESS_MAX_IDLE_CONNS</code> 设置，默认 <code>512</code>。单个主机的空闲连接上限由 <code>TOLLARCH_EGRESS_MAX_IDLE_CONNS_PER_HOST</code> 设置，默认 <code>128</code>。这两项设置不限制在途请求数。</p>
+<p>如果经常向同一供应商同时发出 200 个 HTTP/1.1 请求，可尝试在 <code>.env</code> 中设置 <code>TOLLARCH_EGRESS_MAX_IDLE_CONNS_PER_HOST=256</code>。调高上限可减少重复握手，但各代理的独立连接池也可能占用更多内存和文件描述符。Tollarch 在启动时读取正整数，缺失或无效的设置使用各自的默认值，单主机上限不会超过连接池总上限。修改后执行 <code>docker compose up -d</code> 使其生效。</p>
 <h2 id="登录方式本地账号与可选-oidc">登录方式：本地账号与可选 OIDC</h2>
 <h3 id="本地账号默认">本地账号（默认）</h3>
 <p>完成 <code>/setup</code> 后即可使用本地邮箱与密码登录。密码采用 Argon2id 哈希存储（至少 10 个字符）。管理员可在<strong>成员与预算</strong>页面生成一次性邀请链接（有效期 7 天）以及 1 小时有效的密码重置链接。</p>
@@ -296,35 +307,35 @@ docker compose ps --all
 <p>要通过组织的 OpenID Connect 身份提供商登录，请先完成<a href="#新建实例">新建实例</a>的第 1、2 步。如果使用 Compose，请改为执行<a href="#给其他人使用的主机用-compose">改用 Compose</a> 的第 1、2 步。然后按以下步骤配置 OIDC。</p>
 <ol>
 <li>在身份提供商处将 <code>&lt;public_url&gt;/auth/callback</code>（例如 <code>https://ai.example.com/auth/callback</code>）登记为回调地址（redirect URI）。</li>
-<li>生成会话密钥（至少 32 字节，例如 <code>openssl rand -hex 32</code>）与凭证封存密钥（例如 <code>openssl rand -base64 32</code>）。在首次启动前配置 OIDC 时，Portico 会跳过 <code>/setup</code>，且不会自动生成这两把密钥，因此必须显式提供。</li>
-<li>启动 Portico 前，先把以下设置写入文件。使用 <code>docker run</code> 时，把设置写入 <code>portico.env</code>。<strong>不要给变量值加引号</strong>，否则 Docker 会把引号一起传给 Portico。使用 Compose 时，把设置写入 <code>.env</code>，用单引号括起密钥值。文件中含有密钥，请对该文件执行 <code>chmod 600</code>。</li>
+<li>生成会话密钥（至少 32 字节，例如 <code>openssl rand -hex 32</code>）与凭证封存密钥（例如 <code>openssl rand -base64 32</code>）。在首次启动前配置 OIDC 时，Tollarch 会跳过 <code>/setup</code>，且不会自动生成这两把密钥，因此必须显式提供。</li>
+<li>启动 Tollarch 前，先把以下设置写入文件。使用 <code>docker run</code> 时，把设置写入 <code>tollarch.env</code>。<strong>不要给变量值加引号</strong>，否则 Docker 会把引号一起传给 Tollarch。使用 Compose 时，把设置写入 <code>.env</code>，用单引号括起密钥值。文件中含有密钥，请对该文件执行 <code>chmod 600</code>。</li>
 </ol>
-<pre><code class="language-env">PORTICO_PUBLIC_URL=https://ai.example.com&#10;PORTICO_OIDC_ISSUER=https://idp.example.com&#10;PORTICO_OIDC_CLIENT_ID=portico&#10;PORTICO_OIDC_CLIENT_SECRET=your-client-secret&#10;PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes&#10;PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key&#10;PORTICO_ADMIN_SUB=exact-admin-sub-claim</code></pre>
+<pre><code class="language-env">TOLLARCH_PUBLIC_URL=https://ai.example.com&#10;TOLLARCH_OIDC_ISSUER=https://idp.example.com&#10;TOLLARCH_OIDC_CLIENT_ID=tollarch&#10;TOLLARCH_OIDC_CLIENT_SECRET=your-client-secret&#10;TOLLARCH_SESSION_SECRET=replace-with-at-least-32-random-bytes&#10;TOLLARCH_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key&#10;TOLLARCH_ADMIN_SUB=exact-admin-sub-claim</code></pre>
 
 <ol start="4">
-<li>首次启动 Portico。在 <code>portico.env</code> 所在的目录运行：</li>
+<li>首次启动 Tollarch。在 <code>tollarch.env</code> 所在的目录运行：</li>
 </ol>
-<pre><code class="language-sh">docker run -d --name portico --env-file portico.env -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
+<pre><code class="language-sh">docker run -d --pull=never --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch</code></pre>
 
 <p>使用 Compose 时，改为运行 <code>docker compose up -d --wait --pull never</code>。</p>
 <ol start="5">
-<li>等 <code>docker ps --filter name=portico</code> 显示 <code>healthy</code> 后，运行 <code>docker logs portico</code>（Compose 用 <code>docker compose logs portico</code>），确认日志里有 <code>OIDC sign-in enabled</code>。如果出现的是 <code>setup required</code>，说明 Portico 没有读到这些设置。这时不要打开初始化页面。改正文件，运行 <code>docker rm -f portico</code>，再重做第 4 步。使用 Compose 时只需重做第 4 步。</li>
-<li>确认能通过公开地址访问 Portico。登录时，身份提供商会将浏览器重定向到这个地址。远程地址需要先配好 <a href="#公开地址https-反向代理与可信代理">HTTPS 反向代理</a>。然后打开这个地址，通过身份提供商登录。这时没有初始化口令，也没有初始化页面。</li>
-<li>将 <code>PORTICO_CREDENTIAL_SEAL_KEY</code> 备份到有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。没有这把密钥，将无法解密已保存的供应商密钥与出站代理凭证。</li>
+<li>等 <code>docker ps --filter name=tollarch</code> 显示 <code>healthy</code> 后，运行 <code>docker logs tollarch</code>（Compose 用 <code>docker compose logs tollarch</code>），确认日志里有 <code>OIDC sign-in enabled</code>。如果出现的是 <code>setup required</code>，说明 Tollarch 没有读到这些设置。这时不要打开初始化页面。改正文件，运行 <code>docker rm -f tollarch</code>，再重做第 4 步。使用 Compose 时只需重做第 4 步。</li>
+<li>确认能通过公开地址访问 Tollarch。登录时，身份提供商会将浏览器重定向到这个地址。远程地址需要先配好 <a href="#公开地址https-反向代理与可信代理">HTTPS 反向代理</a>。然后打开这个地址，通过身份提供商登录。这时没有初始化口令，也没有初始化页面。</li>
+<li>将 <code>TOLLARCH_CREDENTIAL_SEAL_KEY</code> 备份到有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。没有这把密钥，将无法解密已保存的供应商密钥与出站代理凭证。</li>
 </ol>
 <h4 id="用配置文件设置-oidc">用配置文件设置 OIDC</h4>
-<p>第 3 步也可以用 <code>portico.yaml</code> 配置 OIDC。下面以指定分组为例。</p>
+<p>第 3 步也可以用 <code>tollarch.yaml</code> 配置 OIDC。下面以指定分组为例。</p>
 <pre><code class="language-yaml">profile: selfhost
 public_url: https://ai.example.com
-database: /var/lib/portico/portico.db
+database: /var/lib/tollarch/tollarch.db
 optional_plugin_dirs:
-  - path: /etc/portico/selfhost/plugins
-    when_any_env: [PORTICO_UPSTREAM_MODEL]
+  - path: /etc/tollarch/selfhost/plugins
+    when_any_env: [TOLLARCH_UPSTREAM_MODEL]
 oidc:
   issuer: https://idp.example.com
-  client_id: portico
-  client_secret: !env PORTICO_OIDC_CLIENT_SECRET
-  session_secret: !env PORTICO_SESSION_SECRET
+  client_id: tollarch
+  client_secret: !env TOLLARCH_OIDC_CLIENT_SECRET
+  session_secret: !env TOLLARCH_SESSION_SECRET
   user_claim: sub
   admin_subject: exact-admin-sub-claim
   default_groups: [members]
@@ -333,22 +344,22 @@ groups:
     allow: [&quot;model:*&quot;]
 </code></pre>
 <p>这时，第 3 步的环境变量文件只需写入三把密钥和配置文件在容器内的路径。</p>
-<pre><code class="language-env">PORTICO_CONFIG=/etc/portico/portico.yaml
-PORTICO_OIDC_CLIENT_SECRET=your-client-secret
-PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes
-PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
+<pre><code class="language-env">TOLLARCH_CONFIG=/etc/tollarch/tollarch.yaml
+TOLLARCH_OIDC_CLIENT_SECRET=your-client-secret
+TOLLARCH_SESSION_SECRET=replace-with-at-least-32-random-bytes
+TOLLARCH_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
 </code></pre>
-<p>第 4 步还要挂载 <code>portico.yaml</code>。Portico 以用户 <code>65532</code> 运行，必须能读取这个文件。</p>
-<pre><code class="language-sh">docker run -d --name portico --env-file portico.env -v &quot;$PWD/portico.yaml:/etc/portico/portico.yaml:ro&quot; -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
+<p>第 4 步还要挂载 <code>tollarch.yaml</code>。Tollarch 以用户 <code>65532</code> 运行，必须能读取这个文件。</p>
+<pre><code class="language-sh">docker run -d --pull=never --name tollarch --env-file tollarch.env -v &quot;$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro&quot; -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
 </code></pre>
 <p>使用 Compose 时，在 <code>compose.yaml</code> 所在目录的 <code>compose.override.yaml</code> 中添加这项挂载。</p>
 <pre><code class="language-yaml">services:
-  portico:
+  tollarch:
     volumes:
-      - ./portico.yaml:/etc/portico/portico.yaml:ro
+      - ./tollarch.yaml:/etc/tollarch/tollarch.yaml:ro
 </code></pre>
 <h4 id="按身份源分配组">按身份源分配组</h4>
-<p>要在每次登录时同步组，在 <code>portico.yaml</code> 的 <code>oidc</code> 下添加以下配置：</p>
+<p>要在每次登录时同步组，在 <code>tollarch.yaml</code> 的 <code>oidc</code> 下添加以下配置：</p>
 <pre><code class="language-yaml">scopes: [openid, profile, email, groups]
 groups_claim: groups
 group_map:
@@ -360,40 +371,40 @@ admin_groups: [platform_admin]
 <li>在顶层 <code>groups</code> 中定义 <code>staff</code>。组名按原有大小写与空白精确匹配。命中 <code>admin_groups</code>，或映射到配置中标为 <code>admin: true</code> 的组，都会授予浏览器管理权限。</li>
 <li>空数组会清空已保存的声明。声明缺失或格式错误时，保留上次有效声明。手工加入的组和 <code>default_groups</code> 分配的组保持不变。</li>
 <li><strong>成员与预算</strong>会标明每个分组的来源。登录同步的分组只能在身份源中修改，和手动加入的一样计入组成员名单、每人上限和组共用额度。</li>
-<li>Portico 按当前配置解释上次有效声明。修改 <code>group_map</code> 或 <code>admin_groups</code> 后，新配置一加载就生效，成员无需重新登录。</li>
+<li>Tollarch 按当前配置解释上次有效声明。修改 <code>group_map</code> 或 <code>admin_groups</code> 后，新配置一加载就生效，成员无需重新登录。</li>
 <li>建议保留 <code>user_claim: sub</code>。需要使用其他标识时，先确认身份源能保证该标识唯一且稳定，并用 <code>admin_groups</code> 授予管理权限。<code>admin_subject</code> 只适用于 <code>sub</code>。</li>
 </ul>
-<p>即使邮箱地址相同，本地账号与 OIDC 账号在 Portico 中仍视为彼此独立的身份。</p>
+<p>即使邮箱地址相同，本地账号与 OIDC 账号在 Tollarch 中仍视为彼此独立的身份。</p>
 <hr />
 <p>下一篇：<a href="connect-provider.html">接入第一个供应商 →</a> · <a href="../../site-docs/install.html">English</a></p>
-<p>参考：<a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md">自托管指南</a> · <a href="api.html">接口参考</a></p>
+<p>参考：<a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md">自托管指南</a> · <a href="api.html">接口参考</a></p>
 <h2 id="用命令行管理密钥">用命令行管理密钥</h2>
-<p>打不开网页控制台时，能进入容器的运维人员可以给成员创建、列出和吊销个人密钥。命令通过一个只有服务进程用户能打开的 Unix socket 调用正在运行的服务（默认是 SQLite 数据库旁边的 <code>operator.sock</code>；用 <code>PORTICO_OPERATOR_SOCKET</code> 改路径，设为 <code>off</code> 关闭）。</p>
-<p>在本机的 POSIX shell 中，把 <code>member_id</code> 设为目标成员的 Portico 用户 ID，例如 <code>member_id='alice@example.com'</code>。核对成员后，只复制需要的操作。</p>
+<p>打不开网页控制台时，能进入容器的运维人员可以给成员创建、列出和吊销个人密钥。命令通过一个只有服务进程用户能打开的 Unix socket 调用正在运行的服务（默认是 SQLite 数据库旁边的 <code>operator.sock</code>；用 <code>TOLLARCH_OPERATOR_SOCKET</code> 改路径，设为 <code>off</code> 关闭）。</p>
+<p>在本机的 POSIX shell 中，把 <code>member_id</code> 设为目标成员的 Tollarch 用户 ID，例如 <code>member_id='alice@example.com'</code>。核对成员后，只复制需要的操作。</p>
 <p><strong>列出该成员的密钥</strong></p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys list -user &quot;${member_id:?}&quot;
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server keys list -user &quot;${member_id:?}&quot;
 </code></pre>
 <p><strong>创建一把两小时后过期的密钥</strong>　命令会显示密钥明文，请在只有你能看到的终端运行。</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys create -user &quot;${member_id:?}&quot; -expires 2h -models deepseek-v4.1-flash -budget 1
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server keys create -user &quot;${member_id:?}&quot; -expires 2h -models deepseek-v4.1-flash -budget 1
 </code></pre>
 <p><code>create</code> 只把密钥打印到标准输出，详情打印到标准错误。不带 <code>-expires</code> 时 24 小时后过期，最长 720h。每次创建和吊销都写入审计日志，操作人记为 <code>operator-cli</code>。</p>
 <p><strong>吊销一把密钥</strong>　先核对上面 <code>keys list</code> 返回的密钥 ID，在同一个 shell 中将 <code>key_id</code> 设为该 ID。不要填入密钥明文。</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys revoke -user &quot;${member_id:?}&quot; -id &quot;${key_id:?}&quot;
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server keys revoke -user &quot;${member_id:?}&quot; -id &quot;${key_id:?}&quot;
 </code></pre>
 <h2 id="用命令行查请求记录">用命令行查请求记录</h2>
-<p><code>portico-server requests</code> 通过同一个 socket 列出请求记录，用来查请求为什么慢、为什么失败。</p>
-<p><strong>成员最近两小时的请求</strong>　在本机的 POSIX shell 中把 <code>member_id</code> 设为该成员的 Portico 用户 ID。</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -user &quot;${member_id:?}&quot; -since 2h
+<p><code>tollarch-server requests</code> 通过同一个 socket 列出请求记录，用来查请求为什么慢、为什么失败。</p>
+<p><strong>成员最近两小时的请求</strong>　在本机的 POSIX shell 中把 <code>member_id</code> 设为该成员的 Tollarch 用户 ID。</p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server requests -user &quot;${member_id:?}&quot; -since 2h
 </code></pre>
 <p><strong>查询密钥 <code>laptop</code> 的失败请求，最多 200 条</strong></p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server requests -key laptop -status error -limit 200
 </code></pre>
-<p><strong>用 JSON 查看一条请求</strong>　把 <code>request_id</code> 设为响应头 <code>X-Portico-Request-Id</code> 的完整值。</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -id &quot;${request_id:?}&quot; -json
+<p><strong>用 JSON 查看一条请求</strong>　把 <code>request_id</code> 设为响应头 <code>X-Tollarch-Request-Id</code> 的完整值。</p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server requests -id &quot;${request_id:?}&quot; -json
 </code></pre>
 <ul>
 <li>默认显示最近 24 小时的 50 条，可以用 <code>-since</code>、<code>-until</code>、<code>-limit</code>（最多 500）调整。</li>
-<li><strong>UPLOAD MS</strong> 是客户端上传请求用的时间，<strong>REPLY MS</strong> 从上传结束后开始算。上传长、回复短，说明慢在客户端到 Portico 的网络。</li>
+<li><strong>UPLOAD MS</strong> 是客户端上传请求用的时间，<strong>REPLY MS</strong> 从上传结束后开始算。上传长、回复短，说明慢在客户端到 Tollarch 的网络。</li>
 <li><strong>FIRST MS</strong> 是收到供应商第一个字节的时间。</li>
 <li><code>-json</code> 输出全部字段，其中的会话标识可以用在 <code>-session</code> 里。</li>
 <li>这个命令只读，不显示成员发送和收到的内容。</li>
@@ -429,15 +440,15 @@ admin_groups: [platform_admin]
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · 团队共用的自托管 AI 网关</div>
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
     <div class="footer-links">
       <a href="../../zh/index.html#docs">文档</a>
       <a href="../../zh/site-docs/invariants.html">工程约束</a>
       <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
       <a href="../../sitemap.xml">网站地图</a>
-      <a href="https://github.com/caoergou/portico/releases">发布记录</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">安全政策</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

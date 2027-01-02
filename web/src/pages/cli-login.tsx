@@ -4,14 +4,15 @@ import { PortalErrorView, PortalLoading } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { useTime } from "@/lib/time-zone"
-import { hasPortalKey, portalJSON, PortalError } from "@/lib/portal"
+import { hasPortalKey, portalFetch, portalJSON, PortalError, responseError } from "@/lib/portal"
 import { cliCodePattern, CLI_LOGIN_PATH } from "@/lib/routes"
 import { signInURL, signOut, type Me } from "@/lib/session"
 import { cliLoginSetupPath } from "@/lib/setup-context"
 import { AccountError, AccountPage, Field, useAccountAction } from "./signin/account"
+import { Verification, type ComputerLogin } from "./tools/installer"
 
 const closed = ["approved", "denied", "used", "expired", "cancelled"] as const
-type Closed = { status: "approved" | "denied" | "unknown"; requestId?: string }
+type Closed = { status: "approved"; computer?: ComputerLogin } | { status: "denied" | "unknown"; requestId?: string }
 type Waiting = { status: "pending"; name: string; system: string; started_at: string; expires_at: string; expires_in: number
   address?: string; address_same?: boolean; address_location?: Place }
 type Login = Waiting | { status: (typeof closed)[number] }
@@ -19,13 +20,11 @@ type Login = Waiting | { status: (typeof closed)[number] }
 function valid(data: Login) {
   if (data?.status !== "pending") return closed.some((id) => id === data?.status)
   return [data.name, data.system].every((text) => typeof text === "string" && !!text) &&
-    [data.started_at, data.expires_at].every((time) => Number.isFinite(Date.parse(time))) && data.expires_in > 0 &&
+    [data.started_at, data.expires_at].every((time) => Number.isFinite(Date.parse(time))) &&
+    Number.isFinite(data.expires_in) && data.expires_in > 0 &&
     (data.address === undefined || typeof data.address === "string") &&
     validPlace(data.address_location)
 }
-
-const send = <T,>(action: "lookup" | "allow" | "deny", code: string, signal: AbortSignal, validate?: (data: T) => boolean) =>
-  portalJSON<T>("/portal/api/cli-login/" + action, { method: "POST", body: { code }, signal, validate })
 
 function SwitchAccount({ code }: { code: string }) {
   const { t } = useI18n()
@@ -66,17 +65,33 @@ function CodeEntry({ submit }: { submit: (code: string) => void }) {
   )
 }
 
-function Outcome({ status, requestId, setupHref }: Closed & { setupHref: string }) {
+function Allowed({ computer, setupHref }: { computer?: ComputerLogin; setupHref: string }) {
   const { t } = useI18n()
+  const [checking, setChecking] = useState(true)
+  const [complete, setComplete] = useState(false)
   return <>
-    <p role="status">{t(status === "approved" ? "cli.login.approvedNext" : status === "denied" ? "cli.login.deniedNext" : "cli.login.again")}</p>
+    {!complete && <ol className="list-decimal space-y-1 ps-5">
+      <li>{t("cli.login.stepTerminal")}</li>
+      <li>{t("cli.login.stepMessage")}</li>
+    </ol>}
+    {computer
+      ? <Verification computer={computer} models={[]} active={checking} setActive={setChecking} onSuccess={() => setComplete(true)} />
+      : <p><a className={link} href="/usage">{t("cli.login.checkUsage")}</a></p>}
+    <p><a className={link} href={setupHref}>{t("cli.login.setup")}</a></p>
+  </>
+}
+
+function Outcome(result: Closed & { setupHref: string }) {
+  const { t } = useI18n()
+  if (result.status === "approved") return <Allowed computer={result.computer} setupHref={result.setupHref} />
+  const { status, requestId } = result
+  return <>
+    <p role="status">{t(status === "denied" ? "cli.login.deniedNext" : "cli.login.again")}</p>
     {requestId && <p className="font-mono text-xs text-muted-foreground">{t("shell.request_id", requestId)}</p>}
-    {status === "approved"
-      ? <a className={link} href={setupHref}>{t("cli.login.setup")}</a>
-      : <div className="flex flex-wrap items-center gap-x-5">
-        <a className={link} href={CLI_LOGIN_PATH}>{t("cli.login.another")}</a>
-        <a className={link} href="/connect">{t("cli.login.console")}</a>
-      </div>}
+    <div className="flex flex-wrap items-center gap-x-5">
+      <a className={link} href={CLI_LOGIN_PATH}>{t("cli.login.another")}</a>
+      <a className={link} href="/connect">{t("cli.login.console")}</a>
+    </div>
   </>
 }
 
@@ -86,11 +101,26 @@ function Confirm({ me, code, login, close }: {
   const { t } = useI18n()
   const { pending, error, run } = useAccountAction()
   const time = useTime().clock
+  // Both expiry fields come from the gateway. Anchor its clock when the confirmation opens.
+  const [clockOffset] = useState(() => Date.parse(login.expires_at) - login.expires_in * 1000 - performance.now())
   // Only these two buttons send a decision. Nothing is sent when the page opens.
   const decide = (allow: boolean) => run(async (signal) => {
     try {
-      await send(allow ? "allow" : "deny", code, signal)
-      close({ status: allow ? "approved" : "denied" })
+      const response = await portalFetch("/portal/api/cli-login/" + (allow ? "allow" : "deny"), {
+        method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ code }), signal,
+      })
+      if (response.status !== 204) {
+        // A previous gateway could return the decision as JSON. A proxy's sign-in page is not a decision.
+        const decision = response.status === 200 ? await response.json().catch(() => null) : null
+        if (decision?.status !== (allow ? "approved" : "denied")) throw responseError(response)
+      }
+      if (signal.aborted) return
+      if (!allow) return close({ status: "denied" })
+      // Older gateways and proxies may omit the ID. Never infer it from the device name.
+      const keyId = response.headers.get("X-Tollarch-Cli-Key-Id")
+      const computer = keyId && /^[a-f0-9]{32}$/.test(keyId) ? { keyId, name: login.name, clockOffset } : undefined
+      close({ status: "approved", computer })
     } catch (error) {
       // Older gateways reported a closed sign-in as 409.
       if (!(error instanceof PortalError) || (error.status !== 409 && error.status !== 404)) throw error
@@ -151,7 +181,9 @@ function Review({ me, code }: { me: Me; code: string }) {
   useEffect(() => {
     if (keyOnly || !cliCodePattern.test(code)) return
     const control = new AbortController()
-    send<Login>("lookup", code, control.signal, valid).then(
+    portalJSON<Login>("/portal/api/cli-login/lookup", {
+      method: "POST", body: { code }, signal: control.signal, validate: valid,
+    }).then(
       (data) => {
         // A previous gateway may still return a closed status. Show approval or
         // denial only in response to a decision made on this page.

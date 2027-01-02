@@ -1,10 +1,14 @@
 package ext
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -94,8 +98,9 @@ type RouteNarrowRequest struct {
 }
 
 // RouteNarrow is Stage 4 (Per-Request, default FailClosed). It may filter or
-// re-weight already-entitled candidates; any unknown/injected candidate ID is
-// silently dropped by the pipeline runner.
+// reorder already-entitled candidates; canonical candidate fields (including
+// Weight) are preserved by the runner, and any unknown or duplicate candidate
+// ID is dropped.
 type RouteNarrow interface {
 	NarrowRoutes(ctx context.Context, req RouteNarrowRequest) ([]Candidate, error)
 }
@@ -144,8 +149,8 @@ type responseHeaderEntry struct {
 	hook ResponseHeadersHook
 }
 
-// StreamObserver is Stage 6b (zero-copy, read-only SSE frame tee).
-// It observes raw frame bytes without buffering or mutating TTFT.
+// StreamObserver is Stage 6b (read-only SSE frame observer; receives a cloned
+// copy of each frame so observers cannot mutate caller bytes).
 type StreamObserver interface {
 	ObserveFrame(ctx context.Context, frame []byte)
 }
@@ -168,24 +173,31 @@ type streamTransformEntry struct {
 
 // MeterEvent is the immutable, content-free post-settlement event emitted in
 // Stage 7 (INV-08 NO-CONTENT-AT-REST: never contains prompt/reply text or secrets).
+//
+// A nil token count or cost is unknown and is left out of what a sink sends. A
+// pointer to 0 is a known zero (INV-03). Sinks share the pointers: never write
+// through them. Model is a name from the configuration, never the requested one:
+// with a wildcard alias the caller writes part of that.
 type MeterEvent struct {
-	RequestID    string            `json:"request_id"`
-	UserID       string            `json:"user_id"`
-	KeyID        string            `json:"key_id,omitempty"`
-	Capability   string            `json:"capability"`
-	Model        string            `json:"model,omitempty"`
-	ChannelID    string            `json:"channel_id,omitempty"`
-	Status       string            `json:"status"`
-	HTTPStatus   int               `json:"http_status,omitempty"`
-	InputTokens  int64             `json:"input_tokens,omitempty"`
-	OutputTokens int64             `json:"output_tokens,omitempty"`
-	CacheRead    int64             `json:"cache_read_tokens,omitempty"`
-	CacheWrite   int64             `json:"cache_write_tokens,omitempty"`
-	Currency     string            `json:"currency,omitempty"`
-	CostMicros   int64             `json:"cost_micros,omitempty"`
-	LatencyMS    int64             `json:"latency_ms,omitempty"`
-	OccurredAt   time.Time         `json:"occurred_at"`
-	Attributes   map[string]string `json:"attributes,omitempty"`
+	RequestID    string `json:"request_id"`
+	UserID       string `json:"user_id"`
+	KeyID        string `json:"key_id,omitempty"`
+	Capability   string `json:"capability"`
+	Model        string `json:"model,omitempty"`
+	ChannelID    string `json:"channel_id,omitempty"`
+	Status       string `json:"status"`
+	HTTPStatus   int    `json:"http_status,omitempty"`
+	InputTokens  *int64 `json:"input_tokens,omitempty"`
+	OutputTokens *int64 `json:"output_tokens,omitempty"`
+	CacheRead    *int64 `json:"cache_read_tokens,omitempty"`
+	CacheWrite   *int64 `json:"cache_write_tokens,omitempty"`
+	Currency     string `json:"currency,omitempty"`
+	CostMicros   *int64 `json:"cost_micros,omitempty"` // millionths of Currency
+	// CostIncomplete: CostMicros leaves out a fee whose price is unknown.
+	CostIncomplete bool              `json:"cost_incomplete,omitempty"`
+	LatencyMS      int64             `json:"latency_ms,omitempty"`
+	OccurredAt     time.Time         `json:"occurred_at"`
+	Attributes     map[string]string `json:"attributes,omitempty"`
 }
 
 // MeterSink receives post-settlement MeterEvents in Stage 7 via a bounded
@@ -326,22 +338,18 @@ func (b *Builder) Build(ctx context.Context) (*Snapshot, error) {
 	if len(b.errList) > 0 {
 		return nil, errors.Join(b.errList...)
 	}
-	var provisioned []Module
-	for _, m := range b.snap.modules {
+	// Format the original failure before rollback can discard a module's ID.
+	// Only a successful Provision puts the module in the cleanup list.
+	for i, m := range b.snap.modules {
 		if m == nil {
 			continue
 		}
 		if err := m.Provision(ctx); err != nil {
-			for i := len(provisioned) - 1; i >= 0; i-- {
-				_ = provisioned[i].Cleanup()
-			}
+			defer cleanupModules(b.snap.modules[:i])
 			return nil, fmt.Errorf("ext: provision module %q: %w", m.ID(), err)
 		}
-		provisioned = append(provisioned, m)
 		if err := m.Validate(); err != nil {
-			for i := len(provisioned) - 1; i >= 0; i-- {
-				_ = provisioned[i].Cleanup()
-			}
+			defer cleanupModules(b.snap.modules[:i+1])
 			return nil, fmt.Errorf("ext: validate module %q: %w", m.ID(), err)
 		}
 	}
@@ -360,22 +368,20 @@ func (s *Snapshot) RunAuthzNarrow(ctx context.Context, req AuthzRequest) (AuthzD
 	}
 	var nonFatal []*HookError
 	for _, e := range s.authzNarrow {
-		dec, hErr := runHook(ctx, "authz_narrow", e.meta, func(hctx context.Context) (AuthzDecision, error) {
-			return e.hook.NarrowAuthz(hctx, req)
+		hookReq := req
+		hookReq.Groups = slices.Clone(req.Groups)
+		dec, hErr := runHook(s, ctx, "authz_narrow", e.meta, func(hctx context.Context) (AuthzDecision, error) {
+			return e.hook.NarrowAuthz(hctx, hookReq)
 		})
 		if hErr != nil {
 			if e.meta.Policy == FailClosed {
-				return AuthzDecision{Allowed: false, Code: "extension_error", Reason: hErr.Error()}, append(nonFatal, hErr)
+				return AuthzDecision{Allowed: false, Code: "extension_unavailable", Reason: "extension policy check failed"}, append(nonFatal, hErr)
 			}
 			nonFatal = append(nonFatal, hErr)
 			continue
 		}
 		if !dec.Allowed {
-			code := dec.Code
-			if code == "" {
-				code = "extension_denied"
-			}
-			return AuthzDecision{Allowed: false, Code: code, Reason: dec.Reason}, nonFatal
+			return AuthzDecision{Allowed: false, Code: "extension_denied", Reason: "denied by extension policy"}, nonFatal
 		}
 	}
 	return AuthzDecision{Allowed: true}, nonFatal
@@ -390,49 +396,56 @@ func (s *Snapshot) RunInputGuard(ctx context.Context, req InputGuardRequest) (bo
 	}
 	cur := req
 	for _, e := range s.inputGuards {
-		res, hErr := runHook(ctx, "input_guard", e.meta, func(hctx context.Context) (InputGuardResult, error) {
-			return e.hook.InspectInput(hctx, cur)
+		hookReq := cur
+		hookReq.RawBody = bytes.Clone(cur.RawBody)
+		res, hErr := runHook(s, ctx, "input_guard", e.meta, func(hctx context.Context) (InputGuardResult, error) {
+			return e.hook.InspectInput(hctx, hookReq)
 		})
 		if hErr != nil {
 			if e.meta.Policy == FailClosed {
-				d := AuthzDecision{Allowed: false, Code: "guard_error", Reason: hErr.Error()}
+				d := AuthzDecision{Allowed: false, Code: "guard_unavailable", Reason: "input guard check failed"}
 				return nil, &d, append(errs, hErr)
 			}
 			errs = append(errs, hErr)
 			continue
 		}
 		if res.Denied {
-			code := res.Code
-			if code == "" {
-				code = "guard_denied"
-			}
-			d := AuthzDecision{Allowed: false, Code: code, Reason: res.Reason}
+			d := AuthzDecision{Allowed: false, Code: "guard_denied", Reason: "denied by input guard"}
 			return nil, &d, errs
 		}
 		if res.Modified {
-			body = res.Body
-			cur.RawBody = res.Body
+			cloned := bytes.Clone(res.Body)
+			body = cloned
+			cur.RawBody = cloned
 		}
 	}
 	return body, nil, errs
 }
 
-// RunRouteNarrow executes Stage 4. Any candidate ID not present in the original
-// entitled input slice is dropped so extensions can never inject unentitled
-// channels (INV-16).
+// RunRouteNarrow executes Stage 4. Chained hooks strictly intersect the
+// deduplicated entitled pool, drop unknown or duplicate IDs, and preserve
+// canonical candidate fields (INV-16).
 func (s *Snapshot) RunRouteNarrow(ctx context.Context, req RouteNarrowRequest) ([]Candidate, []*HookError) {
 	if s == nil || len(s.routeNarrowers) == 0 {
 		return req.Candidates, nil
 	}
-	allowedIDs := make(map[string]struct{}, len(req.Candidates))
+	allowed := make(map[string]Candidate, len(req.Candidates))
+	initial := make([]Candidate, 0, len(req.Candidates))
 	for _, c := range req.Candidates {
-		allowedIDs[c.ID] = struct{}{}
+		if _, dup := allowed[c.ID]; dup {
+			continue
+		}
+		allowed[c.ID] = c
+		initial = append(initial, c)
 	}
 	cur := req
+	cur.Candidates = initial
 	var errs []*HookError
 	for _, e := range s.routeNarrowers {
-		next, hErr := runHook(ctx, "route_narrow", e.meta, func(hctx context.Context) ([]Candidate, error) {
-			return e.hook.NarrowRoutes(hctx, cur)
+		hookReq := cur
+		hookReq.Candidates = slices.Clone(cur.Candidates)
+		next, hErr := runHook(s, ctx, "route_narrow", e.meta, func(hctx context.Context) ([]Candidate, error) {
+			return e.hook.NarrowRoutes(hctx, hookReq)
 		})
 		if hErr != nil {
 			if e.meta.Policy == FailClosed {
@@ -441,12 +454,20 @@ func (s *Snapshot) RunRouteNarrow(ctx context.Context, req RouteNarrowRequest) (
 			errs = append(errs, hErr)
 			continue
 		}
-		filtered := make([]Candidate, 0, len(next))
+		filtered := make([]Candidate, 0, min(len(next), len(allowed)))
+		nextAllowed := make(map[string]Candidate, min(len(next), len(allowed)))
 		for _, c := range next {
-			if _, ok := allowedIDs[c.ID]; ok {
-				filtered = append(filtered, c)
+			orig, ok := allowed[c.ID]
+			if !ok {
+				continue
 			}
+			if _, dup := nextAllowed[c.ID]; dup {
+				continue
+			}
+			nextAllowed[c.ID] = orig
+			filtered = append(filtered, orig)
 		}
+		allowed = nextAllowed
 		cur.Candidates = filtered
 	}
 	return cur.Candidates, errs
@@ -454,18 +475,38 @@ func (s *Snapshot) RunRouteNarrow(ctx context.Context, req RouteNarrowRequest) (
 
 // RunAttemptPrepare executes Stage 5 before credential/SigV4 signing.
 func (s *Snapshot) RunAttemptPrepare(ctx context.Context, req *AttemptPrepareRequest) []*HookError {
-	if s == nil || len(s.attemptPrepares) == 0 {
+	if s == nil || req == nil || len(s.attemptPrepares) == 0 {
 		return nil
 	}
 	var errs []*HookError
 	for _, e := range s.attemptPrepares {
-		_, hErr := runHook(ctx, "attempt_prepare", e.meta, func(hctx context.Context) (struct{}, error) {
-			return struct{}{}, e.hook.PrepareAttempt(hctx, req)
+		hookReq := *req
+		if req.Headers != nil {
+			hookReq.Headers = req.Headers.Clone()
+		} else {
+			hookReq.Headers = make(http.Header)
+		}
+		prepared, hErr := runHook(s, ctx, "attempt_prepare", e.meta, func(hctx context.Context) (http.Header, error) {
+			if err := e.hook.PrepareAttempt(hctx, &hookReq); err != nil {
+				return nil, err
+			}
+			return hookReq.Headers.Clone(), nil
 		})
 		if hErr != nil {
 			errs = append(errs, hErr)
 			if e.meta.Policy == FailClosed {
 				return errs
+			}
+			continue
+		}
+		if req.Headers == nil {
+			if len(prepared) > 0 {
+				req.Headers = prepared.Clone()
+			}
+		} else {
+			clear(req.Headers)
+			for k, vals := range prepared {
+				req.Headers[k] = slices.Clone(vals)
 			}
 		}
 	}
@@ -479,8 +520,10 @@ func (s *Snapshot) RunResponseHeaders(ctx context.Context, ev ResponseHeaderEven
 	}
 	var errs []*HookError
 	for _, e := range s.responseHeaders {
-		_, hErr := runHook(ctx, "response_headers", e.meta, func(hctx context.Context) (struct{}, error) {
-			return struct{}{}, e.hook.OnResponseHeaders(hctx, ev)
+		hookEv := ev
+		hookEv.Headers = ev.Headers.Clone()
+		_, hErr := runHook(s, ctx, "response_headers", e.meta, func(hctx context.Context) (struct{}, error) {
+			return struct{}{}, e.hook.OnResponseHeaders(hctx, hookEv)
 		})
 		if hErr != nil {
 			errs = append(errs, hErr)
@@ -492,14 +535,16 @@ func (s *Snapshot) RunResponseHeaders(ctx context.Context, ev ResponseHeaderEven
 	return errs
 }
 
-// ObserveStreamFrame invokes all Stage 6b zero-copy observers.
+// ObserveStreamFrame invokes all Stage 6b read-only observers with a cloned
+// copy of frame so observers cannot mutate caller bytes.
 func (s *Snapshot) ObserveStreamFrame(ctx context.Context, frame []byte) {
 	if s == nil || len(s.streamObservers) == 0 {
 		return
 	}
 	for _, e := range s.streamObservers {
-		_, _ = runHook(ctx, "stream_observer", e.meta, func(hctx context.Context) (struct{}, error) {
-			e.hook.ObserveFrame(hctx, frame)
+		frameCopy := bytes.Clone(frame)
+		_, _ = runHook(s, ctx, "stream_observer", e.meta, func(hctx context.Context) (struct{}, error) {
+			e.hook.ObserveFrame(hctx, frameCopy)
 			return struct{}{}, nil
 		})
 	}
@@ -519,8 +564,9 @@ func (s *Snapshot) TransformStreamFrame(ctx context.Context, frame []byte) ([]by
 	cur := frame
 	var errs []*HookError
 	for _, e := range s.streamXforms {
-		out, hErr := runHook(ctx, "stream_transform", e.meta, func(hctx context.Context) ([]byte, error) {
-			return e.hook.TransformFrame(hctx, cur)
+		frameCopy := bytes.Clone(cur)
+		out, hErr := runHook(s, ctx, "stream_transform", e.meta, func(hctx context.Context) ([]byte, error) {
+			return e.hook.TransformFrame(hctx, frameCopy)
 		})
 		if hErr != nil {
 			errs = append(errs, hErr)
@@ -529,22 +575,36 @@ func (s *Snapshot) TransformStreamFrame(ctx context.Context, frame []byte) ([]by
 			}
 			continue
 		}
-		cur = out
+		cur = bytes.Clone(out)
 	}
 	return cur, errs
 }
+
+// MeterCloseTimeout is how long MeterDispatcher.Close waits for the sinks. A sink
+// that honors its context fits three attempts of MaxSyncTimeout into it.
+const MeterCloseTimeout = 10 * time.Second
 
 // MeterDispatcher fans out immutable Stage 7 MeterEvents to registered sinks
 // using a bounded queue and fixed worker pool (never unbounded goroutines).
 type MeterDispatcher struct {
 	sinks   []MeterSink
 	queue   chan MeterEvent
-	wg      sync.WaitGroup
 	dropped atomic.Int64
 	errs    atomic.Int64
-	closed  atomic.Bool
-	closeCh chan struct{}
-	once    sync.Once
+
+	work     context.Context // of every sink call; ends when Close gives up
+	giveUp   context.CancelFunc
+	workers  atomic.Int64  // still running
+	drained  chan struct{} // closed by the last worker
+	accepted atomic.Int64  // events in the queue or in a sink
+
+	once      sync.Once
+	abandoned int64 // by Close
+
+	mu     sync.RWMutex // held for reading while sending: Close must not close the queue then
+	closed bool
+	ended  bool     // no worker is left
+	after  []func() // for the last worker to run
 }
 
 // NewMeterDispatcher starts workers draining a bounded queue to sinks.
@@ -556,59 +616,117 @@ func NewMeterDispatcher(bufferSize, workers int, sinks ...MeterSink) *MeterDispa
 		workers = 2
 	}
 	d := &MeterDispatcher{
-		sinks:   append([]MeterSink(nil), sinks...),
-		queue:   make(chan MeterEvent, bufferSize),
-		closeCh: make(chan struct{}),
+		sinks: append([]MeterSink(nil), sinks...),
+		queue: make(chan MeterEvent, bufferSize), drained: make(chan struct{}),
 	}
+	d.work, d.giveUp = context.WithCancel(context.Background())
+	d.workers.Store(int64(workers))
 	for i := 0; i < workers; i++ {
-		d.wg.Add(1)
 		go d.worker()
 	}
 	return d
 }
 
+// HasSinks reports whether the gateway needs to collect an event. The sink
+// list is fixed at construction, including for an empty dispatcher.
+func (d *MeterDispatcher) HasSinks() bool {
+	return d != nil && len(d.sinks) != 0
+}
+
 func (d *MeterDispatcher) worker() {
-	defer d.wg.Done()
-	for ev := range d.queue {
-		for _, sink := range d.sinks {
-			if sink == nil {
-				continue
+	defer func() {
+		if d.workers.Add(-1) == 0 {
+			d.mu.Lock()
+			d.ended = true
+			after := d.after
+			d.after = nil
+			d.mu.Unlock()
+			close(d.drained)
+			for _, f := range after {
+				contained(f)
 			}
-			func() {
-				defer func() {
-					if recover() != nil {
-						d.errs.Add(1)
-					}
-				}()
-				ctx, cancel := context.WithTimeout(context.Background(), MaxSyncTimeout)
-				defer cancel()
-				if err := sink.Emit(ctx, ev); err != nil {
-					d.errs.Add(1)
-				}
-			}()
 		}
+	}()
+	// Emit already detached the attributes from the caller. The last sink
+	// can use that snapshot, but each earlier sink needs its own copy.
+	last := len(d.sinks) - 1
+	for last >= 0 && d.sinks[last] == nil {
+		last--
 	}
+	for ev := range d.queue {
+		for i, sink := range d.sinks {
+			if sink != nil && !d.call(sink, ev, i < last) {
+				return // Close has counted this event as dropped
+			}
+		}
+		d.accepted.Add(-1)
+	}
+}
+
+// call gives ev to sink. It returns false without a call when Close has given up.
+func (d *MeterDispatcher) call(sink MeterSink, ev MeterEvent, cloneAttributes bool) (called bool) {
+	defer func() {
+		if recover() != nil {
+			d.errs.Add(1)
+		}
+	}()
+	if cloneAttributes && ev.Attributes != nil {
+		ev.Attributes = maps.Clone(ev.Attributes)
+	}
+	ctx, cancel := context.WithTimeout(d.work, MaxSyncTimeout)
+	defer cancel()
+	// Nothing may come between this check and the call. A worker that is stopped
+	// right here still calls the sink, with a context that has ended: from outside
+	// it cannot be told from one that is in the sink.
+	if d.work.Err() != nil {
+		return false
+	}
+	called = true
+	if err := sink.Emit(ctx, ev); err != nil {
+		d.errs.Add(1)
+	}
+	return called
+}
+
+// contained runs f and survives its panic. The value of the panic can hold
+// anything, so the log does not repeat it.
+func contained(f func()) {
+	defer func() {
+		if recover() != nil {
+			slog.Error("panic in a function that waited for the meter sinks")
+		}
+	}()
+	f()
 }
 
 // Emit enqueues ev without blocking. If the queue is full or closed, the drop
 // counter increments and the caller returns immediately (FailOpen).
 func (d *MeterDispatcher) Emit(ev MeterEvent) bool {
-	if d == nil || d.closed.Load() {
-		if d != nil {
-			d.dropped.Add(1)
-		}
+	if d == nil {
 		return false
 	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if d.closed {
+		d.dropped.Add(1)
+		return false
+	}
+	if ev.Attributes != nil {
+		ev.Attributes = maps.Clone(ev.Attributes)
+	}
+	d.accepted.Add(1) // before a worker can take it
 	select {
 	case d.queue <- ev:
 		return true
 	default:
+		d.accepted.Add(-1)
 		d.dropped.Add(1)
 		return false
 	}
 }
 
-// Dropped returns the number of events dropped due to saturation or closure.
+// Dropped returns the number of events dropped due to saturation or closure,
+// with those that Close gave up.
 func (d *MeterDispatcher) Dropped() int64 {
 	if d == nil {
 		return 0
@@ -624,14 +742,52 @@ func (d *MeterDispatcher) Errors() int64 {
 	return d.errs.Load()
 }
 
-// Close drains queued events and waits for all workers to exit.
-func (d *MeterDispatcher) Close() {
+// Close drains queued events and waits for all workers to exit, at most for
+// MeterCloseTimeout. Then it gives up what is left, counts it as dropped and
+// returns that number: a sink that ignores its context cannot hold up the end of
+// the process. The context of every call in progress ends, the queue is emptied,
+// and each worker ends when its sink returns. A worker that was about to call a sink
+// at that moment can still do so once, with a context that has ended. So a dropped
+// event may have reached some of the sinks. What a sink needs has to stay until the
+// last worker has ended: see AfterWorkers. An Emit that runs at the same time is
+// delivered or returns false.
+func (d *MeterDispatcher) Close() int64 {
 	if d == nil {
-		return
+		return 0
 	}
 	d.once.Do(func() {
-		d.closed.Store(true)
+		d.mu.Lock()
+		d.closed = true
 		close(d.queue)
-		d.wg.Wait()
+		d.mu.Unlock() // before the wait: a slow sink must not hold up Emit
+		limit := time.NewTimer(MeterCloseTimeout)
+		defer limit.Stop()
+		select {
+		case <-d.drained:
+			return
+		case <-limit.C:
+		}
+		d.abandoned = d.accepted.Load() // before a sink that is told to stop returns
+		d.dropped.Add(d.abandoned)
+		d.giveUp()
+		for range d.queue { // a stuck worker must not keep what nobody will deliver
+		}
 	})
+	return d.abandoned
+}
+
+// AfterWorkers runs f once Close was called and no sink is at work any more: now
+// if that is so, otherwise in the last worker when it ends. It never waits for a
+// sink, and a stuck one leaves no second goroutine behind. A panic of f is logged.
+func (d *MeterDispatcher) AfterWorkers(f func()) {
+	if d != nil {
+		d.mu.Lock()
+		if !d.ended {
+			d.after = append(d.after, f)
+			d.mu.Unlock()
+			return
+		}
+		d.mu.Unlock()
+	}
+	contained(f)
 }

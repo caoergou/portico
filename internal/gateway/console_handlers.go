@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/iplocation"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // --- access requests ---
@@ -312,8 +312,8 @@ func (g *Gateway) handleMyDaily(w http.ResponseWriter, r *http.Request) {
 const overviewMembersShown = 50
 
 func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	pendingOwners, err := g.Access.ServiceAccountsWithOffboardedOwners(r.Context())
 	if err != nil {
@@ -363,8 +363,8 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 		groups[gi.Name] = &groupTotal{Group: gi.Name, People: len(gi.Members), CostSummary: meter.CostSummary{Cost: map[string]float64{}}}
 	}
 	type groupCallerKey struct {
-		teamID string
-		user   string
+		billingGroupID string
+		user           string
 	}
 	type groupCallerTotal struct {
 		calls int
@@ -432,7 +432,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		pp.Calls++
 		pp.Add(cost)
-		gk := groupCallerKey{teamID: derefString(row.TeamID), user: row.User}
+		gk := groupCallerKey{billingGroupID: derefString(row.BillingGroupID), user: row.User}
 		gc := groupCallers[gk]
 		if gc == nil {
 			gc = &groupCallerTotal{CostSummary: meter.CostSummary{Cost: map[string]float64{}}}
@@ -454,7 +454,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 	// group leaves the breakdown incomplete but never reduces the total.
 	lookup := g.callerGroupsOf(r.Context(), directory, groupList)
 	for gk, gc := range groupCallers {
-		group, unknown := lookup.groupFor(gk.teamID, callerKinds[gk.user], gk.user)
+		group, unknown := lookup.groupFor(gk.billingGroupID, callerKinds[gk.user], gk.user)
 		if unknown {
 			byGroupIncomplete = true
 			continue
@@ -499,9 +499,10 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	// monthSpend has every member, so that a member without an entry is unknown.
 	type monthSpend struct {
-		User            string             `json:"user"`
-		Spent           map[string]float64 `json:"spent"`
-		PendingCostRows int                `json:"pending_cost_rows"`
+		User              string             `json:"user"`
+		Spent             map[string]float64 `json:"spent"`
+		PendingCostRows   int                `json:"pending_cost_rows"`
+		EstimatedRequests int                `json:"estimated_requests,omitempty"`
 		// Limits: see memberLimits.forOverview. Only the people that the page can
 		// show have it, so that the answer stays small.
 		Limits     []memberLimitRow `json:"limits,omitempty"`
@@ -517,7 +518,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		own := months[person.User]
 		limits := own.limits.forOverview()
-		members = append(members, monthSpend{person.User, own.spend.Spent.Cost(), own.unknown, limits, own.limits.state})
+		members = append(members, monthSpend{person.User, own.spend.Spent.Cost(), own.unknown, own.spend.Estimated, limits, own.limits.state})
 		if person.Disabled != nil {
 			continue
 		}
@@ -548,7 +549,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 	month.nameStart(budget)
 	overviewResp := map[string]any{
 		"from": span.fromDay(), "to": span.toDay(), "bucket": span.bucketName(),
-		"calls": calls, "errors": errs, "error_rate": rate, "failure_level": rateState(calls, errs), "cost": total.Cost, "pending_cost_rows": total.PendingCostRows,
+		"calls": calls, "errors": errs, "error_rate": rate, "failure_level": rateState(calls, errs), "cost": total.Cost, "pending_cost_rows": total.PendingCostRows, "estimated_requests": total.EstimatedRequests,
 		"test_cost":     tests.Cost,
 		"active_people": len(activeMembers), "daily": days,
 		"by_group": nonNil(gl), "by_group_incomplete": byGroupIncomplete,
@@ -865,14 +866,14 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(curs)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="portico-calls-%s.csv"`, time.Now().UTC().Format("20060102")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-calls-%s.csv"`, g.router().nowTime().UTC().Format("20060102")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	cw := csv.NewWriter(w)
 	head := []string{"time_utc", "request_id", "user", "key", "capability", "plugin", "status", "error", "latency_ms", "quantities"}
 	for _, c := range curs {
 		head = append(head, "cost_"+c)
 	}
-	head = append(head, "requested_model", "upstream_model", "cost_pending", "client", "client_version", "client_ip", "cost_status", "origin", "tested", "funding_mode", "subscription_id", "subscription_label", "subscription_estimate", "subscription_estimate_currency", "subscription_ids", "selected_subscription_id", "selected_deployment_ids")
+	head = append(head, "requested_model", "upstream_model", "cost_pending", "client", "client_version", "client_ip", "cost_status", "origin", "tested", "funding_mode", "subscription_id", "subscription_label", "subscription_estimate", "subscription_estimate_currency", "subscription_ids", "selected_subscription_id", "selected_deployment_ids", "cost_estimated")
 	_ = cw.Write(head)
 	for _, row := range rows {
 		var qs []string
@@ -901,6 +902,7 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 				rec = append(rec, "")
 			}
 		}
+		verdict := costVerdict(row)
 		rec = append(rec,
 			sanitizeCSVCell(row.RequestedModel),
 			sanitizeCSVCell(row.UpstreamModel),
@@ -908,13 +910,13 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 			sanitizeCSVCell(row.Client),
 			sanitizeCSVCell(row.ClientVersion),
 			sanitizeCSVCell(row.ClientIP),
-			sanitizeCSVCell(costVerdict(row)),
+			sanitizeCSVCell(verdict),
 			sanitizeCSVCell(row.Origin),
 			sanitizeCSVCell(row.Tested),
 		)
 		src := requestFunding(row)
 		estimate, estimateCurrency := subscriptionEstimateCSV(row, src)
-		rec = append(rec, sanitizeCSVCell(src.Mode), sanitizeCSVCell(src.SubscriptionID), sanitizeCSVCell(src.Label), estimate, estimateCurrency, subscriptionIDs(row), sanitizeCSVCell(f.subscription), selectedDeployments(row, f.subscription))
+		rec = append(rec, sanitizeCSVCell(src.Mode), sanitizeCSVCell(src.SubscriptionID), sanitizeCSVCell(src.Label), estimate, estimateCurrency, subscriptionIDs(row), sanitizeCSVCell(f.subscription), selectedDeployments(row, f.subscription), strconv.FormatBool(verdict == costEstimated))
 		_ = cw.Write(rec)
 	}
 	cw.Flush()
@@ -923,8 +925,8 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 // --- people ---
 
 func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	type row struct {
 		access.Person
@@ -938,8 +940,9 @@ func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
 		LastSeen             *time.Time `json:"last_seen,omitempty"`
 		LastClient           string     `json:"last_client,omitempty"` // of the request at LastSeen
 		// LastRefusal links that request for a known or unverifiable limit refusal.
-		LastRefusal     *lastRefusal `json:"last_refusal,omitempty"`
-		PendingCostRows int          `json:"pending_cost_rows"`
+		LastRefusal       *lastRefusal `json:"last_refusal,omitempty"`
+		PendingCostRows   int          `json:"pending_cost_rows"`
+		EstimatedRequests int          `json:"estimated_requests,omitempty"`
 		// Limits lists every limit that applies, the closest to being reached first.
 		Limits     []memberLimitRow `json:"limits"`
 		LimitState string           `json:"limit_state"`
@@ -979,6 +982,7 @@ func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
 			MonthlyBudgetSource:  monthlyBudgetSource,
 			MonthlyBudgetUnknown: budgetUnknown,
 			PendingCostRows:      own.unknown,
+			EstimatedRequests:    own.spend.Estimated,
 			Limits:               nonNil(own.limits.rows),
 			LimitState:           own.limits.state,
 			Unpriced:             own.unknown,
@@ -1058,10 +1062,26 @@ func (g *Gateway) handleRestore(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"restored": true})
 }
 
+func (g *Gateway) clockUTC() time.Time {
+	if g == nil {
+		return time.Now().UTC()
+	}
+	clock := g.router().attemptClock()
+	return clock().UTC()
+}
+
 type auditActorContext struct {
 	requestID  string
 	actor      string
 	authMethod string
+	now        time.Time
+}
+
+func (a auditActorContext) eventTime() time.Time {
+	if !a.now.IsZero() {
+		return a.now.UTC()
+	}
+	return time.Now().UTC()
 }
 
 func (g *Gateway) defaultAuditActor() auditActorContext {
@@ -1069,18 +1089,19 @@ func (g *Gateway) defaultAuditActor() auditActorContext {
 		requestID:  newID(),
 		actor:      "system",
 		authMethod: "internal",
+		now:        g.clockUTC(),
 	}
 }
 
 func (g *Gateway) auditActor(w http.ResponseWriter, r *http.Request) auditActorContext {
 	reqID := ""
 	if w != nil {
-		reqID = strings.TrimSpace(w.Header().Get("X-Portico-Request-Id"))
+		reqID = strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id"))
 	}
 	if reqID == "" {
 		reqID = newID()
 		if w != nil {
-			w.Header().Set("X-Portico-Request-Id", reqID)
+			w.Header().Set("X-Tollarch-Request-Id", reqID)
 		}
 	}
 	actor := "system"
@@ -1100,6 +1121,7 @@ func (g *Gateway) auditActor(w http.ResponseWriter, r *http.Request) auditActorC
 		requestID:  reqID,
 		actor:      actor,
 		authMethod: authMethod,
+		now:        g.clockUTC(),
 	}
 }
 
@@ -1127,7 +1149,7 @@ func buildConnectionAuditEvent(actor auditActorContext, c Connection, prev Conne
 		TargetKind: "connection",
 		TargetID:   c.ID,
 		Summary:    summary,
-		CreatedAt:  time.Now().UTC(),
+		CreatedAt:  actor.eventTime(),
 	}, c.Name, changes)
 }
 
@@ -1164,7 +1186,7 @@ func buildChannelAuditEvent(actor auditActorContext, c Channel, conn, prev Conne
 		TargetKind: "channel",
 		TargetID:   c.ID,
 		Summary:    summary,
-		CreatedAt:  time.Now().UTC(),
+		CreatedAt:  actor.eventTime(),
 	}, name, changes)
 }
 
@@ -1174,22 +1196,9 @@ func (g *Gateway) recordConsoleEvent(w http.ResponseWriter, r *http.Request, ev 
 		return nil
 	}
 	actor := g.auditActor(w, r)
-	ev.RequestID, ev.Actor, ev.AuthMethod, ev.CreatedAt = actor.requestID, actor.actor, actor.authMethod, time.Now().UTC()
+	ev.RequestID, ev.Actor, ev.AuthMethod, ev.CreatedAt = actor.requestID, actor.actor, actor.authMethod, g.clockUTC()
 	_, err := g.Access.InsertAuditEvent(r.Context(), ev)
 	return err
-}
-
-// auditPersonName names a member for the change history. The change is already
-// saved, so a failed lookup is logged and the record is written without a name.
-func (g *Gateway) auditPersonName(ctx context.Context, user string) string {
-	if g.Access == nil || g.Access.Store() == nil {
-		return ""
-	}
-	name, err := g.Access.PrincipalName(ctx, user)
-	if err != nil {
-		slog.Error("could not read a member name for the change history", "err", err)
-	}
-	return name
 }
 
 // grantTargetName is "" without a member name: the page then finds the member by ID.

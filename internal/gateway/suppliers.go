@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Writes and tests that cover one whole supplier (see supplier_status.go). A
@@ -55,7 +55,8 @@ func (s supplierSettings) apply(d *Deployment) error {
 	if d.InputModalities, err = switchInputs(d.InputModalities, s.Inputs); err != nil {
 		return err
 	}
-	price, err := applyRateCard(d.rateCardID, s.RateCard, s.ClearRateCard || s.OfficialPrice != nil)
+	clearCard := s.ClearRateCard || (s.OfficialPrice != nil && parseRateCard(d.rateCardID).HasOwnTokenPrice())
+	price, err := applyRateCard(d.rateCardID, s.RateCard, clearCard)
 	if err != nil {
 		return err
 	}
@@ -63,7 +64,7 @@ func (s supplierSettings) apply(d *Deployment) error {
 	switch {
 	case s.OfficialPrice != nil:
 		d.OfficialPrice, d.priceOpen = s.OfficialPrice, false
-	case s.RateCard != nil || s.ClearOfficialPrice:
+	case (s.RateCard != nil && parseRateCard(price).HasOwnTokenPrice()) || s.ClearOfficialPrice:
 		d.OfficialPrice = nil
 	}
 	return nil
@@ -186,10 +187,16 @@ func (g *Gateway) applySettings(c *Connection, first Deployment, routes []*Deplo
 	if err := checkSupplierModel(*c, first, s); err != nil {
 		return err
 	}
-	for _, d := range routes {
+	defaultCard := c.defaultPrice()
+	priors := make([]routePriorState, len(routes))
+	for i, d := range routes {
+		priors[i] = captureRoutePrior(defaultCard, *d)
+	}
+	for i, d := range routes {
 		if err := s.apply(d); err != nil {
 			return err
 		}
+		priors[i].droppedOfficial = priors[i].hadOfficial && d.OfficialPrice == nil
 		if err := g.checkBaseModel(*c, *d, s); err != nil {
 			return err
 		}
@@ -197,11 +204,11 @@ func (g *Gateway) applySettings(c *Connection, first Deployment, routes []*Deplo
 			return err
 		}
 	}
-	if (s.ClearRateCard || s.OfficialPrice != nil) && c.liveRoutes() == len(routes) {
-		// Creating a single route also stored its price as the account default.
-		c.rateCardID, c.RateCard = nil, nil
+	var encodedNewCard *pricing.RateCard
+	if s.RateCard != nil && len(routes) > 0 {
+		encodedNewCard = parseRateCard(routes[0].rateCardID)
 	}
-	return nil
+	return clearSingleRouteDefault(c, len(routes), s.ClearRateCard, s.OfficialPrice != nil, encodedNewCard, priors)
 }
 
 // switchSupplier turns a whole supplier on or off. A format that was off on
@@ -212,10 +219,13 @@ func (g *Gateway) switchSupplier(refs []routeRef, on bool, actor auditActorConte
 		action = "supplier.enable"
 	}
 	return g.changeSuppliers([]supplierChange{{refs, func(_ *Connection, _ Deployment, routes []*Deployment) error {
+		now := g.clockUTC()
 		if !on {
 			for _, d := range routes {
 				if d.Enabled {
 					d.Enabled, d.offWithSupplier = false, true
+					at := now
+					d.DisabledAt = &at
 				}
 			}
 			return nil
@@ -226,7 +236,7 @@ func (g *Gateway) switchSupplier(refs []routeRef, on bool, actor auditActorConte
 		marked := slices.ContainsFunc(routes, func(d *Deployment) bool { return d.offWithSupplier })
 		for _, d := range routes {
 			if !marked || d.offWithSupplier {
-				d.Enabled, d.offWithSupplier = true, false
+				d.Enabled, d.offWithSupplier, d.EverEnabled, d.DisabledAt = true, false, true, nil
 			}
 		}
 		return nil

@@ -3,16 +3,27 @@ package gateway
 import (
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
+
+func TestGatewayHasNoTestOnlyComplianceHooks(t *testing.T) {
+	gwType := reflect.TypeOf((*Gateway)(nil))
+	for _, name := range []string{"SetCompliancePolicy", "CompliancePolicy", "SetDeploymentCompliance", "DeploymentCompliance"} {
+		if _, ok := gwType.MethodByName(name); ok {
+			t.Errorf("(*Gateway).%s must not be exposed without a production entry point", name)
+		}
+	}
+}
 
 func TestZDRComplianceFilterLiveRoutingAndBlocks(t *testing.T) {
 	e := limitsFixture(t)
 
-	var nonZDRHits, zdrHits atomic.Int32
+	var nonZDRHits, claimedHits, zdrHits atomic.Int32
 	var failZDR atomic.Bool
 
 	upNonZDR := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -20,6 +31,12 @@ func TestZDRComplianceFilterLiveRoutingAndBlocks(t *testing.T) {
 		poolReply(chatAPI)(w, r)
 	}))
 	t.Cleanup(upNonZDR.Close)
+
+	upClaimed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claimedHits.Add(1)
+		poolReply(chatAPI)(w, r)
+	}))
+	t.Cleanup(upClaimed.Close)
 
 	upZDR := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if failZDR.Load() {
@@ -33,83 +50,128 @@ func TestZDRComplianceFilterLiveRoutingAndBlocks(t *testing.T) {
 	}))
 	t.Cleanup(upZDR.Close)
 
-	// Mixed pool on "zdr-mix": higher-priority non-ZDR deployment + lower-priority ZDR-verified deployment.
-	chStandard := geminiPairChannel(string(chatAPI), upNonZDR.URL, "zdr-mix", "up-standard")
-	chStandard.ID = "id-standard-dep"
-	chStandard.Name = "standard-dep"
-	chStandard.Priority = 20
-	savedStandard, err := e.g.saveChannel(chStandard, true)
-	if err != nil {
+	plugins := slices.Clone(e.g.Plugins())
+	addStatic := func(id, pub string, protocol modelAPI, priority int, url string, supply map[string]any) {
+		plugins = append(plugins, &manifest.Manifest{
+			ID:       id,
+			Kind:     manifest.KindModel,
+			Priority: priority,
+			Catalog:  &manifest.Catalog{Provider: id},
+			Models:   []string{pub},
+			Supply:   supply,
+			Upstream: manifest.Upstream{Protocol: string(protocol), URL: url},
+		})
+	}
+	// Mixed static pool on "zdr-mix": short_retention (20) -> zdr_claimed (10) -> zdr_verified (5).
+	addStatic("zdr-mix-standard", "zdr-mix", chatAPI, 20, upNonZDR.URL, map[string]any{
+		"retention_policy": "short_retention",
+		"training_policy":  "no_training",
+		"data_region":      "US",
+	})
+	addStatic("zdr-mix-claimed", "zdr-mix", chatAPI, 10, upClaimed.URL, map[string]any{
+		"retention_policy": "zdr_claimed",
+		"training_policy":  "no_training",
+		"data_region":      "US",
+	})
+	addStatic("zdr-mix-verified", "zdr-mix", chatAPI, 5, upZDR.URL, map[string]any{
+		"retention_policy": "zdr_verified",
+		"training_policy":  "no_training",
+		"data_region":      "US",
+	})
+	// Whitespace-only retention_policy must not shadow zdr_verified: true.
+	addStatic("zdr-bool-model", "zdr-bool", chatAPI, 5, upZDR.URL, map[string]any{
+		"retention_policy": "   ",
+		"zdr_verified":     true,
+	})
+	// in_house satisfies ZDR qualification.
+	addStatic("zdr-in-house-model", "zdr-in-house", chatAPI, 5, upZDR.URL, map[string]any{
+		"retention_policy": "in_house",
+	})
+	// Static model with no ZDR metadata.
+	addStatic("non-zdr-only-model", "non-zdr-only", chatAPI, 5, upNonZDR.URL, nil)
+	e.g.SetPlugins(plugins)
+
+	// Managed channel with no ZDR metadata (channels cannot currently declare ZDR).
+	chManaged := geminiPairChannel(string(chatAPI), upNonZDR.URL, "managed-only", "up-managed-only")
+	if _, err := e.g.saveChannel(chManaged, true); err != nil {
 		t.Fatal(err)
 	}
-	e.g.SetDeploymentCompliance(savedStandard.ID, catalog.ComplianceProfile{
-		RetentionPolicy: catalog.RetentionShortRetention,
-		TrainingPolicy:  catalog.TrainingNoTraining,
-		DataRegion:      catalog.RegionUS,
-	})
 
-	chVerified := geminiPairChannel(string(chatAPI), upZDR.URL, "zdr-mix", "up-zdr")
-	chVerified.ID = "id-zdr-dep"
-	chVerified.Name = "zdr-dep"
-	chVerified.Priority = 5
-	savedVerified, err := e.g.saveChannel(chVerified, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.g.SetDeploymentCompliance(savedVerified.ID, catalog.ComplianceProfile{
-		RetentionPolicy: catalog.RetentionZDRVerified,
-		TrainingPolicy:  catalog.TrainingNoTraining,
-		DataRegion:      catalog.RegionUS,
-	})
-
-	// Model with ONLY non-ZDR deployment ("non-zdr-only").
-	chOnlyStd := geminiPairChannel(string(chatAPI), upNonZDR.URL, "non-zdr-only", "up-std-only")
-	savedOnlyStd, err := e.g.saveChannel(chOnlyStd, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.g.SetDeploymentCompliance(savedOnlyStd.ID, catalog.ComplianceProfile{
-		RetentionPolicy: catalog.RetentionUnknown,
-	})
-
-	// 1. Without ZDR required, higher-priority standard deployment serves "zdr-mix".
-	wNormal := pinCall(e, "kb", "/v1/chat/completions", `{"model":"zdr-mix","messages":[{"role":"user","content":"normal"}]}`, nil)
-	if wNormal.Code != http.StatusOK || nonZDRHits.Load() != 1 || zdrHits.Load() != 0 {
-		t.Fatalf("normal request routing unexpected: code=%d nonZDR=%d zdr=%d", wNormal.Code, nonZDRHits.Load(), zdrHits.Load())
-	}
-
-	// 2. With X-Portico-Require-ZDR: true, standard deployment is filtered out; 100% routes to zdr-dep!
-	for i := 0; i < 4; i++ {
-		wZDR := pinCall(e, "kb", "/v1/chat/completions", `{"model":"zdr-mix","messages":[{"role":"user","content":"sensitive"}]}`, map[string]string{RequireZDRHeader: "true"})
-		if wZDR.Code != http.StatusOK {
-			t.Fatalf("ZDR request failed: %d %s", wZDR.Code, wZDR.Body)
+	// 1. Without header and with explicit false/0, higher-priority standard deployment serves "zdr-mix".
+	for _, hdr := range []map[string]string{nil, {RequireZDRHeader: "false"}, {RequireZDRHeader: "0"}} {
+		wNormal := pinCall(e, "kb", "/v1/chat/completions", `{"model":"zdr-mix","messages":[{"role":"user","content":"normal"}]}`, hdr)
+		if wNormal.Code != http.StatusOK {
+			t.Fatalf("normal request failed (%v): %d %s", hdr, wNormal.Code, wNormal.Body)
 		}
 	}
-	if nonZDRHits.Load() != 1 || zdrHits.Load() != 4 {
-		t.Fatalf("ZDR filter leaked to non-ZDR upstream: nonZDR=%d zdr=%d", nonZDRHits.Load(), zdrHits.Load())
+	if nonZDRHits.Load() != 3 || claimedHits.Load() != 0 || zdrHits.Load() != 0 {
+		t.Fatalf("normal request routing unexpected: nonZDR=%d claimed=%d zdr=%d", nonZDRHits.Load(), claimedHits.Load(), zdrHits.Load())
 	}
 
-	// 3. Model with zero ZDR-verified candidates returns actionable 403 zdr_policy_blocked with zero egress!
+	// 2. With X-Tollarch-Require-ZDR: true / 1, both short_retention and zdr_claimed are filtered out.
+	for _, val := range []string{"true", "1", "true", "1"} {
+		wZDR := pinCall(e, "kb", "/v1/chat/completions", `{"model":"zdr-mix","messages":[{"role":"user","content":"sensitive"}]}`, map[string]string{RequireZDRHeader: val})
+		if wZDR.Code != http.StatusOK {
+			t.Fatalf("ZDR request (%s) failed: %d %s", val, wZDR.Code, wZDR.Body)
+		}
+	}
+	if nonZDRHits.Load() != 3 || claimedHits.Load() != 0 || zdrHits.Load() != 4 {
+		t.Fatalf("ZDR filter leaked: nonZDR=%d claimed=%d zdr=%d", nonZDRHits.Load(), claimedHits.Load(), zdrHits.Load())
+	}
+
+	// 3. Both zdr_verified boolean fallback (with whitespace retention_policy) and in_house qualify.
+	for _, modelName := range []string{"zdr-bool", "zdr-in-house"} {
+		w := pinCall(e, "kb", "/v1/chat/completions", `{"model":"`+modelName+`","messages":[{"role":"user","content":"sensitive"}]}`, map[string]string{RequireZDRHeader: "true"})
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected %s to satisfy ZDR: %d %s", modelName, w.Code, w.Body)
+		}
+	}
+	if zdrHits.Load() != 6 {
+		t.Fatalf("expected zdrHits=6 after zdr-bool and zdr-in-house, got %d", zdrHits.Load())
+	}
+
+	// 4. Models with zero ZDR-qualified candidates return 403 zdr_policy_blocked with zero egress and a denied ledger row.
 	beforeNonZDR := nonZDRHits.Load()
-	wBlocked := pinCall(e, "kb", "/v1/chat/completions", `{"model":"non-zdr-only","messages":[{"role":"user","content":" confidential "}]}`, map[string]string{RequireZDRHeader: "true"})
-	readActionable(t, wBlocked, http.StatusForbidden, "zdr_policy_blocked")
+	for _, tc := range []struct {
+		model string
+		val   string
+	}{
+		{"non-zdr-only", "true"},
+		{"non-zdr-only", "1"},
+		{"managed-only", "true"},
+	} {
+		wBlocked := pinCall(e, "kb", "/v1/chat/completions", `{"model":"`+tc.model+`","messages":[{"role":"user","content":"confidential"}]}`, map[string]string{RequireZDRHeader: tc.val})
+		readActionable(t, wBlocked, http.StatusForbidden, "zdr_policy_blocked")
+		reqID := wBlocked.Header().Get("X-Tollarch-Request-Id")
+		rows := ledgerRecords(t, e.g)
+		if len(rows) == 0 || rows[len(rows)-1].RequestID != reqID || rows[len(rows)-1].Status != "denied" || rows[len(rows)-1].ErrorCode != "zdr_policy_blocked" {
+			t.Fatalf("expected denied zdr_policy_blocked ledger row for %s (%s), got %+v", tc.model, reqID, rows[len(rows)-1:])
+		}
+	}
 	if nonZDRHits.Load() != beforeNonZDR {
-		t.Fatal("non-zdr-only reached upstream under X-Portico-Require-ZDR: true")
+		t.Fatal("non-ZDR model reached upstream under X-Tollarch-Require-ZDR")
 	}
 
-	// 4. Gateway-wide ZDR policy also blocks non-ZDR candidates without header, and returns 503 when the sole ZDR candidate is in cooldown!
-	e.g.SetCompliancePolicy(catalog.CompliancePolicy{RequireZDR: true})
-	wGwBlocked := limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", `{"model":"non-zdr-only","messages":[{"role":"user","content":"gw policy"}]}`)
-	readActionable(t, wGwBlocked, http.StatusForbidden, "zdr_policy_blocked")
+	// 5. Invalid header value fails with 400 invalid_request and zero egress.
+	wBad := pinCall(e, "kb", "/v1/chat/completions", `{"model":"zdr-mix","messages":[{"role":"user","content":"bad header"}]}`, map[string]string{RequireZDRHeader: "maybe"})
+	readActionable(t, wBad, http.StatusBadRequest, "invalid_request")
+	if nonZDRHits.Load() != beforeNonZDR || claimedHits.Load() != 0 || zdrHits.Load() != 6 {
+		t.Fatalf("invalid header reached upstream: nonZDR=%d claimed=%d zdr=%d", nonZDRHits.Load(), claimedHits.Load(), zdrHits.Load())
+	}
 
+	// 6. When the sole ZDR candidate returns 429, do not fail over to short_retention or zdr_claimed.
 	failZDR.Store(true)
-	// First request trips 429 cooldown on savedVerified and refuses to fail over to savedStandard; next request sees 503 rate_limited!
-	w429 := limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", `{"model":"zdr-mix","messages":[{"role":"user","content":"trip cooldown"}]}`)
-	if w429.Code != http.StatusTooManyRequests || nonZDRHits.Load() != beforeNonZDR {
-		t.Fatalf("expected 429 from sole ZDR candidate without leaking to non-ZDR, got %d", w429.Code)
+	w429 := pinCall(e, "kb", "/v1/chat/completions", `{"model":"zdr-mix","messages":[{"role":"user","content":"trip 429"}]}`, map[string]string{RequireZDRHeader: "true"})
+	if w429.Code != http.StatusTooManyRequests || nonZDRHits.Load() != beforeNonZDR || claimedHits.Load() != 0 {
+		t.Fatalf("expected 429 from sole ZDR candidate without leaking: code=%d nonZDR=%d claimed=%d body=%s", w429.Code, nonZDRHits.Load(), claimedHits.Load(), w429.Body)
 	}
-	w503 := limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", `{"model":"zdr-mix","messages":[{"role":"user","content":"while cooling"}]}`)
-	if w503.Code != http.StatusServiceUnavailable || nonZDRHits.Load() != beforeNonZDR {
-		t.Fatalf("expected 503 while sole ZDR candidate cools down, got %d: %s", w503.Code, w503.Body)
+
+	// 7. Count-tokens endpoints also enforce X-Tollarch-Require-ZDR: true with zero egress.
+	wAnthropicCount := pinCall(e, "kb", "/v1/messages/count_tokens", `{"model":"non-zdr-only","messages":[{"role":"user","content":"hi"}]}`, map[string]string{RequireZDRHeader: "true"})
+	readActionable(t, wAnthropicCount, http.StatusForbidden, "zdr_policy_blocked")
+	wGeminiCount := pinCall(e, "kb", "/v1beta/models/non-zdr-only:countTokens", `{"contents":[{"parts":[{"text":"hi"}]}]}`, map[string]string{RequireZDRHeader: "true"})
+	readActionable(t, wGeminiCount, http.StatusForbidden, "zdr_policy_blocked")
+	if nonZDRHits.Load() != beforeNonZDR {
+		t.Fatal("count_tokens reached non-ZDR upstream under X-Tollarch-Require-ZDR: true")
 	}
 }

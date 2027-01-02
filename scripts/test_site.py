@@ -49,6 +49,16 @@ class PublishedDocs(unittest.TestCase):
                 directory = DOCS / language
                 landing = Page(directory / "index.html")
                 root, = landing.urls("canonical")
+                html = (directory / "index.html").read_text(encoding="utf-8")
+                payload, = re.findall(r'<script type="application/ld\+json">(.+?)</script>', html)
+                app = json.loads(payload)
+                self.assertEqual(app["@type"], "SoftwareApplication")
+                self.assertEqual(app["name"], "Tollarch")
+                self.assertEqual(app["url"], root)
+                self.assertEqual(app["inLanguage"], "zh-CN" if language else "en")
+                self.assertEqual(app["license"], "https://www.apache.org/licenses/LICENSE-2.0")
+                for fact in ("Apache-2.0", "OIDC", "PostgreSQL", "SQLite", "X-Tollarch-Request-Id"):
+                    self.assertIn(fact, (directory / "llms.txt").read_text().splitlines()[2])
                 index, = landing.urls("describedby")
                 index_url = urljoin(root, index)
                 text = (directory / index).read_text(encoding="utf-8")
@@ -84,6 +94,43 @@ class PublishedDocs(unittest.TestCase):
                         self.assertTrue(local.is_relative_to(DOCS) and local.is_file(), (file, link))
                 self.assertCountEqual(targets, links)
 
+    def test_guide_bundles(self):
+        site = Page(DOCS / "index.html").urls("canonical")[0]
+        for folder in ("", "zh/"):
+            directory = DOCS / folder
+            index = (directory / "llms.txt").read_text(encoding="utf-8")
+            self.assertIn(f"({site}{folder}llms-full.txt)", index)
+            bundle = (directory / "llms-full.txt").read_text(encoding="utf-8")
+            guides = re.findall(r"^- \[[^\]]+\]\(([^)]+\.md)\)", index, re.M)
+            self.assertEqual(re.findall(r"^Source: (.+)$", bundle, re.M), guides)
+            suffix = ".zh-CN" if folder else ""
+            self.assertIn(f"({site}guide/limits-and-billing{suffix}.md)", bundle)
+            for name in ("facts", "faq", "gateway-trial", "litellm-alternative", "guide/coding-budget", "guide/agent-budget"):
+                self.assertIn(f"{site}{name}{suffix}.md", guides)
+            for fact in ("Apache-2.0", "OIDC", "SQLite", "PostgreSQL", "X-Tollarch-Request-Id"):
+                self.assertIn(fact, (DOCS / f"facts{suffix}.md").read_text(encoding="utf-8"))
+            self.assertIn("402 budget_exhausted", (DOCS / f"faq{suffix}.md").read_text(encoding="utf-8"))
+
+    def test_bundle_section_links(self):
+        site = Page(DOCS / "index.html").urls("canonical")[0]
+        ids = {}
+        for folder, section in (("", "optional-oidc-sign-in"), ("zh/", "可选-oidc-登录")):
+            bundle = (DOCS / folder / "llms-full.txt").read_text(encoding="utf-8")
+            links = set(re.findall(r"\]\(([^)\s]+#[^)\s]+)\)", bundle))
+            self.assertIn(f"{site}{folder}site-docs/install.html#{section}", links)
+            self.assertIn("https://github.com/caoergou/tollarch/blob/main/docs/demo.md#public-demo", links)
+            for link in links:
+                if not link.startswith(site):
+                    continue
+                ref = urlsplit(link.removeprefix(site))
+                page = DOCS / unquote(ref.path)
+                if page.is_dir():
+                    page /= "index.html"
+                self.assertEqual(page.suffix, ".html", link)
+                if page not in ids:
+                    ids[page] = Page(page).ids
+                self.assertIn(unquote(ref.fragment), ids[page], link)
+
     def test_home_language(self):
         # Run the inline program with each published page's own language switch.
         pages = {}
@@ -100,8 +147,8 @@ class PublishedDocs(unittest.TestCase):
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const pages = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-const root = 'https://example.test/portico/', suffix = '?from=docs%2Fintro#ai-deploy';
-const key = 'portico.site.language';
+const root = 'https://example.test/tollarch/', suffix = '?from=docs%2Fintro#ai-deploy';
+const key = 'tollarch.site.language';
 function visit(path, languages, {language = languages?.[0], saved, blocked, redirect} = {}) {
     const file = !path || path.endsWith('/') ? path + 'index.html' : path;
     const [script, lang, attrs] = pages[file];
@@ -164,10 +211,7 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
         for language, suffix in (("", ""), ("zh/", ".zh-CN")):
             with self.subTest(language=language):
                 base = DOCS / language
-                home = (base / "index.html").read_text(encoding="utf-8")
-                demo = home.split('id="demo"', 1)[1].split("</section>", 1)[0]
                 target = "site-docs/shared-budget.html"
-                self.assertIn(f'href="{target}"', demo)
                 path = base / target
                 page = Page(path)
                 self.assertTrue(page.source_link and page.source_link.endswith(f"/guide/shared-budget{suffix}.md"))
@@ -179,10 +223,12 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 root, = Page(base / "index.html").urls("canonical")
                 for section in ("demo", "quickstart"):
                     self.assertIn(f'href="{root}#{section}"', article)
+                demo = (base / "index.html").read_text(encoding="utf-8").split('id="demo"', 1)[1].split("</section>", 1)[0]
+                self.assertNotIn(f'href="{target}"', demo)
 
     def test_operator_commands_copy_one_action(self):
         # Compare the whole clipboard payload without running a command from the guide.
-        prefix = "kubectl -n portico exec deploy/portico -- portico-server "
+        prefix = "kubectl -n tollarch exec deploy/tollarch -- tollarch-server "
         member = '-user "${member_id:?}"'
         actions = [
             "keys list " + member,
@@ -197,8 +243,19 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 page = (DOCS / language / "site-docs/install.html").read_text(encoding="utf-8")
                 blocks = re.findall(r'<pre><code[^>]*>(.*?)</code></pre>', page, re.S)
                 commands = [unescape(block).strip() for block in blocks
-                            if "portico-server keys" in block or "portico-server requests" in block]
+                            if "tollarch-server keys" in block or "tollarch-server requests" in block]
                 self.assertEqual(commands, [prefix + action for action in actions])
+
+    def test_local_image_commands_do_not_pull(self):
+        # Missing the local build must not fetch an unrelated image of the same name.
+        for path in (DOCS.parent / 'README.md', DOCS.parent / 'README.zh-CN.md',
+                     DOCS / 'guide/install.md', DOCS / 'guide/install.zh-CN.md', DOCS / 'api.md'):
+            source = path.read_text(encoding='utf-8').replace('\\\n', ' ')
+            commands = re.findall(r'docker run [^\n`]+ (?:tollarch|<image>)(?=`|$)', source, re.M)
+            self.assertTrue(commands, path)
+            for command in commands:
+                with self.subTest(path=path, command=command):
+                    self.assertIn('--pull=never', command.split()[:-1])
 
     def test_ai_deployment_prompt(self):
         for lang, filename, anchor in (("", "README.md", "deploy-with-ai"),
@@ -214,13 +271,29 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 title = '用 AI 部署' if lang else 'Deploy with AI'
                 block = readme.split(f'## {title}\n', 1)[1].split('\n## ', 1)[0]
                 self.assertIn(f'```text\n{prompt}\n```', block)
-                # The install guide uses bare "portico" when recreating the container.
-                for part in ('https://github.com/caoergou/portico.git', 'portico:latest', '--pull=never',
+                # The install guide uses bare "tollarch" when recreating the container.
+                for part in ('https://github.com/caoergou/tollarch.git', 'tollarch:latest', '--pull=never',
                              '127.0.0.1:8080:8080',
-                             'portico-data:/var/lib/portico', 'portico-keys:/keys',
+                             'tollarch-data:/var/lib/tollarch', 'tollarch-keys:/keys',
                              'http://localhost:8080/readyz', 'http://localhost:8080/setup',
-                             'docker exec portico portico-server setup-token'):
+                             'docker exec tollarch tollarch-server setup-token'):
                     self.assertIn(part, prompt)
+
+    def test_first_personal_requests(self):
+        for filename, title, steps in (
+            ("README.md", "Make your first real call",
+             ("Try model", "Send", "My usage", "cost", "Client setup", "Command line",
+              "Install command", "Allow", "Setup command", "Verify setup", "My usage", "cost")),
+            ("README.zh-CN.md", "发出第一次真实请求",
+             ("试用模型", "发送", "我的用量", "费用", "客户端接入", "命令行工具",
+              "安装命令", "允许登录", "配置命令", "验证接入", "我的用量", "费用")),
+        ):
+            with self.subTest(filename=filename):
+                readme = (DOCS.parent / filename).read_text(encoding="utf-8")
+                section = readme.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+                for step in steps:
+                    _, found, section = section.partition(step)
+                    self.assertTrue(found, f"Missing or out of order: {step}")
 
     def test_landing_pictures_and_demo_warning(self):
         for language, suffix in (("", "en"), ("zh/", "zh")):
@@ -228,6 +301,8 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 home = DOCS / language / "index.html"
                 landing = home.read_text(encoding="utf-8")
                 pictures = re.findall(r'(?:<img src|srcset)="([^"]*media/[^"]+)"', landing)
+                self.assertNotIn("<video", landing)
+                self.assertNotIn("story-caption", landing)
                 names = ("console-overview", "landing-overview-phone", "landing-provider", "landing-groups",
                          "landing-refused", "landing-member", "landing-admin")
                 self.assertCountEqual(pictures, [f"{'../' if language else ''}media/{name}-{suffix}.png" for name in names])

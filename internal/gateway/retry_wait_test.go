@@ -3,12 +3,35 @@ package gateway
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
+
+func addStaticPoolDeployment(t *testing.T, e *env, id string, protocol modelAPI, priority int, supply map[string]any, reply http.HandlerFunc) *atomic.Int32 {
+	t.Helper()
+	hits := &atomic.Int32{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		reply(w, r)
+	}))
+	t.Cleanup(server.Close)
+	plugins := append(slices.Clone(e.g.Plugins()), &manifest.Manifest{
+		ID:       "model-" + id,
+		Kind:     manifest.KindModel,
+		Priority: priority,
+		Catalog:  &manifest.Catalog{Provider: "provider-" + id},
+		Models:   []string{"pool"},
+		Supply:   supply,
+		Upstream: manifest.Upstream{Protocol: string(protocol), URL: server.URL},
+	})
+	e.g.SetPlugins(plugins)
+	return hits
+}
 
 func TestWaitFollowsTheProviderThatDecidesRetry(t *testing.T) {
 	busy := answer(429, `{"error":{"message":"busy"}}`, "Retry-After", "7")
@@ -69,17 +92,16 @@ func TestWaitSurvivesARefusalBeforeTheThirdProvider(t *testing.T) {
 	for _, c := range append(tokenCountCalls(), retryCalls(t)[0]) {
 		t.Run(c.name, func(t *testing.T) {
 			e := setup(t)
-			private, first := addPoolDeployment(t, e, "a", c.api, 30, answer(429, `{"error":{}}`, "Retry-After", "7"))
-			e.g.SetDeploymentCompliance(private.ID, catalog.ComplianceProfile{RetentionPolicy: catalog.RetentionInHouse})
-			_, second := addPoolDeployment(t, e, "b", c.api, 20, func(w http.ResponseWriter, r *http.Request) {
+			first := addStaticPoolDeployment(t, e, "a", c.api, 30, map[string]any{"retention_policy": "in_house"}, answer(429, `{"error":{}}`, "Retry-After", "7"))
+			second := addStaticPoolDeployment(t, e, "b", c.api, 20, nil, func(w http.ResponseWriter, r *http.Request) {
 				_, err := e.g.SetGuardrailPolicy(guardrails.Policy{Action: guardrails.ActionBlock, EnableSecrets: true, ExemptPrivateChannel: true, CustomPatterns: []string{"hello"}})
 				if err != nil {
 					t.Error(err)
 				}
 				answer(401, `{"error":{}}`, "Retry-After", "86400")(w, r)
 			})
-			_, third := addPoolDeployment(t, e, "c", c.api, 10, answer(500, `{}`))
-			w := actionableRequest(e.g.Handler(), c.path, "kb", "en", c.body)
+			third := addStaticPoolDeployment(t, e, "c", c.api, 10, nil, answer(500, `{}`))
+			w := actionableRequest(e.requestHandler(), c.path, "kb", "en", c.body)
 			if w.Code != 400 || !strings.Contains(w.Body.String(), secretDetected) || first.Load() != 1 || second.Load() != 1 || third.Load() != 0 {
 				t.Fatalf("calls %d, %d, %d; HTTP %d: %s", first.Load(), second.Load(), third.Load(), w.Code, w.Body)
 			}
@@ -143,18 +165,18 @@ func TestCountGuardrailRefusalsAfterPrivateRateLimit(t *testing.T) {
 					call.body = strings.ReplaceAll(call.body, "hello", kindOff)
 					policy = guardrails.Policy{Action: guardrails.ActionOff, ExemptPrivateChannel: tc.exempt}
 				}
-				private, first := addPoolDeployment(t, e, "private", call.api, 20, func(w http.ResponseWriter, r *http.Request) {
+				first := addStaticPoolDeployment(t, e, "private", call.api, 20, map[string]any{"retention_policy": "in_house"}, func(w http.ResponseWriter, r *http.Request) {
 					if _, err := e.g.SetGuardrailPolicy(policy); err != nil {
 						t.Error(err)
 					}
 					answer(429, `{"error":{}}`, "Retry-After", "7")(w, r)
 				})
-				e.g.SetDeploymentCompliance(private.ID, catalog.ComplianceProfile{RetentionPolicy: catalog.RetentionInHouse})
-				next, standby := addPoolDeployment(t, e, "standby", call.api, 10, answer(500, `{}`))
+				var standbySupply map[string]any
 				if tc.key {
-					e.g.SetDeploymentCompliance(next.ID, catalog.ComplianceProfile{RetentionPolicy: catalog.RetentionInHouse})
+					standbySupply = map[string]any{"retention_policy": "in_house"}
 				}
-				w := actionableRequest(e.g.Handler(), call.path, "kb", "en", call.body)
+				standby := addStaticPoolDeployment(t, e, "standby", call.api, 10, standbySupply, answer(500, `{}`))
+				w := actionableRequest(e.requestHandler(), call.path, "kb", "en", call.body)
 				if first.Load() != 1 || standby.Load() != 0 || w.Code != 400 || !strings.Contains(w.Body.String(), secretDetected) {
 					t.Fatalf("calls %d/%d, HTTP %d: %s", first.Load(), standby.Load(), w.Code, w.Body)
 				}

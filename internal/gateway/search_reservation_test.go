@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func searchServer(t *testing.T, e *env, handler http.HandlerFunc) *manifest.Manifest {
 	t.Helper()
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	for _, m := range e.g.Plugins() {
@@ -303,7 +303,7 @@ func TestGatewaySearchRecheck(t *testing.T) {
 // Every search that no provider ran or accepted reads "Not billed" on each page
 // and in each export, and adds no amount to its task.
 func TestFailedSearchIsNotBilled(t *testing.T) {
-	for scenario, want := range map[string]int{"refused": 502, "unreachable": 502, "no provider": 503, "input": 502, "refused, then over the limit": 402, "overloaded": 502, "overloaded, then over the limit": 402} {
+	for scenario, want := range map[string]int{"refused": 502, "unreachable": 502, "no provider": 503, "input": 400, "refused, then over the limit": 402, "overloaded": 502, "overloaded, then over the limit": 402} {
 		t.Run(scenario, func(t *testing.T) {
 			onBothStores(t, func(t *testing.T, e *env) {
 				key, _ := cappedKey(t, e, "bob", "search", 20000)
@@ -331,9 +331,9 @@ func TestFailedSearchIsNotBilled(t *testing.T) {
 				}
 				r := httptest.NewRequest("POST", "/v1/search", strings.NewReader(searchBody))
 				r.Header.Set("Authorization", "Bearer "+key)
-				r.Header.Set("X-Portico-Run-Id", "failed-search")
+				r.Header.Set("X-Tollarch-Run-Id", "failed-search")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				e.g.Bus.Wait()
 				if w.Code != want {
 					t.Fatalf("got %d, want %d: %s", w.Code, want, w.Body)

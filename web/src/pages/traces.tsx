@@ -6,6 +6,7 @@ import { Pager, PortalEmpty, PortalErrorView, PortalLoading, PortalPage, PortalR
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useI18n } from "@/i18n"
+import { estimatedCharges } from "@/lib/charge"
 import { pageValue, useListQuery } from "@/lib/list-query"
 import { portalFetch, portalJSON, PortalError, responseError, SessionContext, usePortal } from "@/lib/portal"
 import { addDays, dayBounds, dayOf, midnights, startOfDay, startsDay } from "@/lib/time"
@@ -38,12 +39,20 @@ export function resolveTracesSearch(hash?: string): string {
   return ""
 }
 
-function bucketStep(bins: { time: number; end: number }[]): { value: number; key: "traces.stepDay" | "traces.stepHour" | "traces.stepMinute" } {
-  if (!bins.length) return { value: 1, key: "traces.stepHour" }
+type StepKey = "traces.stepDay" | "traces.stepDayOne" | "traces.stepHour" | "traces.stepHourOne" | "traces.stepMinute" | "traces.stepMinuteOne"
+function bucketStep(bins: { time: number; end: number }[]): { value: number; key: StepKey } {
+  if (!bins.length) return { value: 1, key: "traces.stepHourOne" }
   const ms = bins[0].end - bins[0].time
-  if (ms >= 86400000) return { value: Math.round(ms / 86400000), key: "traces.stepDay" }
-  if (ms >= 3600000) return { value: Math.round(ms / 3600000), key: "traces.stepHour" }
-  return { value: Math.max(1, Math.round(ms / 60000)), key: "traces.stepMinute" }
+  if (ms >= 86400000) {
+    const value = Math.round(ms / 86400000)
+    return { value, key: value === 1 ? "traces.stepDayOne" : "traces.stepDay" }
+  }
+  if (ms >= 3600000) {
+    const value = Math.round(ms / 3600000)
+    return { value, key: value === 1 ? "traces.stepHourOne" : "traces.stepHour" }
+  }
+  const value = Math.max(1, Math.round(ms / 60000))
+  return { value, key: value === 1 ? "traces.stepMinuteOne" : "traces.stepMinute" }
 }
 
 export function Volume({
@@ -57,6 +66,9 @@ export function Volume({
 }) {
   const { t } = useI18n()
   const time = useTime()
+  const describe = (b: Omit<Summary, "buckets">) => [
+    t("traces.bucket", b.calls, b.failed, b.stopped ?? 0, b.unknown), estimatedCharges(b.estimated_requests, t),
+  ].filter(Boolean).join(" · ")
   const bins = summary.buckets.map((b) => ({ ...b, time: Date.parse(b.time), end: Date.parse(b.end) }))
   if (!bins.length) return null
   const peak = Math.max(1, ...bins.map((b) => b.calls))
@@ -75,7 +87,7 @@ export function Volume({
     <figure aria-label={t("traces.volume")} className="space-y-2 py-4 text-xs text-muted-foreground tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <figcaption className="flex flex-wrap items-center gap-2">
-          <span>{t("traces.bucket", summary.calls, summary.failed, summary.stopped ?? 0, summary.unknown)}</span>
+          <span>{describe(summary)}</span>
           {activeWindow && (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-foreground">
               <span>{t("traces.volumeFilterActive", activePeriod)}</span>
@@ -95,12 +107,12 @@ export function Volume({
       </div>
       {/* On a phone the bars scroll inside the chart, starting at the latest one. */}
       <div className="flex flex-row-reverse overflow-x-auto p-0.5">
-      <div className="flex w-full justify-between gap-1 border-b max-sm:w-max max-sm:min-w-full max-sm:shrink-0">
+      <div className="flex w-full justify-between gap-1 border-b max-sm:w-max max-sm:min-w-full max-sm:shrink-0 max-sm:gap-0.5">
         {bins.map((b) => {
           const stopped = b.stopped ?? 0
           const ok = Math.max(0, b.calls - b.failed - stopped - b.unknown)
           const period = span(b.time, b.end)
-          const summary = t("traces.bucket", b.calls, b.failed, stopped, b.unknown)
+          const summary = describe(b)
           const label = `${period} · ${summary}`
           const selected = !!activeWindow && activeWindow.start === b.time && activeWindow.end === b.end
           // Showing tests can change the width of the bars, so the period may be part of one or cover several.
@@ -283,6 +295,8 @@ export default function Traces({ hash }: Partial<PageProps>) {
   const returning = React.useRef(false)
   const [exporting, setExporting] = React.useState(false)
   const [sessionsTurn, readSessions] = React.useReducer((n: number) => n + 1, 0)
+  const [sessionsBusy, setSessionsBusy] = React.useState(false)
+  const [billingBusy, setBillingBusy] = React.useState(false)
   const [error, setError] = React.useState<unknown>()
   const [billingTurn, readBilling] = React.useReducer((n: number) => n + 1, 0)
   const [billingRows, setBillingRows] = React.useState<BillingEntry[]>([])
@@ -368,19 +382,19 @@ export default function Traces({ hash }: Partial<PageProps>) {
       if (!res.ok || !res.headers.get("content-type")?.includes("text/csv")) throw responseError(res)
       const a = document.createElement("a")
       a.href = URL.createObjectURL(await res.blob())
-      a.download = res.headers.get("content-disposition")?.match(/filename="([-\w]+\.csv)"/)?.[1] || (billing ? "portico-focus-usage.csv" : "portico-requests.csv")
+      a.download = res.headers.get("content-disposition")?.match(/filename="([-\w]+\.csv)"/)?.[1] || (billing ? "tollarch-focus-usage.csv" : "tollarch-requests.csv")
       a.click()
       window.setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     } catch (e) { setError(e) } finally { setExporting(false) }
   }
   return <PortalPage ref={scroller} title={t("nav.traces")} testId="traces-page"
-    refresh={active ? { onClick: () => { people.reload(); readSessions() } } : billing ? { onClick: () => { people.reload(); readBilling() } }
+    refresh={active ? { busy: people.loading || sessionsBusy, onClick: () => { people.reload(); readSessions() } } : billing ? { busy: people.loading || billingBusy, onClick: () => { people.reload(); readBilling() } }
       : { busy: recent.updating, onClick: () => { reload(); people.reload() } }}
     actions={!active && <Button variant="outline" title={t(billing ? "billing.csvScope" : "traces.scope")} disabled={!(billing ? billingCsvPath : path) || exporting} onClick={download}><Download />{t("traces.csv")}</Button>}>
     <TooltipProvider delayDuration={0}>
       <SessionSwitch active={active} billing={billing} showBilling
         scopedPeriod={!active && implicitRange && scoped ? detailPeriod : undefined} />
-      {active ? <Sessions scope="admin" refresh={sessionsTurn} names={names} inlineRequest={(step) => <TraceBody id={step.request_id} names={names} />} /> : billing ? <>
+      {active ? <Sessions scope="admin" refresh={sessionsTurn} names={names} onBusy={setSessionsBusy} inlineRequest={(step) => <TraceBody id={step.request_id} names={names} />} /> : billing ? <>
       {error != null && <PortalErrorView error={error} retry={download} />}
       {people.error ? <PortalErrorView error={people.error} retry={people.reload} />
         : people.data && !people.data.service_accounts && <PortalErrorView error={undefined} message={t("billing.servicesUnread")} retry={people.reload} />}
@@ -392,6 +406,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
         defaultBounds={billingDefaultBounds}
         refresh={billingTurn}
         onRows={setBillingRows}
+        onBusy={setBillingBusy}
         write={write}
         open={open}
       />

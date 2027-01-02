@@ -10,7 +10,7 @@ Start with one model to verify access, price, and a successful call. **Save and 
 
 Check the terms for the exact provider, plan, region and client. Forwarding a subscription, sharing it with colleagues or automating calls may violate the agreement and lead to restrictions, suspension or a ban. For example, [Alibaba Cloud's FAQ](https://help.aliyun.com/zh/model-studio/coding-plan-faq) restricts sharing personal plans.
 
-Importing, saving or testing a new subscription grants no access. A preset or risk acknowledgement grants no extra rights. Portico blocks approval for plans it identifies as restricted. Check the contract even when no restriction appears.
+Importing, saving or testing a new subscription grants no access. A preset or risk acknowledgement grants no extra rights. Tollarch blocks approval for plans it identifies as restricted. Check the contract even when no restriction appears.
 
 1. Open **Providers → Add provider → Subscription access** (`/vendors/new/subscription`). Choose a plan, or select **Other · Organization API agreement** and verify the HTTPS address. Restricted plans show their terms without asking for a key. For an eligible plan enter its organization API key and model IDs. Presets use OpenAI Chat. For a custom address choose the protocol first. If an API already uses the model name, give the subscription a separate name. Choose **Save and review**. This saves the account without testing the provider, granting model permissions or approving distribution.
 2. Review the saved account. You can return to it under **Providers → Subscriptions → Accounts**. Use **Models** to change who can use each model. Check the actual address, upstream model, fixed names and any metered primary. Expand the counts to see who already has model access. Future members follow the same model permissions.
@@ -20,11 +20,11 @@ Importing, saving or testing a new subscription grants no access. A preset or ri
 
 After a disconnect, choose **Retry** to check the original operation. Review the current state after refreshing. Even a backup change requires a fresh review of that fixed name.
 
-**Subscription** and **Metered API** identify each usage source. A request that never left Portico stays in the log and does not affect the shares.
+**Subscription** and **Metered API** identify each usage source. A request that never left Tollarch stays in the log and does not affect the shares.
 
 Open a member’s page or expand **Usage, limits and billing** for a service account. Under **Usage source this month**, select a row to review the same requests and dates. The count follows the caller. Requests by a service account stay with that account. Open a request to check the actual account and expand **Account selection details** for the recorded resources.
 
-Open the **estimated amount** in the request details to see how Portico values subscription use. It applies the model’s metered rates at the time of the call to reported usage, including cached tokens. The subscription estimate excludes plan fees and does not debit a budget. The subtotal covers every page of the filtered results and appears only when all subscription usage can be valued. Metered API charges stay separate.
+Open the **estimated amount** in the request details to see how Tollarch values subscription use. It applies the model’s metered rates at the time of the call to reported usage, including cached tokens. The subscription estimate excludes plan fees and does not debit a budget. The subtotal covers every page of the filtered results and appears only when all subscription usage can be valued. Metered API charges stay separate.
 
 **Subscriptions → Usage and resets** shows linked, read-only reports. On a fixed window, the tick shows even use at the time of the reading. If the fill passes the tick, usage is ahead of that pace. Unexpired resets can include unavailable grants. Open **Resets** to check the limits of each grant. Automatic reads sample a local file every five minutes without sending model calls or spending resets.
 
@@ -34,7 +34,7 @@ Use the account ID to distinguish identical names. After replacing a key, verify
 
 Members keep their existing key and model name. They see their usage and unit prices. The account pool, billing arrangement and plan fee are visible only to administrators.
 
-Portico records token usage separately from the plan fee. It does not switch a subscription request to a metered backup. An existing metered primary shown during review and separate metered model names keep their own prices. A name protected at approval stays protected after an account is removed.
+Tollarch records token usage separately from the plan fee. It does not switch a subscription request to a metered backup. An existing metered primary shown during review and separate metered model names keep their own prices. A name protected at approval stays protected after an account is removed.
 
 ### Add or pause a second account
 
@@ -49,16 +49,16 @@ also covers accounts you add later. Review who will stop or resume, then
 confirm. Requests already sent can still consume quota. Restoring a model
 leaves individually paused accounts stopped.
 
-Portico prefers the previous eligible account for an ongoing conversation.
+Tollarch prefers the previous eligible account for an ongoing conversation.
 If a provider requires the original conversation and it is unavailable,
 start a new one. In request details, expand **Account selection details** for
 the reason. Cache usage comes from the provider separately.
 
 ### Verify the agreement as the deployment operator
 
-Set `PORTICO_SUBSCRIPTION_DIR` to a directory mounted read-only on every gateway, for example `/etc/portico/subscriptions`. Use the [agreement file example](../api.md#subscription-agreement-file). Keep the downloaded filename, binding and destinations. Omit keys. Verify the plan, region, HTTPS terms URL, review date and expiry with the provider.
+Set `TOLLARCH_SUBSCRIPTION_DIR` to a directory mounted read-only on every gateway, for example `/etc/tollarch/subscriptions`. Use the [agreement file example](../api.md#subscription-agreement-file). Keep the downloaded filename, binding and destinations. Omit keys. Verify the plan, region, HTTPS terms URL, review date and expiry with the provider.
 
-When your provider confirms that two accounts draw from the same subscription, use the [optional instance fields](../api.md#subscription-agreement-file) in each account’s agreement. Keep the subscription ID for a verified renewal and change it for a replacement. Without this evidence, Portico keeps each key and agreement separate.
+When your provider confirms that two accounts draw from the same subscription, use the [optional instance fields](../api.md#subscription-agreement-file) in each account’s agreement. Keep the subscription ID for a verified renewal and change it for a replacement. Without this evidence, Tollarch keeps each key and agreement separate.
 
 Set `use` to `organization_members`, or to `organization_members_and_services` when automation is explicitly permitted. Set `overage` to `provider_stop` and both `automatic_purchase` and `balance_debit` to `off` only after checking the provider enforces those conditions. The file cannot change the provider settings.
 
@@ -82,7 +82,7 @@ In **Source name**, enter the name your operator provided, without the `.usage.j
 Select accounts only if they share this allowance. You can read a report
 on its own. Select **Connect report** to finish. Installing a reader never opens model access or signs anyone in.
 
-For shared balances, compare the supplier entitlement with the organization's approved agreement. Select a verified account under **Connect report** and copy its **Allowance reference** to the collector. When the references match, Portico counts the shared balance once. Open **Requests** to compare the gateway records for that period. The supplier may include other clients or report later.
+For shared balances, compare the supplier entitlement with the organization's approved agreement. Select a verified account under **Connect report** and copy its **Allowance reference** to the collector. When the references match, Tollarch counts the shared balance once. Open **Requests** to compare the gateway records for that period. The supplier may include other clients or report later.
 
 An account can have both private and shared limits. Connect one report per billing resource. If several limits apply together, the last one to recover determines when to check again. If their relationship is unknown, check the supplier terms before relying on the available count.
 
@@ -95,7 +95,7 @@ For a daily export, leave accounts blank. Check the report date and usage. A dai
 3. Below the key, confirm both **Target origin** (scheme, host and port) and **Outbound proxy** before selecting **Fetch models** or **Save and test**. Either action can send your key. Change the proxy under **More settings** if needed.
 4. Confirm **Settlement mode** for metered or free API usage. If Smart Paste recognizes a subscription address, follow the link to the matching plan and enter its key there. Only the public plan identifier is carried over.
 
-| Purchase | Settlement mode | What Portico records |
+| Purchase | Settlement mode | What Tollarch records |
 | --- | --- | --- |
 | Metered service | Pay-as-you-go (`paygo`) | Usage at catalog or custom rates. For 20% off catalog prices, enter `0.80` under **Contract multiplier** |
 | Fixed-fee plan permitting API forwarding for your organization | Subscription / Coding Plan (`subscription_quota`) | Actual usage and an estimated settlement at the metered rates recorded for the call. The fixed fee is separate |
@@ -103,7 +103,27 @@ For a daily export, leave accounts blank. Check the report date and usage. A dai
 
 **Off-peak rates** apply automatically to pay-as-you-go catalog prices. A custom price overrides both the schedule and the contract multiplier.
 
-If you maintain a catalog, check the provider, region and [catalog example](https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go) for your Portico version. For a model with a single `off_peak` window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set `start_minute_utc` to `60` (inclusive) and `end_minute_utc` to `180` (exclusive). For half-price input and output, set both `input_bps` and `output_bps` to `5000`. If your version lists `peak` windows instead, those mark full-price hours.
+If you maintain a catalog, check the provider, region and [catalog example](https://github.com/caoergou/tollarch/blob/main/internal/catalog/enrichment_test.go) for your Tollarch version. For a model with a single `off_peak` window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set `start_minute_utc` to `60` (inclusive) and `end_minute_utc` to `180` (exclusive). For half-price input and output, set both `input_bps` and `output_bps` to `5000`. If your version lists `peak` windows instead, those mark full-price hours.
+
+### Charge the maker’s official prices
+
+For a reseller that charges a fixed multiple of the maker’s prices, add the pay-as-you-go provider first. Open **Edit provider → More settings → Billing policy** and select **Charges the makers' official prices**. Enter the multiplier and currency. For a currency other than USD, enter the contract rate for 1 USD. The example below uses `0.9`, `CNY` and `7.2`.
+
+| Published price | Contract price |
+| --- | --- |
+| A price in CNY, for example 12 CNY | 12 × 0.9 = 10.8 CNY |
+| No CNY price, but a USD price of 5 USD | 5 × 0.9 × 7.2 = 32.4 CNY |
+| Neither | No automatic official price. USD amounts converted by the catalog do not qualify |
+
+Tollarch checks the provider’s model ID first, then the model you accepted as a reference. Exactly one eligible entry must match. Case is ignored and dots and dashes are interchangeable. A prefix can be the maker’s catalog ID, as in `openai/gpt-5.5`, or one of `x-ai`, `z-ai`, `mistralai` and `tencent`. Other prefixes, regions, cloud versions and dates can mean different prices. An entry for `gpt-5.5` alone does not match `vip/gpt-5.5` or `gpt-5.5-1017`.
+
+**Before saving**, compare prices, currencies and sources in the preview with the quotation. Different prices for different API formats appear on separate lines. Official prices use peak rates, including context tiers and cache writes. Catalog prices have six decimals per million tokens. Tollarch rounds once after applying the multiplier and any conversion. A catalog change affects later requests only.
+
+- A custom price set on a model stays unchanged. An official price chosen earlier takes precedence over an automatic match and uses the contract terms. While the setting is on, you cannot select new official prices by hand.
+- Without a match, Tollarch tries the provider’s price, the public catalog and an accepted reference model in order. It applies the multiplier in the original currency. The account’s default price stays saved and applies again when you turn the setting off.
+- For a model still without a price, save and select **Set price** in its row on the provider page. Enter amounts in the currency shown. The multiplier does not apply to custom prices.
+
+The contract rate determines the provider’s charge. If a member’s spending limit uses another currency, set the exchange rate in **Settings** too. Without it that member cannot use this route.
 
 ## Enter a key manually and grant access
 
@@ -112,16 +132,19 @@ If you imported a configuration, continue at step 3. Once the model is enabled, 
 1. Sign in as an administrator, open **Providers** (`/vendors`) and select **Add provider → API access**.
 2. **Choose a provider and paste its API key**:
    - Pick a built-in provider preset (**OpenAI**, **Anthropic**, **Google Gemini**, **Azure OpenAI**, **DeepSeek**, and others) or **Custom compatible API**, and give the account a display name.
-   - Paste the provider API key. Portico seals it with AES-256-GCM bound to that provider's origin and never shows the plaintext key again. Changing a provider origin requires re-entering the key.
+   - Paste the provider API key. Tollarch seals it with AES-256-GCM bound to that provider's origin and never shows the plaintext key again. Changing a provider origin requires re-entering the key.
    - Built-in presets use their reserved provider IDs. For a custom compatible endpoint, the portal derives a lowercase provider ID automatically from the display name; if you need a specific custom ID (`[a-z0-9-]{2,32}`), set `provider` via the Admin API.
    - **Native Google Gemini**: the **Google Gemini** preset knows the OpenAI-compatible endpoint (`/v1beta/openai`) and the native endpoint (`/v1beta`). A published model gets one route per API format the provider supports, shown as one row, so Gemini CLI and the Google GenAI SDK can use the native `/v1beta/models*` paths without extra settings.
 3. **Select models, review pricing, and choose group access**:
-   - Pick models discovered from the provider or from the `models.dev` catalog, or enter a provider model ID manually. The newest generation of each line stays open unless the whole line is over a year behind the latest release of its kind. **Select all current** leaves out **Earlier models** even when expanded. Search or filter to include them. Retired models stay separate.
-   - For a private ID, open **Enter model ID**. Type the ID your provider gave you. Search for the matching catalog model by name, provider or release date and select it before you choose **Add**. The results favor the maker’s listing. Type the seller’s full model ID to find its listing. Selecting a model saves its ID, not a price. For an ID outside the catalog, choose **Use this ID**. The model supplies capabilities and limits. The page cannot show the price before you save. After you choose **Add**, set a price in the model row, or save and check the price Portico uses on the provider’s page. Members with spending limits cannot use unpriced models.
-   - Review the pre-filled input, output, and cache-read prices (per 1M tokens). A price is kept in the currency you enter, such as CNY for a mainland supplier; set its exchange rate in **Settings**. Without one, members whose spending limit is in another currency cannot use the price. **Edit price** sets a contract price.
-   - Later, the model's page names the source of each price: **Custom**, the **Official price** of the maker, **From the provider**, **Public catalog** or **Priced as** another model. **Remove custom price** under **Settings** says first which price then applies. Save applies the removal with your other edits. Cancel discards them together. If someone else saved first, compare the saved settings with your draft, then keep your edits or discard them. Only the fields that you changed are kept, and keeping them still requires Save. If the currency of the saved price changed, enter your amounts again. For a provider that resells models, the price form offers the official price of the maker. A model without a price says what follows from it; see [Where a price comes from](limits-and-billing.md#where-a-price-comes-from).
-   - For your own use, leave **Open to groups** empty, and remove any group that is already selected. You can continue if it says “No member groups available.” To share new models, select the groups that need them, or open the models later in **Members** → **Groups & limits**. Existing model names keep their current group rules.
-4. Select **Save and test**. Portico sends one small verification probe (capped at 64 output tokens) to each newly added model. When all probes in the batch succeed, the saved models are enabled automatically; if any probe fails, the newly saved models remain disabled until repaired and re-tested.
+    - Pick models discovered from the provider or from the `models.dev` catalog, or enter a provider model ID manually. The newest generation of each line stays open unless the whole line is over a year behind the latest release of its kind. **Select all current** leaves out **Earlier models** even when expanded. Search or filter to include them. Retired models stay separate.
+    - When a model read from a compatible API is recognized in the public catalog and the account uses pay-as-you-go without a default price or official pricing, its catalog input, output, cache-read and cache-write prices are filled in as a custom price for that model in the draft, and context-tier prices and cache lifetime rules from the catalog stay on that saved price. Check the amounts and edit them if the endpoint charges differently; like any custom price, it does not follow later catalog changes, contract multipliers or off-peak discounts.
+    - When adding a pay-as-you-go account without a default price, select at least two unpriced models with suggested prices. Open **Review suggested prices** to see all eligible selections, including models hidden by filters. The list skips private IDs linked to catalog models. Check each model, currency and rate against the provider’s quote. **Apply to draft** sets custom prices and leaves existing prices and open price edits alone. Custom prices do not follow later quotes, contract multipliers or off-peak discounts. Choose **Save and test**, then review group access.
+    - If an account default would change the cache prices you reviewed, Tollarch stops before saving. To keep the reviewed prices, clear the account defaults. To set a different price, edit the model individually.
+    - For a private ID, open **Enter model ID**. Type the ID your provider gave you. Search for the matching catalog model by name, provider or release date and select it before you choose **Add**. The results favor the maker’s listing. Type the seller’s full model ID to find its listing. Selecting a model saves its ID, not a price. For an ID outside the catalog, choose **Use this ID**. The model supplies capabilities and limits. If the provider charges official prices, you can preview the price when adding a model. After you choose **Add**, set a price in the model row, or save and check the price Tollarch uses on the provider’s page. Members with spending limits cannot use unpriced models.
+    - Review the pre-filled input, output, and cache-read prices (per 1M tokens). A price is kept in the currency you enter, such as CNY for a mainland supplier; set its exchange rate in **Settings**. Without one, members whose spending limit is in another currency cannot use the price. **Edit price** sets a contract price.
+    - Later, the model's page names the source of each price: **Custom**, the **Official price** of the maker, **From the provider**, **Public catalog** or **Priced as** another model. **Remove custom price** under **Settings** says first which price then applies. Save applies the removal with your other edits. Cancel discards them together. If someone else saved first, compare the saved settings with your draft, then keep your edits or discard them. Only the fields that you changed are kept, and keeping them still requires Save. If the currency of the saved price changed, enter your amounts again. For resold models, you can choose the maker’s price when automatic matching is off. A model without a price says what follows from it; see [Where a price comes from](limits-and-billing.md#where-a-price-comes-from).
+    - On a new self-hosted instance with no configured default groups, **Default group** is selected already. For your own use, leave **Open to groups** empty, and remove any group that is already selected. You can continue if it says “No member groups available.” To share new models, keep **Default group** selected or select the groups that need them, or open the models later in **Members** → **Groups & limits**. Existing model names keep their current group rules.
+4. Select **Save and test**. Tollarch sends one small verification probe (capped at 64 output tokens) for each API format of each newly added model. When the tests finish, every format that passed is enabled, even when others in the batch failed. A format that fails stays disabled until you fix the cause and it passes a new test.
 
 ## Multiple accounts, failover, and `<provider>/<model>`
 
@@ -131,8 +154,8 @@ When two or more providers serve the same model, the model's page lists one row 
 
 - Requests go to the first choice; a backup is tried only when the first choice cannot answer before a response starts.
 - A failed subscription attempt ends the request, even on a refusal that would allow another route for pay-as-you-go traffic.
-- Portico fails over to another eligible route only on safe pre-acceptance errors (for example, HTTP `429` with no reported usage).
-- Portico **never** replays a request once output has reached the client, usage was reported, or provider acceptance is unknown.
+- Tollarch fails over to another eligible route only on safe pre-acceptance errors (for example, HTTP `429` with no reported usage).
+- Tollarch **never** replays a request once output has reached the client, usage was reported, or provider acceptance is unknown.
 
 ### Pinning a provider with `<provider>/<model>`
 
@@ -140,7 +163,7 @@ Members normally send the canonical model name listed by `/v1/models` (for examp
 
 - Authorization and usage rollups still follow the canonical model name.
 - Routing and any permitted failover stay strictly within enabled accounts of that named provider.
-- If the request also specifies `provider.only` or `provider.ignore` in the body and the intersection with the named provider is empty, Portico returns `400 provider_conflict` before egress.
+- If the request also specifies `provider.only` or `provider.ignore` in the body and the intersection with the named provider is empty, Tollarch returns `400 provider_conflict` before egress.
 
 ## When the provider changes a model or price
 
@@ -153,7 +176,7 @@ Members normally send the canonical model name listed by `/v1/models` (for examp
 
 - **Coverage.** Price and retirement notices cover configured models and those used in the last 30 days. The first successful read at each address sets a baseline. Existing retirement dates create no notice. Nor do manual reads with automatic refresh off.
 - **Price changes.** Inbox compares the first and latest quotes. Returning to the original price clears the notice. Switching to a subscription or free pool clears price notices. Returning to pay-as-you-go starts a new baseline at the next read.
-- **Estimate.** Portico prices the same usage at both published rates, excluding custom rates and discounts. It counts unknown costs separately and omits them from the estimate. Different currencies or no usable records mean no estimate.
+- **Estimate.** Tollarch prices the same usage at both published rates, excluding custom rates and discounts. It counts unknown costs separately and omits them from the estimate. Different currencies or no usable records mean no estimate.
 
 ## Replace a model behind a fixed name
 
@@ -182,7 +205,7 @@ Members normally send the canonical model name listed by `/v1/models` (for examp
 
 ## In YAML config
 
-For Git-managed configuration, you can also declare static models as YAML manifests in a directory listed under `plugin_dirs` in `portico.yaml` (`plugins/` is loaded automatically only when both `plugin_dirs` and `optional_plugin_dirs` are unset):
+For Git-managed configuration, you can also declare static models as YAML manifests in a directory listed under `plugin_dirs` in `tollarch.yaml` (`plugins/` is loaded automatically only when both `plugin_dirs` and `optional_plugin_dirs` are unset):
 
 ```yaml
 # plugins/model/deepseek.yaml
@@ -207,12 +230,12 @@ credential: org
 defaults: { entitled: everyone }
 ```
 
-Supply the secret via the environment variable `PORTICO_SECRET_<ID>_API_KEY` (uppercase, with hyphens replaced by underscores—for `model-deepseek`, set `PORTICO_SECRET_MODEL_DEEPSEEK_API_KEY`).
+Supply the secret via the environment variable `TOLLARCH_SECRET_<ID>_API_KEY` (uppercase, with hyphens replaced by underscores—for `model-deepseek`, set `TOLLARCH_SECRET_MODEL_DEEPSEEK_API_KEY`).
 
-Validate your configuration and manifests before restarting Portico:
+Validate your configuration and manifests before restarting Tollarch:
 
 ```sh
-portico-server validate -config portico.yaml
+tollarch-server validate -config tollarch.yaml
 ```
 
 ---
