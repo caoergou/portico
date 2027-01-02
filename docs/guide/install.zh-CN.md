@@ -8,16 +8,58 @@
 
 ## 新建实例
 
-首个正式版本目标为 **v0.1.0**。公开预览镜像 `edge` 随 `main` 更新，每次拉取的版本可能不同。要选择特定版本，请查看[发布页](https://github.com/caoergou/tollarch/releases)。
+候选版 **v0.1.0-rc.1** 支持 Linux amd64 和 arm64。启动本机 Docker Engine 28+，腾出 8080 端口。Docker 会自动拉取镜像并创建两个持久卷。若有旧数据，请先看[备份和升级](upgrade-and-backup.zh-CN.md)。
+
+在本机终端运行这一行（Windows 用 cmd 或 PowerShell 7+）。仅用于全新安装，若已有名为 `tollarch` 的容器、`tollarch-data` 或 `tollarch-keys` 卷，请先停下。
+
+```sh
+docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 && docker exec tollarch tollarch-server setup-token
+```
+
+此命令只允许本机访问，随 Docker 重启。用 `docker stop tollarch` 停止，`docker start tollarch` 再启动。保留两个卷。若服务启动超过 10 秒，请稍后单独执行 `docker exec tollarch tollarch-server setup-token`。
+
+### 发出第一次真实请求
+
+1. **创建管理员并备份密钥。** 打开[初始化页面](http://localhost:8080/setup)，输入终端里的口令。下载仅提供一次的凭证封存密钥备份，安全保存在另一台设备上。
+2. **接入一个供应商。** 在「供应商 → 添加供应商 → API 接入」填入 API Key，核对目标地址，点「读取模型」自动获取列表。不支持时可手填模型 ID。选一个模型，核对价格和授权范围，再点「保存并测试」。测试和调用都可能收费。
+3. **发出第一条请求。** 在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，去「我的用量」核对请求 ID 和费用。供应商测试不算个人请求，费用未知也不等于免费。
+
+终端最后一行的初始化口令一小时后过期。若初始化前过期，执行 `docker restart tollarch && docker exec tollarch tollarch-server setup-token` 重新获取。请勿分享口令。错过密钥备份时，按[高级安装](#高级安装)第 6 步取回。之后可继续[配置客户端](#先自己用)。
+
+### 可选的 AI 部署提示词
+
+仅当你想让能操作本机终端的助手代为启动新实例时使用。
+
+```text
+请在这台电脑上新部署一个使用本地账号的 Tollarch 实例。
+先确认 Docker Engine 28 或更高版本在本机运行。若不可用、连接的是远程引擎、
+8080 端口被占用，或下列容器名、任一卷名已存在，就停下说明原因。
+不要改动已有资源、对外开放端口或配置隧道。
+
+使用镜像 ghcr.io/caoergou/tollarch:v0.1.0-rc.1。
+用这个镜像后台启动名为 tollarch 的容器，加 --restart unless-stopped，不加 --demo。
+只映射 127.0.0.1:8080:8080，
+挂载两个新卷 tollarch-data:/var/lib/tollarch 和 tollarch-keys:/keys。
+
+最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
+且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
+和这条命令 docker exec tollarch tollarch-server setup-token，只展示，不执行。
+我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
+也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。
+```
+
+## 高级安装
+
+本节用于自行准备本地镜像、源码构建、Compose 或 OIDC。公开预览镜像 `edge` 随 `main` 更新，每次拉取的版本可能不同。要选择特定版本，请查看[发布页](https://github.com/caoergou/tollarch/releases)。
 
 新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读[备份与兼容性说明](upgrade-and-backup.zh-CN.md)再操作。
 
 1. 准备本地镜像 `tollarch`。下面两条命令**只选一条**。如果已有 `tollarch:latest`，请先核对来源和版本，确认可以复用时跳过两条命令，避免覆盖。
 
-   拉取公开预览镜像，设置本指南后续命令使用的本地名称。
+   拉取候选版镜像，设置本指南后续命令使用的本地名称。
 
    ```sh
-   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
+   docker pull ghcr.io/caoergou/tollarch:v0.1.0-rc.1 && docker tag ghcr.io/caoergou/tollarch:v0.1.0-rc.1 tollarch
    ```
 
    或者从源码构建。
@@ -65,7 +107,7 @@
 
 ### 以后修改设置
 
-修改设置后，需要重新创建容器。除了这次修改的选项，其他启动选项都要保持不变。数据保留在卷里。请把启动选项保存在下面两个文件里，避免遗漏。这样还会启用与 Compose 相同的保护措施。
+若用单行 Docker 命令启动，请先按[高级安装](#高级安装)第 1 步为原版本镜像设置本地名称。修改设置后，需要重新创建容器。除了这次修改的选项，其他启动选项都要保持不变。数据保留在卷里。请把启动选项保存在下面两个文件里，避免遗漏。这样还会启用与 Compose 相同的保护措施。
 
 1. 在一个单独的目录里，把设置存为 `tollarch.env`。如果启动时用了 OIDC，直接在已有文件中添加下面这行即可。**不要给变量值加引号**，否则 Docker 会把引号一起传给 Tollarch。文件里可能有密钥，请运行 `chmod 600 tollarch.env`。
 
@@ -107,7 +149,7 @@
 
 Compose v2 和 `tollarch-run.sh` 示例使用同一个本地镜像。两者都将容器的根文件系统设为只读，移除全部 Linux capability，并禁止进程在执行程序时获得额外权限（`no-new-privileges`）。停止容器时，Docker 最多等待 20 秒。除非你手动停止容器，否则 Docker 会自动重启它。两个示例都启用了模型目录和价格的定期更新。
 
-1. 按[新建实例](#新建实例)的第 1 步准备镜像，把 [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。
+1. 按[高级安装](#高级安装)的第 1 步准备镜像，把 [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。
 2. 在新目录创建 `.env`，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把[可选 OIDC 登录](#可选-oidc-登录)一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 `tollarch` 镜像，并关闭自动拉取。下面明确写出本地镜像名。
 
    ```env
@@ -121,7 +163,7 @@ Compose v2 和 `tollarch-run.sh` 示例使用同一个本地镜像。两者都�
    docker compose up -d --wait --pull never
    ```
 
-4. 使用本地账号时，读取初始化口令，再做[新建实例](#新建实例)的第 5、6 步。使用 OIDC 时，直接打开公开地址。
+4. 使用本地账号时，读取初始化口令，再做[高级安装](#高级安装)的第 5、6 步。使用 OIDC 时，直接打开公开地址。
 
    ```sh
    docker compose exec tollarch tollarch-server setup-token
@@ -262,7 +304,7 @@ docker compose ps --all
 
 > 请在完成首次 `/setup` **之前**选定 OIDC。已经使用本地账号完成初始化的实例无法原地切换为 OIDC。
 
-要通过组织的 OpenID Connect 身份提供商登录，请先完成[新建实例](#新建实例)的第 1、2 步。如果使用 Compose，请改为执行[改用 Compose](#给其他人使用的主机用-compose) 的第 1、2 步。然后按以下步骤配置 OIDC。
+要通过组织的 OpenID Connect 身份提供商登录，请先完成[高级安装](#高级安装)的第 1、2 步。如果使用 Compose，请改为执行[改用 Compose](#给其他人使用的主机用-compose) 的第 1、2 步。然后按以下步骤配置 OIDC。
 
 1. 在身份提供商处将 `<public_url>/auth/callback`（例如 `https://ai.example.com/auth/callback`）登记为回调地址（redirect URI）。
 2. 生成会话密钥（至少 32 字节，例如 `openssl rand -hex 32`）与凭证封存密钥（例如 `openssl rand -base64 32`）。在首次启动前配置 OIDC 时，Tollarch 会跳过 `/setup`，且不会自动生成这两把密钥，因此必须显式提供。

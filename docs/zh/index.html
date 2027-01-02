@@ -82,11 +82,14 @@
     <h1>团队共用的自托管 AI&nbsp;网关</h1>
     <p>每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Tollarch 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。</p>
     <div class="actions">
-      <a class="btn btn-primary" href="#quickstart">在本机运行演示</a>
-      <a class="btn btn-secondary" href="#demo">体验在线演示</a>
-      <a class="btn btn-secondary" href="#ai-deploy">用 AI 部署</a>
+      <a class="btn btn-primary" href="#demo">在线体验</a>
+      <a class="btn btn-secondary" href="#first-request">发出第一条请求</a>
+      <a class="btn btn-secondary" href="site-docs/install.html">安装指南</a>
     </div>
-    <p class="note">按 Apache-2.0 开源。可用 Docker 拉取预览镜像。 <a href="site-docs/member-setup.html#在门户中操作">收到同事邀请？查看接入步骤</a></p>
+    <p class="note" id="docker">一行命令启动 v0.1.0-rc.1，仅限本机全新安装。需 Docker Engine 28+，Windows 用 cmd 或 PowerShell 7+。 已有数据或需要公司单点登录？请先看<a href="site-docs/install.html">安装指南</a></p>
+    <pre><code>docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 &amp;&amp; docker exec tollarch tollarch-server setup-token</code></pre>
+    <p class="note">打开 <a href="http://localhost:8080/setup">localhost:8080/setup</a>，输入终端最后一行的口令，创建管理员，立即备份密钥。数据保留在本机。</p>
+    <p class="note"><a href="site-docs/member-setup.html#在门户中操作">收到邀请？接入客户端</a></p>
     <figure class="shot"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="195" height="380"><img src="../media/console-overview-zh.png" width="640" height="400" alt="管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费"></picture><figcaption>管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。</figcaption></figure>
   </section>
   <section class="section-block" id="why-tollarch">
@@ -198,29 +201,16 @@ claude -p "Hello"</code></pre>
     <p>使用 Docker Engine 28 或更高版本。以下命令拉取预览镜像并启动演示，只用虚构数据，无需 API 密钥。</p></div>
     <pre><code>docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo</code></pre>
     <p>启动后打开 <a href="http://localhost:8080/auth/login">localhost:8080</a>，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。</p>
-    <h3>准备接入真实供应商？</h3>
-    <p>可以先自己用，再邀请同事。 <a href="site-docs/install.html">按单机安装指南部署</a>。首个正式版本目标为 v0.1.0。预览镜像随主分支更新。</p>
   </section>
-  <section class="section-block" id="ai-deploy">
-    <div class="section-head"><h2>用 AI 部署</h2>
-    <p>把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会从源码构建镜像，启动使用本地账号、保留数据的实例。</p></div>
-    <p class="note">已有本地镜像、需要公司单点登录（OIDC）或多人共用服务器？ <a href="site-docs/install.html">请按安装指南操作</a></p>
-    <pre><code>请在这台电脑上新部署一个使用本地账号的 Tollarch 实例。
-先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
-8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
-不要改动已有资源、对外开放端口或配置隧道。
-
-从 https://github.com/caoergou/tollarch.git 构建镜像 tollarch:latest。
-用这个镜像后台启动名为 tollarch 的容器，加 --pull=never，不加 --demo。
-只映射 127.0.0.1:8080:8080，
-挂载两个新卷 tollarch-data:/var/lib/tollarch 和 tollarch-keys:/keys。
-
-最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
-且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
-和这条命令 docker exec tollarch tollarch-server setup-token，只展示，不执行。
-我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
-也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。</code></pre>
-    <p>请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以<a href="site-docs/connect-provider.html">接入供应商</a>。</p>
+  <section class="section-block" id="first-request">
+    <div class="section-head"><h2>发出第一条请求</h2>
+    <p>请在自己的实例中操作。若还没启动，腾出 8080 端口后运行<a href="#docker">首页命令</a>。请勿在共享演示中输入真实密钥。</p></div>
+    <ol>
+      <li>打开 <a href="http://localhost:8080/setup">localhost:8080/setup</a>，输入终端里的初始化口令，创建管理员，立即下载并妥善保存密钥备份。</li>
+      <li>在「供应商 → 添加供应商 → API 接入」填入 API 密钥，核对地址，点「读取模型」或手填模型 ID。选一个模型，核对价格和权限，点「保存并测试」。测试和调用都可能收费。</li>
+      <li>在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，到「我的用量」核对请求 ID 和费用。</li>
+    </ol>
+    <p class="note" id="ai-deploy"><a href="site-docs/connect-provider.html#手动录入与模型授权">接入供应商</a> · <a href="site-docs/install.html#可选的-ai-部署提示词">用 AI 助手部署</a> · <a href="site-docs/install.html#高级安装">高级安装</a></p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>你要做什么？</h2></div>

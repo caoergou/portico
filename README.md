@@ -2,17 +2,38 @@
 
 **A self-hosted AI gateway for teams. Give people and scheduled jobs separate keys, share a spending limit and trace costs by request ID.**
 
-> **Preview.** The `edge` image follows development on `main`. For a specific build, check [Releases](https://github.com/caoergou/tollarch/releases). The first release target is v0.1.0.
+[简体中文](README.zh-CN.md) · [Website](https://tollarch.itseric.dev/) · [Documentation](#documentation) · [Release candidate v0.1.0-rc.1](https://github.com/caoergou/tollarch/releases/tag/v0.1.0-rc.1)
 
-[简体中文](README.zh-CN.md) · [Website](https://tollarch.itseric.dev/) · [Open the demo](https://tollarch-demo.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-tollarch) · [Documentation](#documentation)
+[Try online](https://tollarch-demo.onrender.com) without installing anything. The demo may take a minute to wake up. Everyone shares the data and it resets regularly. Never enter real keys or personal information.
 
-The shared demo may take a minute to wake up. Others can see your changes. Data resets regularly. Never enter real keys or personal information.
+## Start locally with one command
 
-Try it locally with Docker Engine 28 or newer. The demo uses simulated providers. Keep it on this computer and use fictional data only. [Open the demo](http://localhost:8080/auth/login) after startup.
+Use a private terminal on a computer running Docker Engine 28+ (cmd or PowerShell 7+ on Windows). For new installations only. If you have a Tollarch container, existing volumes or need company sign-in, read the [installation guide](docs/guide/install.md) first.
 
 ```sh
-docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo
+docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 && docker exec tollarch tollarch-server setup-token
 ```
+
+Docker pulls the image and creates two persistent volumes. Only localhost can reach the published port. Keep the setup code on the last line private. Use `docker stop tollarch` and `docker start tollarch` for later runs.
+
+## Make your first real call
+
+1. **Create your administrator and back up the key.** Enter the private code from your terminal on the [setup page](http://localhost:8080/setup). Download the one-time credential sealing key backup and keep it safe off this computer.
+2. **Connect one provider.** In **Providers → Add provider → API access**, enter your API key. Verify the destination and choose **Fetch models** to load the list automatically. If unsupported, enter a model ID. Pick one model, check price and access, then **Save and test**. Tests and requests may cost money.
+3. **Send your first request.** In **Models & limits**, open the model and select **Try model → Send**. After the reply, open **My usage** to check the request ID and cost. The provider test is separate. An unknown cost does not mean the request was free.
+
+[Provider instructions](docs/guide/connect-provider.md#enter-a-key-manually-and-grant-access) · [Troubleshooting and advanced installation](docs/guide/install.md)
+
+### Optional client setup
+
+1. In **Client setup**, choose an installed client such as Claude Code or Codex CLI and select **Command line**.
+   - **First computer:** copy and run the **Install command**. Open the one-time link and check the computer and code. Select **Allow** only for a sign-in you started. Return to the terminal and enter `y` when asked to configure your client.
+   - **Already signed in on this computer:** copy and run the **Setup command**. For another computer or a manual setup, follow the [client guide](docs/guide/member-setup.md#command-line).
+2. Follow **Verify setup** to send a short message from the client. Return to **My usage** and check the cost of the new requests by time and model. One message can produce several requests.
+
+Before inviting remote users, set up HTTPS. People use personal keys. For a scheduled job or agent, [create a service account](docs/guide/member-setup.md) and assign an owner.
+
+[Web search through the gateway](docs/guide/member-setup.md#search-through-the-gateway) needs a search provider and group access. When a spending limit applies, Tollarch blocks provider-hosted search it recognizes.
 
 Connect each provider once and keep its key on the gateway. Teammates use their own Tollarch keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
@@ -54,71 +75,17 @@ The screenshots show the demo with invented people and simulated providers.
 
 The [hosted demo](https://tollarch-demo.onrender.com) needs no sign-up. It may take a minute to wake up. [Compare the same request as a member and an administrator](docs/demo.md).
 
-Start the local preview with the [Docker command above](#tollarch).
+For a temporary demo, free port 8080 first. Use Docker Engine 28 or newer. The demo uses simulated providers. Keep it on this computer and use fictional data only. [Open the demo](http://localhost:8080/auth/login) after startup.
+
+```sh
+docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo
+```
 
 1. Open the [local demo](http://localhost:8080/auth/login) as **Bob**. In **My usage**, open a request and copy its ID.
 2. Open the same link in a private window as **Alice**. Search for the ID in **Request records**. Compare what the administrator can see with Bob’s view.
 3. Open **Members** → **Groups & limits** to see which models a group can use and how much its members can spend together.
 
 Keep the demo on localhost and use only sample data. Stopping the container clears your changes.
-
-## Deploy with AI
-
-To build from source, copy this prompt into a coding assistant with terminal access on your computer. It starts a persistent instance with local accounts. If you already have a local `tollarch` image, need company sign-in (OIDC) or plan to share the server, [use the installation guide](docs/guide/install.md#start-a-new-instance).
-
-```text
-Deploy a new Tollarch instance on this computer with local accounts.
-Use a local Docker engine. Stop if Docker is unavailable or remote,
-port 8080 is busy, or the image tag, container or either volume exists.
-Do not change existing resources, open public ports or create tunnels.
-
-Build tollarch:latest from https://github.com/caoergou/tollarch.git
-Run it detached as tollarch with --pull=never and without --demo.
-Publish only 127.0.0.1:8080:8080 and use two new named volumes.
-Mount tollarch-data:/var/lib/tollarch and tollarch-keys:/keys.
-
-Wait up to 90 seconds for http://localhost:8080/readyz to return
-200 with ready and /setup to return 200. Report any failure.
-On success give me http://localhost:8080/setup and show me the command
-docker exec tollarch tollarch-server setup-token without running it.
-I will create the admin and back up the sealing key myself.
-Never read or print secrets or call a provider. Show how to stop and
-restart the container while keeping both volumes.
-```
-
-Run the setup command yourself in a private terminal. Keep the code out of chat. Once you have created the administrator and backed up the sealing key, [connect a provider](docs/guide/connect-provider.md).
-
-## Make your first real call
-
-If you already finished setup with the AI prompt, continue at step 3.
-
-You can be your own administrator and invite colleagues later. **To sign in through OIDC, do not follow these steps.** Use the [installation guide](docs/guide/install.md#start-a-new-instance) before the first start, because an instance set up with local accounts cannot switch.
-
-1. Stop the demo. On a fresh host, prepare a local image named `tollarch` for the commands below. If `tollarch:latest` already exists, check its origin before reusing it and skip the tagging command. The preview can change between pulls. Use new volumes only. If `tollarch-data` or `tollarch-keys` already exists, stop and read the [installation guide](docs/guide/install.md#start-a-new-instance).
-
-   ```sh
-   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
-   ```
-
-   Start the persistent instance without the demo flag.
-
-   ```sh
-   docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
-   ```
-
-2. Run `docker exec tollarch tollarch-server setup-token` to read the setup code. It waits up to 10 seconds for the server to write it. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
-3. [Connect a provider](docs/guide/connect-provider.md) and check the model price. Tests and calls can cost money.
-4. In **Models & limits**, open the model. Under **Try model**, select **Send**. After the reply, open **My usage** and check the request ID and cost. The provider test alone leaves no personal request here.
-5. In **Client setup**, choose an installed client such as Claude Code or Codex CLI and select **Command line**.
-   - **First computer:** copy and run the **Install command**. Open the one-time link and check the computer and code. Select **Allow** only for a sign-in you started. Return to the terminal and enter `y` when asked to configure your client.
-   - **Already signed in on this computer:** copy and run the **Setup command**. For another computer or a manual setup, follow the [client guide](docs/guide/member-setup.md#command-line).
-6. Follow **Verify setup** to send a short message from the client. Return to **My usage** and check the cost of the new requests by time and model. One message can produce several requests.
-
-To change a setting or upgrade later, follow the [installation guide](docs/guide/install.md#change-settings-later). On a host that runs for other people, use [Compose](docs/guide/install.md#use-compose-when-the-host-runs-for-other-people): it adds a read-only root file system, dropped capabilities and automatic restarts.
-
-Before inviting remote users, set up HTTPS. People use personal keys. For a scheduled job or agent, [create a service account](docs/guide/member-setup.md) and assign an owner.
-
-[Web search through the gateway](docs/guide/member-setup.md#search-through-the-gateway) needs a search provider and group access. When a spending limit applies, Tollarch blocks provider-hosted search it recognizes.
 
 ## Documentation
 

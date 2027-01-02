@@ -128,7 +128,7 @@
 <li><a href="connect-provider.html#replace-a-model-behind-a-fixed-name">Replace a model behind a fixed name</a>. Check client needs, access and fallback order before you confirm.</li>
 <li><a href="inspect-request.html#how-do-i-set-a-run-id-and-compare-costs">Compare two runs</a> from the same caller by model or labelled step.</li>
 </ul>
-<p><strong>The first public release target is v0.1.0. It has no date yet.</strong> Use a preview image or build from source. After code is merged or an issue is closed, still check that the version you installed includes the capability.</p>
+<p><strong>The first public release target is v0.1.0. It has no date yet.</strong> Try the <a href="install.html">v0.1.0-rc.1 Docker command</a>. After code is merged or an issue is closed, still check that the version you installed includes the capability.</p>
 <h2 id="checks-before-the-first-public-release">Checks before the first public release</h2>
 <p>All <strong>8 checks</strong> must pass before release. Expand a check for the steps.</p>
 <details>
@@ -136,7 +136,7 @@
 <h3 id="first-request-on-an-empty-host">First request on an empty host</h3>
 </summary>
 <ul>
-<li>A <strong>first-time user</strong> works without help. Record elapsed time and any step that needed help.</li>
+<li>A <strong>first-time user</strong> works without help. Target <strong>five minutes</strong> from choosing a local install on a clean Docker host with a provider key ready to receiving a real reply and checking its cost. Include the first image download and key backup. Record time and where help was needed. Simulated calls do not count.</li>
 <li>Docker → connect a <strong>real provider</strong> → send a request.</li>
 <li>Run <code>tollarch setup</code> → send a client request → check both costs in <strong>My usage</strong>.</li>
 <li>Repeat the client test end to end for all six one-command clients.</li>

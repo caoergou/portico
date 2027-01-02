@@ -14,16 +14,60 @@ Use Docker on one host. The steps are the same for one person, who is then the a
 
 ## Start a new instance
 
-The first release target is **v0.1.0**. The public `edge` image follows `main` and can change on each pull. For a specific version, see [Releases](https://github.com/caoergou/tollarch/releases).
+Release candidate **v0.1.0-rc.1** supports Linux amd64 and arm64. Start a local Docker Engine 28+ and free port 8080. Docker pulls the image and creates two persistent volumes. For existing data, start with [backup and upgrade](https://tollarch.itseric.dev/guide/upgrade-and-backup.md).
+
+Run this line in a private terminal (cmd or PowerShell 7+ on Windows). For a new installation only. Stop if the `tollarch` container or either volume, `tollarch-data` or `tollarch-keys`, already exists.
+
+```sh
+docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 && docker exec tollarch tollarch-server setup-token
+```
+
+Docker publishes the port on localhost. The container restarts with Docker unless stopped. Use `docker stop tollarch` and `docker start tollarch` to stop and start it. Keep both volumes. If startup takes over 10 seconds, retry just `docker exec tollarch tollarch-server setup-token` once ready.
+
+### Make your first real call
+
+1. **Create your administrator and back up the key.** Enter the private code from your terminal on the [setup page](http://localhost:8080/setup). Download the one-time credential sealing key backup and keep it safe off this computer.
+2. **Connect one provider.** In **Providers → Add provider → API access**, enter your API key. Verify the destination and choose **Fetch models** to load the list automatically. If unsupported, enter a model ID. Pick one model, check price and access, then **Save and test**. Tests and requests may cost money.
+3. **Send your first request.** In **Models & limits**, open the model and select **Try model → Send**. After the reply, open **My usage** to check the request ID and cost. The provider test is separate. An unknown cost does not mean the request was free.
+
+The private setup code on the last line expires after one hour. If it expires before setup, run `docker restart tollarch && docker exec tollarch tollarch-server setup-token` to get a new one. For a missed backup, see step 6 of [Advanced installation](https://tollarch.itseric.dev/site-docs/install.html#advanced-installation). Then [configure a client](https://tollarch.itseric.dev/site-docs/install.html#use-tollarch-on-your-own).
+
+### Optional AI deployment prompt
+
+Use this only if you want an assistant with local terminal access to start a fresh instance.
+
+```text
+Deploy a new Tollarch instance on this computer with local accounts.
+Use a local Docker engine 28 or newer. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Use ghcr.io/caoergou/tollarch:v0.1.0-rc.1
+Run it detached as tollarch with --restart unless-stopped and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount tollarch-data:/var/lib/tollarch and tollarch-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec tollarch tollarch-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.
+```
+
+## Advanced installation
+
+Use this path for a local image, a source build, or to prepare for Compose or OIDC. The public `edge` image follows `main` and can change on each pull. For a specific version, see [Releases](https://github.com/caoergou/tollarch/releases).
 
 A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](https://tollarch.itseric.dev/guide/upgrade-and-backup.md) before making changes.
 
 1. Prepare the local `tollarch` image. Choose **one** command below. If `tollarch:latest` already exists, check its origin and reuse it only if it is the version you want. Skip both commands to avoid replacing it.
 
-   Pull the public preview and give it the local name used throughout this guide.
+   Pull the release candidate and give it the local name used throughout this guide.
 
    ```sh
-   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
+   docker pull ghcr.io/caoergou/tollarch:v0.1.0-rc.1 && docker tag ghcr.io/caoergou/tollarch:v0.1.0-rc.1 tollarch
    ```
 
    Or build from source.
@@ -71,7 +115,7 @@ A new instance needs new volumes. Keep existing databases and key volumes separa
 
 ### Change settings later
 
-To change a setting, you create the container again with the same options plus the change. The volumes keep your data. Keep the options in two files, so that none gets lost. This also adds the protections that Compose has.
+For the single Docker command above, first set the local image name in step 1 of [Advanced installation](https://tollarch.itseric.dev/site-docs/install.html#advanced-installation) using the exact version you started with. To change a setting, you create the container again with the same options plus the change. The volumes keep your data. Keep the options in two files, so that none gets lost. This also adds the protections that Compose has.
 
 1. In a directory of its own, save your settings as `tollarch.env`. If you started with OIDC, you have this file: add the line below to it. Write values **without quotes**, because Docker would pass the quotes to Tollarch. The file can hold secrets, so run `chmod 600 tollarch.env`.
 
@@ -111,9 +155,9 @@ To upgrade or roll back, follow [Upgrade a single container](https://tollarch.it
 
 **Already running Tollarch with `docker run`?** [Move the existing instance to Compose](https://tollarch.itseric.dev/site-docs/install.html#move-an-existing-instance-to-compose). The steps below create a separate, empty instance.
 
-Compose v2 and the `tollarch-run.sh` example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (`no-new-privileges`). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both examples enable regular updates of the model catalog and its prices.
+Compose v2 and the `tollarch-run.sh` example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (`no-new-privileges`). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both advanced examples enable regular updates of the model catalog and its prices.
 
-1. Prepare the image as in step 1 of [Start a new instance](https://tollarch.itseric.dev/site-docs/install.html#start-a-new-instance). Copy [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
+1. Prepare the image as in step 1 of [Advanced installation](https://tollarch.itseric.dev/site-docs/install.html#advanced-installation). Copy [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
 2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](https://tollarch.itseric.dev/site-docs/install.html#optional-oidc-sign-in) now. The source Compose file defaults to the local `tollarch` image and disables automatic pulls. The explicit image setting below matches the local tag.
 
    ```env
@@ -127,7 +171,7 @@ Compose v2 and the `tollarch-run.sh` example use the same local image with a rea
    docker compose up -d --wait --pull never
    ```
 
-4. With local accounts, read the setup code, then do steps 5 and 6 of [Start a new instance](https://tollarch.itseric.dev/site-docs/install.html#start-a-new-instance). With OIDC, open the public address instead.
+4. With local accounts, read the setup code, then do steps 5 and 6 of [Advanced installation](https://tollarch.itseric.dev/site-docs/install.html#advanced-installation). With OIDC, open the public address instead.
 
    ```sh
    docker compose exec tollarch tollarch-server setup-token
@@ -268,7 +312,7 @@ Local email-and-password accounts are ready as soon as `/setup` finishes. Passwo
 
 > Choose OIDC **before** completing first-run `/setup`. An installation already initialized with local accounts cannot switch to OIDC in place.
 
-To sign in through your organization's OpenID Connect identity provider, first do steps 1 and 2 of [Start a new instance](https://tollarch.itseric.dev/site-docs/install.html#start-a-new-instance). For Compose, do steps 1 and 2 of [Use Compose](https://tollarch.itseric.dev/site-docs/install.html#use-compose-when-the-host-runs-for-other-people). Then:
+To sign in through your organization's OpenID Connect identity provider, first do steps 1 and 2 of [Advanced installation](https://tollarch.itseric.dev/site-docs/install.html#advanced-installation). For Compose, do steps 1 and 2 of [Use Compose](https://tollarch.itseric.dev/site-docs/install.html#use-compose-when-the-host-runs-for-other-people). Then:
 
 1. Register `<public_url>/auth/callback` (for example `https://ai.example.com/auth/callback`) as the redirect URI with your identity provider.
 2. Generate a session secret (at least 32 bytes, for example `openssl rand -hex 32`) and a credential sealing key (for example `openssl rand -base64 32`). When OIDC is configured before first start, Tollarch skips `/setup` and does not auto-generate these keys, so supply both explicitly.
@@ -2831,7 +2875,7 @@ Tollarch helps an organization manage model access: who may call, how much they 
 - [Replace a model behind a fixed name](https://tollarch.itseric.dev/site-docs/connect-provider.html#replace-a-model-behind-a-fixed-name). Check client needs, access and fallback order before you confirm.
 - [Compare two runs](https://tollarch.itseric.dev/site-docs/inspect-request.html#how-do-i-set-a-run-id-and-compare-costs) from the same caller by model or labelled step.
 
-**The first public release target is v0.1.0. It has no date yet.** Use a preview image or build from source. After code is merged or an issue is closed, still check that the version you installed includes the capability.
+**The first public release target is v0.1.0. It has no date yet.** Try the [v0.1.0-rc.1 Docker command](https://tollarch.itseric.dev/guide/install.md). After code is merged or an issue is closed, still check that the version you installed includes the capability.
 
 ## Checks before the first public release
 
@@ -2844,7 +2888,7 @@ All **8 checks** must pass before release. Expand a check for the steps.
 
 </summary>
 
-- A **first-time user** works without help. Record elapsed time and any step that needed help.
+- A **first-time user** works without help. Target **five minutes** from choosing a local install on a clean Docker host with a provider key ready to receiving a real reply and checking its cost. Include the first image download and key backup. Record time and where help was needed. Simulated calls do not count.
 - Docker → connect a **real provider** → send a request.
 - Run `tollarch setup` → send a client request → check both costs in **My usage**.
 - Repeat the client test end to end for all six one-command clients.

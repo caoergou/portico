@@ -12,7 +12,7 @@ Tollarch helps an organization manage model access: who may call, how much they 
 - [Replace a model behind a fixed name](guide/connect-provider.md#replace-a-model-behind-a-fixed-name). Check client needs, access and fallback order before you confirm.
 - [Compare two runs](guide/inspect-request.md#how-do-i-set-a-run-id-and-compare-costs) from the same caller by model or labelled step.
 
-**The first public release target is v0.1.0. It has no date yet.** Use a preview image or build from source. After code is merged or an issue is closed, still check that the version you installed includes the capability.
+**The first public release target is v0.1.0. It has no date yet.** Try the [v0.1.0-rc.1 Docker command](guide/install.md). After code is merged or an issue is closed, still check that the version you installed includes the capability.
 
 ## Checks before the first public release
 
@@ -25,7 +25,7 @@ All **8 checks** must pass before release. Expand a check for the steps.
 
 </summary>
 
-- A **first-time user** works without help. Record elapsed time and any step that needed help.
+- A **first-time user** works without help. Target **five minutes** from choosing a local install on a clean Docker host with a provider key ready to receiving a real reply and checking its cost. Include the first image download and key backup. Record time and where help was needed. Simulated calls do not count.
 - Docker → connect a **real provider** → send a request.
 - Run `tollarch setup` → send a client request → check both costs in **My usage**.
 - Repeat the client test end to end for all six one-command clients.
