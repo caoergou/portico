@@ -22,4 +22,4 @@ A limit covers eligible requests that pass through the gateway. Direct calls wit
 
 ## How can I check this without paying a provider?
 
-[Compare requests against a shared budget](guide/shared-budget.md) and match the request IDs to the exported rows. The example explains why a refused step can cost zero while the job still has a bill. For deployment questions, see the [FAQ](faq.md). For other gateways, start with the [comparison](comparison.md).
+[Investigate a refused request](guide/shared-budget.md) in the local demo. Use its request ID to check the billing status in the exported CSV. For deployment questions, see the [FAQ](faq.md). For other gateways, start with the [comparison](comparison.md).

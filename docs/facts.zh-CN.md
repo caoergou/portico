@@ -22,4 +22,4 @@ Tollarch 是供团队自托管的 AI 网关。供应商密钥留在网关，成�
 
 ## 不花钱调用供应商，能验证什么？
 
-用[共享预算示例](guide/shared-budget.zh-CN.md)，按请求 ID 逐笔核对导出记录。这个例子解释了为什么被拒绝的那一步没有收费，任务却仍然有账单。准备安装时可查[常见问题](faq.zh-CN.md)，正在选型则可看[网关对比](comparison.zh-CN.md)。
+在本地演示里[排查一笔被拒绝的请求](guide/shared-budget.zh-CN.md)，用请求 ID 核对导出 CSV 中的计费状态。准备安装时可查[常见问题](faq.zh-CN.md)，正在选型则可看[网关对比](comparison.zh-CN.md)。

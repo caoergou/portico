@@ -886,6 +886,8 @@ function placeInstall() {{
   }}
 }}
 placeInstall();
+// Start wide screens with the full dashboard. Preserve the visitor's selection on resize.
+if (!phone.matches) document.getElementById('show-usage').checked = true;
 phone.addEventListener('change', placeInstall);
 
 function revealGuide() {{

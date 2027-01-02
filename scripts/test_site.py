@@ -337,6 +337,14 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                     _, found, section = section.partition(step)
                     self.assertTrue(found, f"Missing or out of order: {step}")
 
+    def test_overview_points_to_the_refused_request(self):
+        for locale in ("", "zh/"):
+            with self.subTest(locale=locale):
+                page = (DOCS / locale / "site-docs/facts.html").read_text(encoding="utf-8")
+                paragraph = next(line for line in page.split("<article", 1)[1].splitlines() if 'href="shared-budget.html"' in line)
+                self.assertIn("被拒绝的请求" if locale else "refused request", paragraph)
+                self.assertIn("CSV", paragraph)
+
     def test_mobile_start_order(self):
         for locale in ("", "zh/"):
             with self.subTest(locale=locale):
