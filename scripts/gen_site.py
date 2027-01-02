@@ -27,10 +27,7 @@ DEMO: Final[str] = "https://tollarch-demo.onrender.com"
 SOURCE: Final[str] = f"{GITHUB}/blob/main"
 RELEASE_TARGET: Final[str] = "v0.1.0"
 # The same command as in README.md. The landing page takes it from here only.
-RUN_DEMO: Final[str] = (
-    "docker build -t tollarch https://github.com/caoergou/tollarch.git"
-    " && docker run --rm -p 127.0.0.1:8080:8080 tollarch --demo"
-)
+RUN_DEMO: Final[str] = "docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo"
 
 # Keep the copyable text identical to the corresponding README section.
 AI_DEPLOY: Final[dict[str, str]] = {
@@ -785,7 +782,7 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
       <a class="btn btn-secondary" href="#demo">{tr('体验在线演示', 'Try it online')}</a>
       <a class="btn btn-secondary" href="#ai-deploy">{tr('用 AI 部署', 'Deploy with AI')}</a>
     </div>
-    <p class="note">{tr('按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。', 'Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
+    <p class="note">{tr('按 Apache-2.0 开源。可用 Docker 拉取预览镜像。', 'Open source under Apache-2.0. Try the preview image with Docker.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
     {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
              tr("管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。", "The administrator's overview. All pictures on this page show the demo, with invented people and simulated providers."),
              phone="landing-overview-phone", lazy=False)}
@@ -872,16 +869,16 @@ claude -p "Hello"</code></pre>
   </section>
   <section class="section-block" id="quickstart">
     <div class="section-head"><h2>{tr('在本机运行演示', 'Run the demo on your computer')}</h2>
-    <p>{tr('只需 Docker，无需 API 密钥。以下命令从源码构建并启动同一个演示。首次构建需要几分钟。', 'You need Docker. This command builds the same demo from source and starts it. The first build takes a few minutes. No API key needed.')}</p></div>
+    <p>{tr('使用 Docker Engine 28 或更高版本。以下命令拉取预览镜像并启动演示，只用虚构数据，无需 API 密钥。', 'Use Docker Engine 28 or newer to pull the preview and start the demo. Use fictional data only. No API key needed.')}</p></div>
     <pre><code>{esc(RUN_DEMO)}</code></pre>
     <p>{tr('启动后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
     <h3>{tr('准备接入真实供应商？', 'Ready to connect a real provider?')}</h3>
-    <p>{tr('可以先自己用，再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个公开版本暂定为 {RELEASE_TARGET}。目前尚未发布，需从源码构建。', f'. The first public release target is {RELEASE_TARGET}. Nothing is released yet, so you build from source.')}</p>
+    <p>{tr('可以先自己用，再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个正式版本目标为 {RELEASE_TARGET}。预览镜像随主分支更新。', f'. The first release target is {RELEASE_TARGET}. The preview follows the main branch.')}</p>
   </section>
   <section class="section-block" id="ai-deploy">
     <div class="section-head"><h2>{tr('用 AI 部署', 'Deploy with AI')}</h2>
-    <p>{tr('把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。', 'Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.')}</p></div>
-    <p class="note">{tr('已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？', 'Already built the demo image, need company sign-in (OIDC) or sharing a server?')} <a href="site-docs/install.html">{tr('请按安装指南操作', 'Use the installation guide')}</a></p>
+    <p>{tr('把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会从源码构建镜像，启动使用本地账号、保留数据的实例。', 'Copy this prompt into a coding assistant with terminal access on this computer. It builds from source and starts a persistent instance with local accounts.')}</p></div>
+    <p class="note">{tr('已有本地镜像、需要公司单点登录（OIDC）或多人共用服务器？', 'Already have a local image, need company sign-in (OIDC) or sharing a server?')} <a href="site-docs/install.html">{tr('请按安装指南操作', 'Use the installation guide')}</a></p>
     <pre><code>{esc(AI_DEPLOY[lang])}</code></pre>
     <p>{tr('请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以', 'Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, ')}<a href="site-docs/connect-provider.html">{tr('接入供应商', 'connect a provider')}</a>{tr('。', '.')}</p>
   </section>

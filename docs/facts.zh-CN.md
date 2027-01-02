@@ -9,7 +9,7 @@ Tollarch 是供团队自托管的 AI 网关。管理员统一接入模型供应�
 | 事项 | 当前源码支持的方式 | 核对依据 |
 | --- | --- | --- |
 | 开源协议 | Apache-2.0 | [许可证原文](https://github.com/caoergou/tollarch/blob/main/LICENSE) |
-| 服务端 | 单个 Go 可执行文件内置控制台。首次安装从源码构建。 | [安装步骤](guide/install.zh-CN.md) |
+| 服务端 | 单个 Go 可执行文件内置控制台。可拉取预览镜像或从源码构建。 | [安装步骤](guide/install.zh-CN.md) |
 | 存储 | 单机默认使用 SQLite，多副本使用 PostgreSQL。 | [多副本要求](guide/multi-replica.zh-CN.md) |
 | 登录 | 默认使用本地账号。内置 OIDC 无需另购 Tollarch 许可，首次启动前选定登录方式。 | [配置 OIDC](guide/install.zh-CN.md#可选-oidc-登录) |
 | 访问权限 | 按成员和服务账号授权模型，两者可以共用额度。 | [账号与密钥](guide/member-setup.zh-CN.md) |

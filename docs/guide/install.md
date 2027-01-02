@@ -8,13 +8,19 @@ Use Docker on one host. The steps are the same for one person, who is then the a
 
 ## Start a new instance
 
-The first public release target is **v0.1.0**. Nothing is released yet, so build locally in step 1 and do not pull an image from the registry.
-
-The workflow for [preview images](https://github.com/caoergou/tollarch/issues/30) from `main` is disabled. Maintainers must enable it with package write access, publish the image to GitHub Container Registry, make the package public and verify a pull without signing in.
+The first release target is **v0.1.0**. The public `edge` image follows `main` and can change on each pull. For a specific version, see [Releases](https://github.com/caoergou/tollarch/releases).
 
 A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](upgrade-and-backup.md) before making changes.
 
-1. Build the image. The first build takes a few minutes. Skip this step if you built `tollarch` for the local demo.
+1. Prepare the local `tollarch` image. Choose **one** command below. If `tollarch:latest` already exists, check its origin and reuse it only if it is the version you want. Skip both commands to avoid replacing it.
+
+   Pull the public preview and give it the local name used throughout this guide.
+
+   ```sh
+   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
+   ```
+
+   Or build from source.
 
    ```sh
    docker build -t tollarch https://github.com/caoergou/tollarch.git
@@ -101,8 +107,8 @@ To upgrade or roll back, follow [Upgrade a single container](upgrade-and-backup.
 
 Compose v2 and the `tollarch-run.sh` example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (`no-new-privileges`). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both examples enable regular updates of the model catalog and its prices.
 
-1. Build the image as in step 1 of [Start a new instance](#start-a-new-instance). Copy [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
-2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](#optional-oidc-sign-in) now. The source Compose file defaults to the local `tollarch` image and disables automatic pulls. The explicit image setting below matches this build.
+1. Prepare the image as in step 1 of [Start a new instance](#start-a-new-instance). Copy [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
+2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](#optional-oidc-sign-in) now. The source Compose file defaults to the local `tollarch` image and disables automatic pulls. The explicit image setting below matches the local tag.
 
    ```env
    COMPOSE_PROJECT_NAME=tollarch-pilot

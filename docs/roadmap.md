@@ -12,7 +12,7 @@ Tollarch helps an organization manage model access: who may call, how much they 
 - [Replace a model behind a fixed name](guide/connect-provider.md#replace-a-model-behind-a-fixed-name). Check client needs, access and fallback order before you confirm.
 - [Compare two runs](guide/inspect-request.md#how-do-i-set-a-run-id-and-compare-costs) from the same caller by model or labelled step.
 
-**The first public release target is v0.1.0. It has no date yet.** Build from source until then. After code is merged or an issue is closed, still check that the version you installed includes the capability.
+**The first public release target is v0.1.0. It has no date yet.** Use a preview image or build from source. After code is merged or an issue is closed, still check that the version you installed includes the capability.
 
 ## Checks before the first public release
 
