@@ -2,7 +2,7 @@
 
 [中文](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md)
 
-> This file ships alone in the release bundle, so its links point to the repository. Before the first public release (v0.1.0) there is no bundle. Use **Install from source** below. [Installation and sign-in](https://github.com/caoergou/tollarch/blob/main/docs/guide/install.md) has the full steps. Decide between local accounts and OIDC before the first start.
+> If you downloaded `tollarch-selfhost.tar.gz`, extract it in an empty directory and follow [Install from the release bundle](#install-from-the-release-bundle). For a Git checkout, follow [Install from source](#install-from-source). Decide between local accounts and OIDC before the first start. See [Installation and sign-in](https://github.com/caoergou/tollarch/blob/main/docs/guide/install.md).
 
 This is the Compose setup, for a host that runs Tollarch for other people. For a first instance of your own, [one `docker run`](https://github.com/caoergou/tollarch/blob/main/docs/guide/install.md#start-a-new-instance) is enough. If you already run such an instance, stop here: the steps below create a second, empty one. They do not move its data, and they need the port that it holds.
 

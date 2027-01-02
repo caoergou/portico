@@ -167,6 +167,7 @@ jobs:
         run: |
           dist_dir="$RUNNER_TEMP/dist"
           mkdir -p "$dist_dir"
+          sed "s|__TAG__|$TAG|g" deploy/binary/README.md > "$RUNNER_TEMP/README.md"
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             goos="${target%/*}"
             goarch="${target#*/}"
@@ -175,7 +176,7 @@ jobs:
             CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath \
               -ldflags "-s -w -X github.com/caoergou/tollarch/internal/gateway.Version=$TAG" \
               -o "$stage/tollarch-server" ./cmd/tollarch-server
-            cp LICENSE README.md "$stage/"
+            cp LICENSE "$RUNNER_TEMP/README.md" "$stage/"
             archive="tollarch-server_${TAG}_${goos}_${goarch}.tar.gz"
             tar -czf "$dist_dir/$archive" -C "$stage" tollarch-server LICENSE README.md
 
@@ -184,7 +185,7 @@ jobs:
             CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath \
               -ldflags "-s -w -X main.Version=$TAG" \
               -o "$c_stage/tollarch" ./cmd/tollarch
-            cp LICENSE README.md "$c_stage/"
+            cp LICENSE "$RUNNER_TEMP/README.md" "$c_stage/"
             c_archive="tollarch_${TAG}_${goos}_${goarch}.tar.gz"
             tar -czf "$dist_dir/$c_archive" -C "$c_stage" tollarch LICENSE README.md
           done
@@ -194,7 +195,7 @@ jobs:
             CGO_ENABLED=0 GOOS=windows GOARCH="$goarch" go build -trimpath \
               -ldflags "-s -w -X main.Version=$TAG" \
               -o "$w_stage/tollarch.exe" ./cmd/tollarch
-            cp LICENSE README.md "$w_stage/"
+            cp LICENSE "$RUNNER_TEMP/README.md" "$w_stage/"
             w_archive="tollarch_${TAG}_windows_${goarch}.zip"
             if command -v zip >/dev/null 2>&1; then
               (cd "$w_stage" && zip -q "$dist_dir/$w_archive" tollarch.exe LICENSE README.md)
@@ -218,7 +219,8 @@ jobs:
         run: |
           dist_dir="$RUNNER_TEMP/dist"
           mkdir -p "$RUNNER_TEMP/selfhost" "$dist_dir"
-          cp deploy/selfhost/README.md deploy/selfhost/compose.extensions.yaml "$RUNNER_TEMP/selfhost/"
+          sed "s|github.com/caoergou/tollarch/blob/main/|github.com/caoergou/tollarch/blob/$TAG/|g" deploy/selfhost/README.md > "$RUNNER_TEMP/selfhost/README.md"
+          cp deploy/selfhost/compose.extensions.yaml "$RUNNER_TEMP/selfhost/"
           # Only the source checkout requires a locally built image.
           sed -E -e '/^    pull_policy: never$/d' -e 's|^(    image: \$\{TOLLARCH_IMAGE:-)[^}]+(\})$|\1'"$DIGEST_REF"'\2|' deploy/selfhost/compose.yaml > "$RUNNER_TEMP/selfhost/compose.yaml"
           test "$(grep -Fxc "    image: \${TOLLARCH_IMAGE:-$DIGEST_REF}" "$RUNNER_TEMP/selfhost/compose.yaml")" -eq 1
