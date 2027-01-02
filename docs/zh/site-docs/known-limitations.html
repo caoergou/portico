@@ -120,7 +120,7 @@
       <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/known-limitations.zh-CN.md">docs/known-limitations.zh-CN.md</a></div>
       <h1 id="部署前需要知道的限制">部署前需要知道的限制</h1>
 <p><a href="../../site-docs/known-limitations.html">English</a></p>
-<p>本文汇总开发分支的主要限制及应对办法。首次公开发布前，请按<a href="install.html">源码指南</a>部署新实例。验收范围见<a href="roadmap.html">路线图</a>。</p>
+<p>本文汇总开发分支的主要限制及应对办法。新建实例可按<a href="install.html">安装指南</a>使用候选版镜像。验收范围见<a href="roadmap.html">路线图</a>。</p>
 <h2 id="任务归属与费用">任务归属与费用</h2>
 <p>供应商变更提醒以最近一次成功读取的目录为准，无法确定供应商何时开始按新价收费。影响估算只覆盖近 30 天仍有记录且能归属到该供应商模型的请求。费用未知的请求会单独列出数量，不计入估算。如果一小时缓存写入或显式缓存读取单独定价，记录又无法区分对应的用量，待办不会估算。用量最多延迟 30 秒。旧版本写回目录快照可能丢失提醒，混合版本运行期间请在升级结束后重新核对报价。</p>
 <p>任务会话以客户端自己标明的为准：运行或会话请求头、对话 ID，或 Claude Code、Codex 与较新版本 OpenCode 的会话。共用的提示词缓存键不算会话。没有标记的请求可能按时间窗显示为估算分组，估算分组不能暂停，也不应用来精确分摊费用。费用 CSV 记录每笔请求捕获的计费分组（模型、搜索、图像和 HTTP 技能请求在认证后立即读取，MCP 调用在解析并进入计费工具后读取，Token 计数仅在记录拒绝时读取），并为有可识别标记的请求记录任务 ID。没有计费分组记录的旧请求和管理员测试归为未分配。对账范围限于仍保留的请求记录。<a href="api.html#reconciliation-by-billing-group">按计费分组对账</a> · <a href="inspect-request.html">排查请求</a></p>

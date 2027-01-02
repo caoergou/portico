@@ -120,13 +120,13 @@
       <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/facts.zh-CN.md">docs/facts.zh-CN.md</a></div>
       <h1 id="tollarch-产品概览">Tollarch 产品概览</h1>
 <p><a href="../../site-docs/facts.html">English</a></p>
-<p>Tollarch 是供团队自托管的 AI 网关。管理员统一接入模型供应商，成员和服务账号分别使用自己的网关密钥。成员可以继续用原来的编程工具，无需领取供应商密钥。</p>
+<p>Tollarch 是供团队自托管的 AI 网关。供应商密钥留在网关，成员和服务账号各用自己的密钥，共享一笔预算。大家可以继续用原来的编程工具，凭请求 ID 核对费用。</p>
 <h2 id="运行-tollarch-需要什么">运行 Tollarch 需要什么？</h2>
 <table>
 <thead>
 <tr>
 <th>事项</th>
-<th>当前源码支持的方式</th>
+<th>Tollarch 的做法</th>
 <th>核对依据</th>
 </tr>
 </thead>
@@ -138,7 +138,7 @@
 </tr>
 <tr>
 <td>服务端</td>
-<td>单个 Go 可执行文件内置控制台。可拉取预览镜像或从源码构建。</td>
+<td>单个 Go 可执行文件内置控制台。可用 v0.1.0-rc.1 Docker 镜像启动，支持 Linux amd64 和 arm64，也可从源码构建。</td>
 <td><a href="install.html">安装步骤</a></td>
 </tr>
 <tr>
@@ -171,7 +171,7 @@
 <h2 id="上限能管住哪些费用">上限能管住哪些费用？</h2>
 <p>上限只对经过网关、计入额度的请求生效。用供应商密钥直连的请求不受影响。Tollarch 可以拦截后续调用，但无法终止另一台机器上的进程，也无法撤销已有费用。缺少价格或用量时，供应商的最终收费可能仍然未知。用报表对账前请先阅读<a href="known-limitations.html">运行限制</a>。</p>
 <h2 id="不花钱调用供应商能验证什么">不花钱调用供应商，能验证什么？</h2>
-<p>跟着<a href="shared-budget.html">九次模拟请求</a>，按请求 ID 逐笔核对导出记录。这个例子解释了为什么被拒绝的那一步没有收费，任务却仍然有账单。准备安装时可查<a href="faq.html">常见问题</a>，正在选型则可看<a href="comparison.html">网关对比</a>。</p>
+<p>用<a href="shared-budget.html">共享预算示例</a>，按请求 ID 逐笔核对导出记录。这个例子解释了为什么被拒绝的那一步没有收费，任务却仍然有账单。准备安装时可查<a href="faq.html">常见问题</a>，正在选型则可看<a href="comparison.html">网关对比</a>。</p>
       <nav class="docs-pager" aria-label="文章导航">
       <a class="pager-link" href="providers-and-clients.html"><small>上一篇</small><strong>← 供应商与客户端</strong></a>
       <a class="pager-link pager-next" href="faq.html"><small>下一篇</small><strong>常见问题 →</strong></a>

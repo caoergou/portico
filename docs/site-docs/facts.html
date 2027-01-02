@@ -120,13 +120,13 @@
       <div class="docs-breadcrumb">Evaluate · <a href="https://github.com/caoergou/tollarch/blob/main/docs/facts.md">docs/facts.md</a></div>
       <h1 id="tollarch-at-a-glance">Tollarch at a glance</h1>
 <p><a href="../zh/site-docs/facts.html">简体中文</a></p>
-<p>Tollarch is a self-hosted AI gateway for teams. An administrator connects model providers. Each person or service account gets its own gateway key. People can keep using their coding clients without receiving the provider key.</p>
+<p>Tollarch is a self-hosted AI gateway for teams. Keep provider keys on the gateway. Give each person and service account its own key, share a budget and trace costs by request ID. People keep using their own clients.</p>
 <h2 id="what-do-i-need-to-run-it">What do I need to run it?</h2>
 <table>
 <thead>
 <tr>
 <th>Decision</th>
-<th>Current source build</th>
+<th>How Tollarch works</th>
 <th>Where to verify</th>
 </tr>
 </thead>
@@ -138,7 +138,7 @@
 </tr>
 <tr>
 <td>Server</td>
-<td>One Go executable with an embedded console. Pull a preview image or build from source.</td>
+<td>One Go executable with an embedded console. Start with the v0.1.0-rc.1 Docker image on Linux amd64 or arm64. Source builds are also available.</td>
 <td><a href="install.html">Installation</a></td>
 </tr>
 <tr>
@@ -171,7 +171,7 @@
 <h2 id="what-does-a-limit-cover">What does a limit cover?</h2>
 <p>A limit covers eligible requests that pass through the gateway. Direct calls with a provider key bypass it. Tollarch can refuse a new attempt. It cannot terminate a process on another machine or undo earlier charges. A missing price or incomplete usage can leave the provider's final charge unknown. Read the <a href="known-limitations.html">operational limits</a> before using a report for accounting.</p>
 <h2 id="how-can-i-check-this-without-paying-a-provider">How can I check this without paying a provider?</h2>
-<p><a href="shared-budget.html">Follow nine simulated requests</a> and match the request IDs to the exported rows. The example explains why a refused step can cost zero while the job still has a bill. For deployment questions, see the <a href="faq.html">FAQ</a>. For other gateways, start with the <a href="comparison.html">comparison</a>.</p>
+<p><a href="shared-budget.html">Compare requests against a shared budget</a> and match the request IDs to the exported rows. The example explains why a refused step can cost zero while the job still has a bill. For deployment questions, see the <a href="faq.html">FAQ</a>. For other gateways, start with the <a href="comparison.html">comparison</a>.</p>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="providers-and-clients.html"><small>Previous</small><strong>← Providers and clients</strong></a>
       <a class="pager-link pager-next" href="faq.html"><small>Next</small><strong>Frequently asked questions →</strong></a>

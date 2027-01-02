@@ -2694,14 +2694,14 @@ Source: https://tollarch.itseric.dev/facts.md
 
 [简体中文](https://tollarch.itseric.dev/facts.zh-CN.md)
 
-Tollarch is a self-hosted AI gateway for teams. An administrator connects model providers. Each person or service account gets its own gateway key. People can keep using their coding clients without receiving the provider key.
+Tollarch is a self-hosted AI gateway for teams. Keep provider keys on the gateway. Give each person and service account its own key, share a budget and trace costs by request ID. People keep using their own clients.
 
 ## What do I need to run it?
 
-| Decision | Current source build | Where to verify |
+| Decision | How Tollarch works | Where to verify |
 | --- | --- | --- |
 | License | Apache-2.0 | [License text](https://github.com/caoergou/tollarch/blob/main/LICENSE) |
-| Server | One Go executable with an embedded console. Pull a preview image or build from source. | [Installation](https://tollarch.itseric.dev/guide/install.md) |
+| Server | One Go executable with an embedded console. Start with the v0.1.0-rc.1 Docker image on Linux amd64 or arm64. Source builds are also available. | [Installation](https://tollarch.itseric.dev/guide/install.md) |
 | Storage | SQLite by default on one host. Use PostgreSQL for multiple replicas. | [Replica requirements](https://tollarch.itseric.dev/guide/multi-replica.md) |
 | Sign-in | Local accounts by default. Built-in OIDC requires no extra Tollarch license. Choose before first start. | [OIDC setup](https://tollarch.itseric.dev/site-docs/install.html#optional-oidc-sign-in) |
 | Access | Grant models to people and service accounts. A shared limit can cover both. | [Access and keys](https://tollarch.itseric.dev/guide/member-setup.md) |
@@ -2714,7 +2714,7 @@ A limit covers eligible requests that pass through the gateway. Direct calls wit
 
 ## How can I check this without paying a provider?
 
-[Follow nine simulated requests](https://tollarch.itseric.dev/guide/shared-budget.md) and match the request IDs to the exported rows. The example explains why a refused step can cost zero while the job still has a bill. For deployment questions, see the [FAQ](https://tollarch.itseric.dev/faq.md). For other gateways, start with the [comparison](https://tollarch.itseric.dev/comparison.md).
+[Compare requests against a shared budget](https://tollarch.itseric.dev/guide/shared-budget.md) and match the request IDs to the exported rows. The example explains why a refused step can cost zero while the job still has a bill. For deployment questions, see the [FAQ](https://tollarch.itseric.dev/faq.md). For other gateways, start with the [comparison](https://tollarch.itseric.dev/comparison.md).
 
 ---
 
@@ -3020,7 +3020,7 @@ Source: https://tollarch.itseric.dev/known-limitations.md
 
 # Known limitations in development builds
 
-[简体中文摘要](https://tollarch.itseric.dev/known-limitations.zh-CN.md) · [Install from source](https://tollarch.itseric.dev/guide/install.md) · [Roadmap](https://tollarch.itseric.dev/roadmap.md)
+[简体中文摘要](https://tollarch.itseric.dev/known-limitations.zh-CN.md) · [Installation](https://tollarch.itseric.dev/guide/install.md) · [Roadmap](https://tollarch.itseric.dev/roadmap.md)
 
 Review these limits before connecting people or unattended agents to a shared gateway.
 

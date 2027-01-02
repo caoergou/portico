@@ -2,7 +2,7 @@
 
 [English](known-limitations.md)
 
-本文汇总开发分支的主要限制及应对办法。首次公开发布前，请按[源码指南](guide/install.zh-CN.md)部署新实例。验收范围见[路线图](roadmap.zh-CN.md)。
+本文汇总开发分支的主要限制及应对办法。新建实例可按[安装指南](guide/install.zh-CN.md)使用候选版镜像。验收范围见[路线图](roadmap.zh-CN.md)。
 
 ## 任务归属与费用
 

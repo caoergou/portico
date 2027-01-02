@@ -2679,14 +2679,14 @@ Source: https://tollarch.itseric.dev/facts.zh-CN.md
 
 [English](https://tollarch.itseric.dev/facts.md)
 
-Tollarch 是供团队自托管的 AI 网关。管理员统一接入模型供应商，成员和服务账号分别使用自己的网关密钥。成员可以继续用原来的编程工具，无需领取供应商密钥。
+Tollarch 是供团队自托管的 AI 网关。供应商密钥留在网关，成员和服务账号各用自己的密钥，共享一笔预算。大家可以继续用原来的编程工具，凭请求 ID 核对费用。
 
 ## 运行 Tollarch 需要什么？
 
-| 事项 | 当前源码支持的方式 | 核对依据 |
+| 事项 | Tollarch 的做法 | 核对依据 |
 | --- | --- | --- |
 | 开源协议 | Apache-2.0 | [许可证原文](https://github.com/caoergou/tollarch/blob/main/LICENSE) |
-| 服务端 | 单个 Go 可执行文件内置控制台。可拉取预览镜像或从源码构建。 | [安装步骤](https://tollarch.itseric.dev/guide/install.zh-CN.md) |
+| 服务端 | 单个 Go 可执行文件内置控制台。可用 v0.1.0-rc.1 Docker 镜像启动，支持 Linux amd64 和 arm64，也可从源码构建。 | [安装步骤](https://tollarch.itseric.dev/guide/install.zh-CN.md) |
 | 存储 | 单机默认使用 SQLite，多副本使用 PostgreSQL。 | [多副本要求](https://tollarch.itseric.dev/guide/multi-replica.zh-CN.md) |
 | 登录 | 默认使用本地账号。内置 OIDC 无需另购 Tollarch 许可，首次启动前选定登录方式。 | [配置 OIDC](https://tollarch.itseric.dev/zh/site-docs/install.html#可选-oidc-登录) |
 | 访问权限 | 按成员和服务账号授权模型，两者可以共用额度。 | [账号与密钥](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md) |
@@ -2699,7 +2699,7 @@ Tollarch 是供团队自托管的 AI 网关。管理员统一接入模型供应�
 
 ## 不花钱调用供应商，能验证什么？
 
-跟着[九次模拟请求](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)，按请求 ID 逐笔核对导出记录。这个例子解释了为什么被拒绝的那一步没有收费，任务却仍然有账单。准备安装时可查[常见问题](https://tollarch.itseric.dev/faq.zh-CN.md)，正在选型则可看[网关对比](https://tollarch.itseric.dev/comparison.zh-CN.md)。
+用[共享预算示例](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)，按请求 ID 逐笔核对导出记录。这个例子解释了为什么被拒绝的那一步没有收费，任务却仍然有账单。准备安装时可查[常见问题](https://tollarch.itseric.dev/faq.zh-CN.md)，正在选型则可看[网关对比](https://tollarch.itseric.dev/comparison.zh-CN.md)。
 
 ---
 
@@ -3007,7 +3007,7 @@ Source: https://tollarch.itseric.dev/known-limitations.zh-CN.md
 
 [English](https://tollarch.itseric.dev/known-limitations.md)
 
-本文汇总开发分支的主要限制及应对办法。首次公开发布前，请按[源码指南](https://tollarch.itseric.dev/guide/install.zh-CN.md)部署新实例。验收范围见[路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md)。
+本文汇总开发分支的主要限制及应对办法。新建实例可按[安装指南](https://tollarch.itseric.dev/guide/install.zh-CN.md)使用候选版镜像。验收范围见[路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md)。
 
 ## 任务归属与费用
 

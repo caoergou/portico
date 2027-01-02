@@ -1,6 +1,6 @@
 # Known limitations in development builds
 
-[简体中文摘要](known-limitations.zh-CN.md) · [Install from source](guide/install.md) · [Roadmap](roadmap.md)
+[简体中文摘要](known-limitations.zh-CN.md) · [Installation](guide/install.md) · [Roadmap](roadmap.md)
 
 Review these limits before connecting people or unattended agents to a shared gateway.
 
