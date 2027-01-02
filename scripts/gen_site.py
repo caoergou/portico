@@ -520,6 +520,8 @@ def header_html(lang: Lang, *, root_prefix: str, alt_href: str, is_landing: bool
     zh = lang == "zh-CN"
     docs_href = "#docs" if is_landing else f"{root_prefix}{'zh/' if zh else ''}index.html#docs"
     home_href = f"{root_prefix}{'zh/' if zh else ''}index.html"
+    start_href = "#docker" if is_landing else f"{home_href}#quickstart"
+    features_href = "#why-tollarch" if is_landing else f"{home_href}#why-tollarch"
     alt_label = "English" if zh else "中文"
     alt_lang = "en" if zh else "zh-CN"
     bar_cls = "bar bar-landing" if is_landing else "bar"
@@ -527,8 +529,8 @@ def header_html(lang: Lang, *, root_prefix: str, alt_href: str, is_landing: bool
     <div class="{bar_cls}">
       <a class="mark" href="{home_href}"><img src="{BRAND_SVG}" alt="">Tollarch</a>
       <nav>
-        <a class="wide-nav" href="{home_href}#quickstart">{'快速开始' if zh else 'Quick Start'}</a>
-        <a class="wide-nav" href="{home_href}#why-tollarch">{'主要功能' if zh else 'What it does'}</a>
+        <a class="wide-nav" href="{start_href}">{'快速开始' if zh else 'Quick Start'}</a>
+        <a class="wide-nav" href="{features_href}">{'主要功能' if zh else 'What it does'}</a>
         <a href="{docs_href}"{' class="active"' if active_docs else ''}>{'文档' if zh else 'Docs'}</a>
         <a href="{GITHUB}">GitHub</a>
         <a class="lang-pill" href="{alt_href}" hreflang="{alt_lang}" lang="{alt_lang}">{alt_label}</a>
@@ -585,65 +587,49 @@ def render_landing(lang: Lang) -> str:
             source = (f'<source media="(max-width: 760px)" srcset="{root}media/{small}" '
                       f'width="{small_width}" height="{small_height}">')
         loading = ' loading="lazy"' if lazy else ""
-        return (f'<figure class="shot"><picture>{source}<img src="{root}media/{file}" width="{width}" height="{height}"'
-                f'{loading} alt="{esc(text)}"></picture><figcaption>{esc(caption)}</figcaption></figure>')
+        return (f'<figure class="shot"><a href="{root}media/{file}"><picture>{source}<img src="{root}media/{file}" width="{width}" height="{height}"'
+                f'{loading} alt="{esc(text)}"></picture></a>'
+                f'<figcaption>{esc(caption)} · {tr("点图查看原图", "Open full image")}</figcaption></figure>')
 
-    title = tr("Tollarch｜管理团队模型权限的开源自托管 AI 网关",
-               "Tollarch · Open-source, self-hosted AI gateway for organization-wide model access")
-    intro = tr("每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Tollarch 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。",
-               "Connect each model provider once and keep its key on your gateway. People and scheduled jobs get Tollarch keys of their own. You decide which models they can use and how much they can spend, and look up a request by its ID when something goes wrong.")
+    title = tr("Tollarch｜团队共用的开源自托管 AI 网关",
+               "Tollarch · Open-source, self-hosted AI gateway for teams")
+    intro = tr("给每位成员和服务账号独立密钥。按组开放模型、控制预算，用请求 ID 核对每笔费用。",
+               "Self-host your gateway. Issue separate keys, set shared budgets and trace costs by request ID.")
     run_anchor = tr("追踪一次任务运行", "trace-one-run-of-a-job")
 
-    refusal = """HTTP/1.1 402 Payment Required
-X-Tollarch-Request-Id: efc631a5216cc4b4
-
-{"error": {
-  "code": "budget_exhausted",
-  "limit_source": "person.day",
-  "resets_at": "2026-12-16T00:00:00Z",
-  "request_id": "efc631a5216cc4b4", …}}"""
-    refusal_note = tr("Carol 收到的错误响应（节选）", "What Carol's client receives, shortened")
     features = [
-        (tr("每家供应商只需接入一次", "Connect each provider once"),
-         [tr("粘贴 API 密钥，选择向哪些分组开放模型，再运行测试。供应商密钥留在网关里，无需分发。",
-             "Paste the key, choose the groups that may use it and run the test. The provider key stays on the gateway, so you stop handing it out."),
-          tr("OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼和火山方舟等都有预设。你也可以接入自己的 OpenAI 兼容接口。",
-             "OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, Azure and others have presets. Your own endpoint works too if it speaks the OpenAI API."),
-          tr("同一个模型可以再配一家备用供应商。下例中，首选供应商返回 429，Tollarch 切换到了备用供应商。",
-             "You can give a model a backup at another provider. In the example below, the first provider answers 429 and Tollarch tries the backup.")],
-         "providers-and-clients.html", tr("支持的供应商", "Supported providers"),
-         picture("landing-provider", tr("添加供应商时可填写 API 密钥，选择向哪些分组开放模型", "Add provider: pick the provider, paste the API key, choose the groups it is open to"),
-                 tr("「添加供应商」表单", "The form that adds a provider"))),
-        (tr("按分组开放模型", "Decide who can use which models"),
-         [tr("同事用个人密钥。定时任务或 Agent 用服务账号，每个账号都要指定负责人。撤销一把密钥不影响其他人。",
-             "Open models to a group. Each person has a personal key. A scheduled job or an agent uses a service account with a named owner. You can turn off one key without touching anyone else's."),
-          tr("截图中，Data 组每月共用 7 美元额度，本月已用 98%。",
-             "The Data group shown here has used 98% of its $7.00 shared monthly limit.")],
-         "member-setup.html", tr("为同事和服务账号授权", "Connect people and service accounts"),
-         picture("landing-groups", tr("两个分组的可用模型和花费上限。Data 组的共用额度即将用完", "Two groups with their models and spending limits. Data is close to its shared limit"),
-                 tr("各组的可用模型和花费上限。「GPT 2」表示可用两个 GPT 模型。", 'Groups with their models and limits. "GPT 2" means two GPT models.'))),
-        (tr("发送请求前先检查额度", "Stop a request that would go over the limit"),
-         [tr("可以给个人设花费上限，也可以让全组共用额度。Tollarch 先估算费用并预留额度。剩余额度不够预留时，网关会拦下请求。",
-             "Set a limit for a person, or one limit that a whole group shares. Before sending a request, Tollarch sets aside its estimated cost. If the rest of the limit cannot cover it, the request stops at the gateway."),
-          tr("Carol 每天的上限是 $5.00，当天已花 $4.56。这次请求需预留 $2.08。这条请求未发给供应商，没有产生费用。",
-             "In the picture, Carol has spent $4.56 of a $5.00 daily limit and this request needs a further $2.08. No provider received it and it cost nothing.")],
+        ("access", tr("权限", "Access"), tr("谁可以用哪些模型？", "Who can use each model?"),
+         tr("Data 组可以用 3 个模型，Engineering 组可以用 9 个。成员和服务账号各用自己的密钥，可以单独撤销。",
+            "Data has access to 3 models and Engineering has access to 9. People and services use separate keys that you can revoke individually."),
+         "member-setup.html", tr("为同事和服务账号授权", "Set up access"),
+         picture("landing-groups", tr("Data 组与 Engineering 组的可用模型和额度", "Models and spending limits for Data and Engineering"),
+                 tr("分组与上限", "Groups and limits"))),
+        ("limits", tr("预算", "Limits"), tr("超出上限，请求会发出去吗？", "What if the next call costs too much?"),
+         tr("Carol 每天可用 $5.00，已花 $4.56。这次需要预留 $2.08，余额不足。网关在发送前拦下了这笔请求，未产生费用。",
+            "Carol spent $4.56 of her $5.00 daily limit. The next request needs a $2.08 reserve. The gateway stops it before sending it to a provider. This request costs nothing."),
          "limits-and-billing.html", tr("设置花费上限", "Set spending limits"),
-         picture("landing-refused", tr("Carol 当天的上限为 5 美元，已花 4.56 美元。本次需预留 2.08 美元，请求未发给供应商", "A request that was not sent to a provider: limit $5.00, spent $4.56, this request needed $2.08"),
-                 tr("管理员看到的请求记录", "The refusal as the administrator sees it"))),
-        (tr("用请求 ID 查拒绝原因", "Find one request by its ID"),
-         [tr("这次请求被拒绝后，Carol 的客户端收到了错误码、上限重置时间和请求 ID。她只需把 ID 发给管理员，无需转发对话或密钥。",
-             "When Carol's request above was refused, her client received an error code, the time her limit resets and a request ID. Sending that ID to the administrator is enough. There is no need to forward the conversation or a key."),
-          tr("管理员在「请求记录」里搜索这个 ID，就能查到发送人、密钥名称和客户端。记录还列出当时的上限、已花金额和本次需预留的金额。",
-             "The administrator searches for it in Request records and opens a record like the one pictured above: who sent the request, with which key and client, the limit at the time, the amount spent and the amount this request needed.")],
+         picture("landing-refused", tr("Carol 的请求因超出每日上限被拦下，未计费", "Carol's request was blocked before sending and was not billed"),
+                 tr("拒绝原因与计费状态", "Refusal and billing status"))),
+        ("usage", tr("用量", "Usage"), tr("团队花了多少？", "Where did the budget go?"),
+         tr("按天查看模型花费、请求量和失败率。无法确认的费用会单独标注，核对账单时可以追到具体请求。",
+            "See daily spend by model alongside request volume and failures. Unknown costs stay separate so you can investigate them by request ID."),
          "inspect-request.html", tr("排查一条请求", "Investigate a request"),
-         f'<figure class="shot-code"><pre><samp>{esc(refusal)}</samp></pre>'
-         f"<figcaption>{esc(refusal_note)}</figcaption></figure>"),
+         picture("console-overview", tr("管理员概览中的本月花费和各模型每日花费", "Monthly spend and daily cost by model in Overview"),
+                 tr("管理员概览", "Administrator overview"), phone="landing-overview-phone")),
+        ("providers", tr("接入", "Models"), tr("供应商密钥留在网关", "Keep provider keys on the gateway"),
+         tr("选定供应商，填入密钥，核对地址后读取模型。成员用自己的网关密钥，继续使用 Claude Code、Codex 等客户端。",
+            "Choose a provider, check the destination and fetch models. People keep their tools, including Claude Code and Codex, and use their own gateway keys."),
+         "providers-and-clients.html", tr("供应商与客户端", "Providers and clients"),
+         picture("landing-provider", tr("添加供应商并选择模型", "Adding a provider and choosing models"),
+                 tr("添加供应商", "Add provider"))),
     ]
+    # Native radios provide a single Tab stop and arrow-key selection, even without JS.
     feature_rows = "\n".join(
-        f'<section class="feature"><div><h3>{esc(name)}</h3>'
-        + "".join(f"<p>{esc(text)}</p>" for text in texts)
-        + f'<a href="site-docs/{target}">{esc(label)}</a></div>{media}</section>'
-        for name, texts, target, label, media in features
+        f'      <input type="radio" name="tour" id="show-{key}"{" checked" if i == 0 else ""}>'
+        f'<label for="show-{key}">{esc(tab)}</label>\n'
+        f'      <div class="feature"><div><h3>{esc(name)}</h3><p>{esc(text)}</p>'
+        f'<a href="site-docs/{target}">{esc(label)}</a></div>{media}</div>'
+        for i, (key, tab, name, text, target, label, media) in enumerate(features)
     )
     search = """curl https://ai.example.com/v1/search \\
   -H "Authorization: Bearer $TOLLARCH_API_KEY" \\
@@ -733,6 +719,8 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
   <meta property="og:description" content="{esc(intro)}">
   <meta property="og:url" content="{urls[lang]}">
   <meta property="og:image" content="{SITE}media/og-card{tr('-zh', '')}.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="{esc(title)}">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{application}</script>
@@ -740,46 +728,77 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
   <link rel="describedby" href="llms.txt">
   <link rel="icon" type="image/svg+xml" href="{BRAND_SVG}">
   <link rel="stylesheet" href="{root}assets/landing.css">
+  <link rel="preload" href="{root}assets/arch.webp" as="image">
 </head>
-<body>
+<body class="home">
 {header_html(lang, root_prefix=root, alt_href=alt, is_landing=True)}
 <main class="landing-main">
   <section class="hero">
-    <h1>{tr('团队共用的自托管 AI&nbsp;网关', 'A self-hosted AI gateway for your organization')}</h1>
-    <p>{esc(intro)}</p>
-    <div class="actions">
-      <a class="btn btn-primary" href="#demo">{tr('在线体验', 'Try online')}</a>
-      <a class="btn btn-secondary" href="#first-request">{tr('发出第一条请求', 'First request')}</a>
-      <a class="btn btn-secondary" href="site-docs/install.html">{tr('安装指南', 'Install guide')}</a>
+    <div class="pitch">
+      <div class="hero-copy">
+        <a class="release" href="{GITHUB}/releases/tag/{LOCAL_VERSION}">{LOCAL_VERSION} · {tr('候选版', 'Release candidate')}</a>
+        <h1>{tr('团队共用的<br><span>自托管 AI 网关</span>', 'One AI gateway<br><span>for your team.</span>')}</h1>
+        <p>{esc(intro)}</p>
+        <div class="demo-start">
+          <a class="btn btn-primary" id="try" href="{DEMO}">{tr('在线体验', 'Try online')}</a>
+          <a class="btn btn-secondary tour-link" href="#why-tollarch">{tr('控制台预览', 'Explore features')}</a>
+          <a class="btn btn-secondary install-link" href="#docker">{tr('本机部署', 'Run locally')}</a>
+          <p>{tr('共享演示，请勿输入真实密钥。<br>若遇 502，请等一分钟再刷新。', 'Shared demo. Never enter real keys. <br>On a 502, retry in a minute.')} <a href="#demo">{tr('体验指引', 'Demo guide')}</a></p>
+        </div>
+      </div>
+      <div class="arch" aria-hidden="true"></div>
     </div>
-    <p class="note" id="docker">{tr(f'一行命令启动 {LOCAL_VERSION}，仅限本机全新安装。需 Docker Engine 28+，Windows 用 cmd 或 PowerShell 7+。', f'Start {LOCAL_VERSION} with local Docker Engine 28+ (cmd or PowerShell 7+ on Windows). New installations only.')} {tr('已有数据或需要公司单点登录？请先看', 'Existing data or company sign-in? Start with the ')}<a href="site-docs/install.html">{tr('安装指南', 'install guide')}</a></p>
-    <pre><code>{esc(RUN_LOCAL)}</code></pre>
-    <p class="note">{tr('打开', 'Open')} <a href="http://localhost:8080/setup">localhost:8080/setup</a>{tr('，输入终端最后一行的口令，创建管理员，立即备份密钥。数据保留在本机。', ', enter the private code on the last line, create an admin and back up your key. Data stays in local volumes.')}</p>
-    <p class="note"><a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到邀请？接入客户端', 'Joining a team? Set up your client')}</a></p>
-    {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
-             tr("管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。", "The administrator's overview. All pictures on this page show the demo, with invented people and simulated providers."),
-             phone="landing-overview-phone", lazy=False)}
+    <details id="install-guide">
+      <summary>{tr('在电脑上部署，保留数据', 'Install on a computer and keep your data')}</summary>
+      <div id="docker">
+        <div class="terminal-head">
+          <h2>{tr('一行命令启动', 'One command')}</h2>
+          <span>Docker Engine 28+</span>
+        </div>
+        <p>{tr('仅限本机全新安装。Windows 用 cmd 或 PowerShell 7+。已有数据或需要单点登录？请先看', 'New installs only. On Windows use cmd or PowerShell 7+. For upgrades or SSO, see the ')}<a href="site-docs/install.html">{tr('安装指南', 'install guide')}</a></p>
+        <pre><code>{esc(RUN_LOCAL)}</code></pre>
+        <p>{tr('打开', 'Open')} <a href="http://localhost:8080/setup">localhost:8080/setup</a>{tr('，输入初始化口令。', ' and enter the private code on the last line.')}</p>
+        <details id="first-request">
+          <summary>{tr('接下来，发出第一条请求', 'Next, send your first request')}</summary>
+          <ol>
+            <li>{tr('创建管理员，立即下载仅提供一次的密钥备份，安全保存在另一台设备上。', 'Create an admin and save the one-time key backup securely off this computer.')}</li>
+            <li>{tr('在「供应商 → 添加供应商 → API 接入」填入 API 密钥，核对地址，点「读取模型」或手填模型 ID。核对价格和权限，再点「保存并测试」。测试和调用都可能收费。', 'In <strong>Providers → Add provider → API access</strong>, enter your API key and check the destination. Choose <strong>Fetch models</strong> or enter a model ID. Check pricing and access before <strong>Save and test</strong>. Tests and requests may cost money.')}</li>
+            <li>{tr('在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，到「我的用量」核对请求 ID 和费用。', 'Open the model in <strong>Models &amp; limits</strong> and choose <strong>Try model → Send</strong>. Check the request ID and cost in <strong>My usage</strong>.')}</li>
+          </ol>
+          <p id="ai-deploy"><a href="site-docs/connect-provider.html#{tr('手动录入与模型授权', 'enter-a-key-manually-and-grant-access')}">{tr('接入供应商', 'Connect a provider')}</a> · <a href="site-docs/install.html#{tr('可选的-ai-部署提示词', 'optional-ai-deployment-prompt')}">{tr('用 AI 助手部署', 'Deploy with an AI assistant')}</a> · <a href="site-docs/install.html#{tr('高级安装', 'advanced-installation')}">{tr('高级安装', 'Advanced installation')}</a></p>
+        </details>
+      </div>
+    </details>
   </section>
   <section class="section-block" id="why-tollarch">
-    <div class="section-head"><h2>{tr('主要功能', 'What it does')}</h2></div>
+    <div class="section-head">
+      <h2>{tr('团队如何使用 Tollarch？', 'Explore the console')}</h2>
+      <p>{tr('以下截图来自共享演示，成员和供应商均为模拟。', 'Screenshots use fictional people and simulated providers.')}</p>
+    </div>
+    <div class="tour" role="group" aria-label="{tr('选择功能', 'Choose a feature')}">
 {feature_rows}
-    <div class="pair">
-      <section>
-        <h3>{tr('继续用现有客户端', 'Keep the tools people already use')}</h3>
-        <p>{tr('网关提供下载时，可从「命令行工具」安装 <code>tollarch</code> 并登录。一条命令可配置 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和 SDK 都有配置示例可复制。', 'If your gateway offers CLI downloads, install <code>tollarch</code> from the <strong>Command line</strong> page and sign in. Then one command sets up Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI or DeepSeek Harness. Cursor, Cherry Studio and the SDKs get a configuration to copy.')}</p>
-        <pre><code>tollarch setup codex</code></pre>
-        <a href="site-docs/providers-and-clients.html">{tr('支持的客户端', 'Supported clients')}</a>
-      </section>
-      <section>
-        <h3>{tr('用同一把密钥联网搜索', 'Search the web with the same key')}</h3>
-        <p>{tr('管理员先配置搜索供应商，再给分组授权。搜索也受花费上限约束。远程 MCP 服务器仍处于实验阶段，默认关闭。', 'An administrator connects a search provider and grants search to a group. Spending limits apply here too. Remote MCP servers are experimental and off by default.')}</p>
-        <pre><code>{esc(search)}</code></pre>
-      </section>
     </div>
   </section>
-  <section class="section-block" id="one-call">
-    <div class="section-head"><h2>{tr('Bob 和管理员各能看到什么？', 'One call, seen from both sides')}</h2>
-    <p>{tr('Bob 用 curl 发了一条消息。首选供应商返回 429 后，Tollarch 切换到了备用供应商。Bob 正常收到了回答。', 'Bob sends a message with curl. The first provider answers 429, Tollarch tries the backup and Bob gets an answer.')}</p></div>
+  <section class="section-block guides">
+    <div class="section-head"><h2>{tr('动手试试', 'Try it yourself')}</h2></div>
+    <details id="demo">
+      <summary>{tr('在线演示怎么玩？', 'What can I try in the online demo?')}</summary>
+      <p>{tr('点击<a href="#try">页首的「在线体验」</a>，无需注册或密钥。所有人都能看到修改，数据会定期重置。', 'Choose <a href="#try">Try online at the top</a>. No account or key required. Visitors share changes and the data resets regularly.')}</p>
+      <ol>
+        <li>{tr('选择成员 <strong>Bob</strong>，打开「我的用量」，点开一条请求，复制请求 ID。', 'Choose <strong>Bob</strong>, a member. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
+        <li>{tr('用隐私窗口再次打开演示，选择管理员 <strong>Alice</strong>。在「请求记录」里搜索这个 ID。', 'In a private window, open the demo as <strong>Alice</strong>, the administrator. Search for the same ID in <strong>Request records</strong>.')}</li>
+      </ol>
+      <a href="#one-call">{tr('对比两人的截图', 'Compare the screenshots')}</a>
+    </details>
+    <details id="quickstart">
+      <summary>{tr('如何运行用完即清空的临时演示？', 'How do I run a temporary local demo?')}</summary>
+      <p>{tr('使用 Docker Engine 28+，先腾出 8080 端口。只用虚构数据，不需要 API 密钥。', 'Use Docker Engine 28+ and free port 8080 first. Fictional data only. No API key required.')}</p>
+      <pre><code>{esc(RUN_DEMO)}</code></pre>
+      <p>{tr('打开', 'Open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按<a href="#demo">体验指引</a>操作。仅限本机访问，停止容器后演示数据清空。', ' and follow the <a href="#demo">demo guide</a>. Keep it local. Stopping the container clears the data.')}</p>
+    </details>
+    <details id="one-call">
+      <summary>{tr('供应商限流时，网关如何切换？', 'What happens if a provider rate-limits a request?')}</summary>
+    <p>{tr('Bob 用 curl 发了一条消息。首选供应商返回 429 后，Tollarch 切换到了备用供应商。Bob 正常收到了回答。', 'Bob sends a message with curl. The first provider answers 429, Tollarch tries the backup and Bob gets an answer.')}</p>
     <div class="pair">
       <section>
         <pre><code>{esc(call)}</code></pre>
@@ -811,9 +830,25 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
 claude -p "Hello"</code></pre>
       </section>
     </div>
-  </section>
-  <section class="section-block" id="trade-offs">
-    <div class="section-head"><h2>{tr('设计取舍', 'Design trade-offs')}</h2></div>
+    </details>
+    <details id="clients">
+      <summary>{tr('如何配置客户端和联网搜索？', 'How do I connect a client or use web search?')}</summary>
+    <div class="pair">
+      <section>
+        <h3>{tr('继续用现有客户端', 'Keep the tools people already use')}</h3>
+        <p>{tr('网关提供下载时，可从「命令行工具」安装 <code>tollarch</code> 并登录。一条命令可配置 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和 SDK 都有配置示例可复制。', 'If your gateway offers CLI downloads, install <code>tollarch</code> from the <strong>Command line</strong> page and sign in. Then one command sets up Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI or DeepSeek Harness. Cursor, Cherry Studio and the SDKs get a configuration to copy.')}</p>
+        <pre><code>tollarch setup codex</code></pre>
+        <a href="site-docs/providers-and-clients.html">{tr('支持的客户端', 'Supported clients')}</a>
+      </section>
+      <section>
+        <h3>{tr('用同一把密钥联网搜索', 'Search the web with the same key')}</h3>
+        <p>{tr('管理员先配置搜索供应商，再给分组授权。搜索也受花费上限约束。远程 MCP 服务器仍处于实验阶段，默认关闭。', 'An administrator connects a search provider and grants search to a group. Spending limits apply here too. Remote MCP servers are experimental and off by default.')}</p>
+        <pre><code>{esc(search)}</code></pre>
+      </section>
+    </div>
+    </details>
+    <details id="trade-offs">
+      <summary>{tr('自托管需要考虑哪些取舍？', 'What should I know before self-hosting?')}</summary>
     <table class="trade-offs">
       <thead><tr><th scope="col">{tr('做法', 'The choice')}</th><th scope="col">{tr('好处', 'What you get')}</th><th scope="col">{tr('代价', 'What it costs you')}</th></tr></thead>
       <tbody>
@@ -823,47 +858,56 @@ claude -p "Hello"</code></pre>
     <h2 class="sub-head">{tr('Tollarch 不做什么', 'What Tollarch does not do')}</h2>
     <div class="left-out">{left_out_items}</div>
     <p class="note">{tr('还在比较几款网关？', 'Still comparing gateways?')} <a href="site-docs/comparison.html">{tr('怎么选网关', 'How to choose a gateway')}</a></p>
-  </section>
-  <section class="section-block" id="demo">
-    <div class="section-head"><h2>{tr('在线演示', 'The hosted demo')}</h2>
-    <p>{tr('演示使用示例数据，团队成员是虚构的，供应商由程序模拟。无需注册或提供 API 密钥，也不收费。', 'An invented team with sample data and simulated providers. No sign-up, no API key, nothing to pay.')}</p></div>
-    <div class="demo">
-      <ol>
-        <li>{tr('在登录页选择成员 <strong>Bob</strong>，无需密码。打开「我的用量」，点开一条请求，复制请求 ID。', 'On the sign-in page choose <strong>Bob</strong>, a member. There is no password. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
-        <li>{tr('用隐私窗口打开演示，选择管理员 <strong>Alice</strong>。在「请求记录」里搜索刚才的 ID，对比两人看到的内容。', 'Open the demo again in a private window and choose <strong>Alice</strong>, the administrator. Search for the ID in <strong>Request records</strong> and compare the two views.')}</li>
-        <li>{tr('打开「成员与预算」→「分组与上限」，查看各组可用的模型和共用额度。', 'Open <strong>Members</strong> → <strong>Groups &amp; limits</strong> to see which models a group can use and how much its members can spend together.')}</li>
-      </ol>
-      <div class="demo-start">
-        <p><strong>{tr('首次打开可能报错。', 'The first visit may show an error.')}</strong> {tr('演示闲置后会休眠，唤醒可能需要一分钟。如果看到 502，请稍后刷新。仍无法打开时，可<a href="#quickstart">在本机运行演示</a>。', 'The demo sleeps when nobody uses it and may take a minute to wake. Until then you may see a 502 page. Wait a moment, then reload. If it stays down, <a href="#quickstart">run it locally</a>.')}</p>
-        <a class="btn btn-primary" href="{DEMO}">{tr('打开在线演示', 'Open the hosted demo')}</a>
-        <p class="note">{tr('所有访客共用演示数据。每次唤醒后，数据都会重置。请勿输入真实密钥。', 'All visitors share the same data. It starts fresh each time the demo wakes. Never enter a real key.')}</p>
-      </div>
-    </div>
-  </section>
-  <section class="section-block" id="quickstart">
-    <div class="section-head"><h2>{tr('在本机运行演示', 'Run the demo on your computer')}</h2>
-    <p>{tr('使用 Docker Engine 28 或更高版本。以下命令拉取预览镜像并启动演示，只用虚构数据，无需 API 密钥。', 'Use Docker Engine 28 or newer to pull the preview and start the demo. Use fictional data only. No API key needed.')}</p></div>
-    <pre><code>{esc(RUN_DEMO)}</code></pre>
-    <p>{tr('启动后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
-  </section>
-  <section class="section-block" id="first-request">
-    <div class="section-head"><h2>{tr('发出第一条请求', 'Make your first request')}</h2>
-    <p>{tr('请在自己的实例中操作。若还没启动，腾出 8080 端口后运行<a href="#docker">首页命令</a>。请勿在共享演示中输入真实密钥。', 'Use your own instance. To start one, free port 8080 and run the <a href="#docker">command above</a>. Keep real keys out of the shared demo.')}</p></div>
-    <ol>
-      <li>{tr('打开', 'Open')} <a href="http://localhost:8080/setup">localhost:8080/setup</a>{tr('，输入终端里的初始化口令，创建管理员，立即下载并妥善保存密钥备份。', ', enter the private code from your terminal, create an admin and store the one-time key backup safely off this computer.')}</li>
-      <li>{tr('在「供应商 → 添加供应商 → API 接入」填入 API 密钥，核对地址，点「读取模型」或手填模型 ID。选一个模型，核对价格和权限，点「保存并测试」。测试和调用都可能收费。', 'Enter an API key under <strong>Providers → Add provider → API access</strong>. Check the destination and choose <strong>Fetch models</strong> or enter a model ID. Select a model, check pricing and access, then <strong>Save and test</strong>. Tests and requests may cost money.')}</li>
-      <li>{tr('在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，到「我的用量」核对请求 ID 和费用。', 'Open the model in <strong>Models &amp; limits</strong> and choose <strong>Try model → Send</strong>. After the reply, check the request ID and cost in <strong>My usage</strong>.')}</li>
-    </ol>
-    <p class="note" id="ai-deploy"><a href="site-docs/connect-provider.html#{tr('手动录入与模型授权', 'enter-a-key-manually-and-grant-access')}">{tr('接入供应商', 'Connect a provider')}</a> · <a href="site-docs/install.html#{tr('可选的-ai-部署提示词', 'optional-ai-deployment-prompt')}">{tr('用 AI 助手部署', 'Deploy with an AI assistant')}</a> · <a href="site-docs/install.html#{tr('高级安装', 'advanced-installation')}">{tr('高级安装', 'Advanced installation')}</a></p>
+    </details>
   </section>
   <section id="docs" class="section-block">
-    <div class="section-head"><h2>{tr('你要做什么？', 'What do you need to do?')}</h2></div>
+    <div class="section-head"><h2>{tr('常用文档', 'Guides')}</h2>
+      <p><a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？配置你的客户端', 'Joining a team? Set up your client')}</a></p>
+    </div>
     <div class="docs-cards">{cards}</div>
+    <details class="more-guides"><summary>{tr('更多文档', 'More guides')}</summary>
     <nav class="more-docs" aria-label="{tr('更多文档', 'More guides')}">{more}</nav>
+    </details>
   </section>
 </main>
 {footer_html(lang, root_prefix=root, is_landing=True)}
 {INTERACTIVE_SCRIPT}
+<script>
+// Keep one copy of the command. On phones the console comes before setup.
+const install = document.getElementById('install-guide');
+const phone = window.matchMedia('(max-width: 760px)');
+function placeInstall() {{
+  if (phone.matches) {{
+    document.getElementById('quickstart').before(install);
+    install.open = !!install.querySelector(':target') || install.matches(':target');
+  }} else {{
+    document.querySelector('.hero').append(install);
+    install.open = true;
+  }}
+}}
+placeInstall();
+phone.addEventListener('change', placeInstall);
+
+function revealGuide() {{
+  const target = document.querySelector(':target');
+  if (!target) return;
+  let opened = false;
+  for (let node = target; node; node = node.parentElement) {{
+    if (node.tagName === 'DETAILS' && !node.open) {{
+      node.open = true;
+      opened = true;
+    }}
+  }}
+  if (opened) target.scrollIntoView();
+}}
+revealGuide();
+window.addEventListener('hashchange', revealGuide);
+document.querySelectorAll('.home a[href^="#"]').forEach(link => {{
+  link.addEventListener('click', () => {{
+    if (link.hash === location.hash) revealGuide();
+  }});
+}});
+</script>
 </body>
 </html>
 """

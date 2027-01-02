@@ -337,6 +337,28 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                     _, found, section = section.partition(step)
                     self.assertTrue(found, f"Missing or out of order: {step}")
 
+    def test_mobile_start_order(self):
+        for locale in ("", "zh/"):
+            with self.subTest(locale=locale):
+                home = (DOCS / locale / "index.html").read_text(encoding="utf-8")
+                hero = home.split('<section class="hero">')[1].split("</section>", 1)[0]
+                self.assertIn('href="https://tollarch-demo.onrender.com"', hero)
+                self.assertIn("502", hero)
+                self.assertIn('class="btn btn-secondary tour-link" href="#why-tollarch"', hero)
+                self.assertIn('<details id="install-guide">', hero)
+                self.assertNotIn('<details id="install-guide" open', hero)
+                self.assertLess(hero.index("onrender.com"), hero.index('id="docker"'))
+                self.assertLess(hero.index("setup-token"), hero.index('href="http://localhost:8080/setup"'))
+                self.assertLess(home.index('id="first-request"'), home.index('id="why-tollarch"'))
+                for target in ('one-call', 'trade-offs', 'demo', 'quickstart'):
+                    self.assertIn(f'<details id="{target}">', home)
+                page = Page(DOCS / locale / "index.html")
+                self.assertEqual(len(page.ids), len(set(page.ids)))
+                for link in re.findall(r'href="#([^"]+)"', home):
+                    self.assertIn(link, page.ids)
+                self.assertIn('assets/arch.webp', home)
+                self.assertLess((DOCS / "assets/arch.webp").stat().st_size, 240_000)
+
     def test_landing_pictures_and_demo_warning(self):
         for language, suffix in (("", "en"), ("zh/", "zh")):
             with self.subTest(language=language):

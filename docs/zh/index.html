@@ -47,15 +47,17 @@
 })();
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tollarch｜管理团队模型权限的开源自托管 AI 网关</title>
-  <meta name="description" content="每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Tollarch 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。">
-  <meta property="og:title" content="Tollarch｜管理团队模型权限的开源自托管 AI 网关">
-  <meta property="og:description" content="每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Tollarch 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。">
+  <title>Tollarch｜团队共用的开源自托管 AI 网关</title>
+  <meta name="description" content="给每位成员和服务账号独立密钥。按组开放模型、控制预算，用请求 ID 核对每笔费用。">
+  <meta property="og:title" content="Tollarch｜团队共用的开源自托管 AI 网关">
+  <meta property="og:description" content="给每位成员和服务账号独立密钥。按组开放模型、控制预算，用请求 ID 核对每笔费用。">
   <meta property="og:url" content="https://tollarch.itseric.dev/zh/">
   <meta property="og:image" content="https://tollarch.itseric.dev/media/og-card-zh.png">
-  <meta property="og:image:alt" content="Tollarch｜管理团队模型权限的开源自托管 AI 网关">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Tollarch｜团队共用的开源自托管 AI 网关">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tollarch", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows, Docker, Kubernetes", "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": "https://tollarch.itseric.dev/zh/", "sameAs": "https://github.com/caoergou/tollarch", "inLanguage": "zh-CN", "description": "每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Tollarch 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tollarch", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows, Docker, Kubernetes", "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": "https://tollarch.itseric.dev/zh/", "sameAs": "https://github.com/caoergou/tollarch", "inLanguage": "zh-CN", "description": "给每位成员和服务账号独立密钥。按组开放模型、控制预算，用请求 ID 核对每笔费用。"}</script>
   <link rel="canonical" href="https://tollarch.itseric.dev/zh/">
   <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
   <link rel="alternate" hreflang="en" href="https://tollarch.itseric.dev/">
@@ -63,14 +65,15 @@
   <link rel="describedby" href="llms.txt">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
+  <link rel="preload" href="../assets/arch.webp" as="image">
 </head>
-<body>
+<body class="home">
   <header class="site-header">
     <div class="bar bar-landing">
       <a class="mark" href="../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
-        <a class="wide-nav" href="../zh/index.html#quickstart">快速开始</a>
-        <a class="wide-nav" href="../zh/index.html#why-tollarch">主要功能</a>
+        <a class="wide-nav" href="#docker">快速开始</a>
+        <a class="wide-nav" href="#why-tollarch">主要功能</a>
         <a href="#docs">文档</a>
         <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../index.html" hreflang="en" lang="en">English</a>
@@ -79,52 +82,78 @@
   </header>
 <main class="landing-main">
   <section class="hero">
-    <h1>团队共用的自托管 AI&nbsp;网关</h1>
-    <p>每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Tollarch 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。</p>
-    <div class="actions">
-      <a class="btn btn-primary" href="#demo">在线体验</a>
-      <a class="btn btn-secondary" href="#first-request">发出第一条请求</a>
-      <a class="btn btn-secondary" href="site-docs/install.html">安装指南</a>
+    <div class="pitch">
+      <div class="hero-copy">
+        <a class="release" href="https://github.com/caoergou/tollarch/releases/tag/v0.1.0-rc.1">v0.1.0-rc.1 · 候选版</a>
+        <h1>团队共用的<br><span>自托管 AI 网关</span></h1>
+        <p>给每位成员和服务账号独立密钥。按组开放模型、控制预算，用请求 ID 核对每笔费用。</p>
+        <div class="demo-start">
+          <a class="btn btn-primary" id="try" href="https://tollarch-demo.onrender.com">在线体验</a>
+          <a class="btn btn-secondary tour-link" href="#why-tollarch">控制台预览</a>
+          <a class="btn btn-secondary install-link" href="#docker">本机部署</a>
+          <p>共享演示，请勿输入真实密钥。<br>若遇 502，请等一分钟再刷新。 <a href="#demo">体验指引</a></p>
+        </div>
+      </div>
+      <div class="arch" aria-hidden="true"></div>
     </div>
-    <p class="note" id="docker">一行命令启动 v0.1.0-rc.1，仅限本机全新安装。需 Docker Engine 28+，Windows 用 cmd 或 PowerShell 7+。 已有数据或需要公司单点登录？请先看<a href="site-docs/install.html">安装指南</a></p>
-    <pre><code>docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 &amp;&amp; docker exec tollarch tollarch-server setup-token</code></pre>
-    <p class="note">打开 <a href="http://localhost:8080/setup">localhost:8080/setup</a>，输入终端最后一行的口令，创建管理员，立即备份密钥。数据保留在本机。</p>
-    <p class="note"><a href="site-docs/member-setup.html#在门户中操作">收到邀请？接入客户端</a></p>
-    <figure class="shot"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="195" height="380"><img src="../media/console-overview-zh.png" width="640" height="400" alt="管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费"></picture><figcaption>管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。</figcaption></figure>
+    <details id="install-guide">
+      <summary>在电脑上部署，保留数据</summary>
+      <div id="docker">
+        <div class="terminal-head">
+          <h2>一行命令启动</h2>
+          <span>Docker Engine 28+</span>
+        </div>
+        <p>仅限本机全新安装。Windows 用 cmd 或 PowerShell 7+。已有数据或需要单点登录？请先看<a href="site-docs/install.html">安装指南</a></p>
+        <pre><code>docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 &amp;&amp; docker exec tollarch tollarch-server setup-token</code></pre>
+        <p>打开 <a href="http://localhost:8080/setup">localhost:8080/setup</a>，输入初始化口令。</p>
+        <details id="first-request">
+          <summary>接下来，发出第一条请求</summary>
+          <ol>
+            <li>创建管理员，立即下载仅提供一次的密钥备份，安全保存在另一台设备上。</li>
+            <li>在「供应商 → 添加供应商 → API 接入」填入 API 密钥，核对地址，点「读取模型」或手填模型 ID。核对价格和权限，再点「保存并测试」。测试和调用都可能收费。</li>
+            <li>在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，到「我的用量」核对请求 ID 和费用。</li>
+          </ol>
+          <p id="ai-deploy"><a href="site-docs/connect-provider.html#手动录入与模型授权">接入供应商</a> · <a href="site-docs/install.html#可选的-ai-部署提示词">用 AI 助手部署</a> · <a href="site-docs/install.html#高级安装">高级安装</a></p>
+        </details>
+      </div>
+    </details>
   </section>
   <section class="section-block" id="why-tollarch">
-    <div class="section-head"><h2>主要功能</h2></div>
-<section class="feature"><div><h3>每家供应商只需接入一次</h3><p>粘贴 API 密钥，选择向哪些分组开放模型，再运行测试。供应商密钥留在网关里，无需分发。</p><p>OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼和火山方舟等都有预设。你也可以接入自己的 OpenAI 兼容接口。</p><p>同一个模型可以再配一家备用供应商。下例中，首选供应商返回 429，Tollarch 切换到了备用供应商。</p><a href="site-docs/providers-and-clients.html">支持的供应商</a></div><figure class="shot"><picture><img src="../media/landing-provider-zh.png" width="215" height="475" loading="lazy" alt="添加供应商时可填写 API 密钥，选择向哪些分组开放模型"></picture><figcaption>「添加供应商」表单</figcaption></figure></section>
-<section class="feature"><div><h3>按分组开放模型</h3><p>同事用个人密钥。定时任务或 Agent 用服务账号，每个账号都要指定负责人。撤销一把密钥不影响其他人。</p><p>截图中，Data 组每月共用 7 美元额度，本月已用 98%。</p><a href="site-docs/member-setup.html">为同事和服务账号授权</a></div><figure class="shot"><picture><img src="../media/landing-groups-zh.png" width="215" height="475" loading="lazy" alt="两个分组的可用模型和花费上限。Data 组的共用额度即将用完"></picture><figcaption>各组的可用模型和花费上限。「GPT 2」表示可用两个 GPT 模型。</figcaption></figure></section>
-<section class="feature"><div><h3>发送请求前先检查额度</h3><p>可以给个人设花费上限，也可以让全组共用额度。Tollarch 先估算费用并预留额度。剩余额度不够预留时，网关会拦下请求。</p><p>Carol 每天的上限是 $5.00，当天已花 $4.56。这次请求需预留 $2.08。这条请求未发给供应商，没有产生费用。</p><a href="site-docs/limits-and-billing.html">设置花费上限</a></div><figure class="shot"><picture><img src="../media/landing-refused-zh.png" width="215" height="475" loading="lazy" alt="Carol 当天的上限为 5 美元，已花 4.56 美元。本次需预留 2.08 美元，请求未发给供应商"></picture><figcaption>管理员看到的请求记录</figcaption></figure></section>
-<section class="feature"><div><h3>用请求 ID 查拒绝原因</h3><p>这次请求被拒绝后，Carol 的客户端收到了错误码、上限重置时间和请求 ID。她只需把 ID 发给管理员，无需转发对话或密钥。</p><p>管理员在「请求记录」里搜索这个 ID，就能查到发送人、密钥名称和客户端。记录还列出当时的上限、已花金额和本次需预留的金额。</p><a href="site-docs/inspect-request.html">排查一条请求</a></div><figure class="shot-code"><pre><samp>HTTP/1.1 402 Payment Required
-X-Tollarch-Request-Id: efc631a5216cc4b4
-
-{&quot;error&quot;: {
-  &quot;code&quot;: &quot;budget_exhausted&quot;,
-  &quot;limit_source&quot;: &quot;person.day&quot;,
-  &quot;resets_at&quot;: &quot;2026-12-16T00:00:00Z&quot;,
-  &quot;request_id&quot;: &quot;efc631a5216cc4b4&quot;, …}}</samp></pre><figcaption>Carol 收到的错误响应（节选）</figcaption></figure></section>
-    <div class="pair">
-      <section>
-        <h3>继续用现有客户端</h3>
-        <p>网关提供下载时，可从「命令行工具」安装 <code>tollarch</code> 并登录。一条命令可配置 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和 SDK 都有配置示例可复制。</p>
-        <pre><code>tollarch setup codex</code></pre>
-        <a href="site-docs/providers-and-clients.html">支持的客户端</a>
-      </section>
-      <section>
-        <h3>用同一把密钥联网搜索</h3>
-        <p>管理员先配置搜索供应商，再给分组授权。搜索也受花费上限约束。远程 MCP 服务器仍处于实验阶段，默认关闭。</p>
-        <pre><code>curl https://ai.example.com/v1/search \
-  -H &quot;Authorization: Bearer $TOLLARCH_API_KEY&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  -d &#x27;{&quot;query&quot;: &quot;sqlite wal mode&quot;}&#x27;</code></pre>
-      </section>
+    <div class="section-head">
+      <h2>团队如何使用 Tollarch？</h2>
+      <p>以下截图来自共享演示，成员和供应商均为模拟。</p>
+    </div>
+    <div class="tour" role="group" aria-label="选择功能">
+      <input type="radio" name="tour" id="show-access" checked><label for="show-access">权限</label>
+      <div class="feature"><div><h3>谁可以用哪些模型？</h3><p>Data 组可以用 3 个模型，Engineering 组可以用 9 个。成员和服务账号各用自己的密钥，可以单独撤销。</p><a href="site-docs/member-setup.html">为同事和服务账号授权</a></div><figure class="shot"><a href="../media/landing-groups-zh.png"><picture><img src="../media/landing-groups-zh.png" width="215" height="475" loading="lazy" alt="Data 组与 Engineering 组的可用模型和额度"></picture></a><figcaption>分组与上限 · 点图查看原图</figcaption></figure></div>
+      <input type="radio" name="tour" id="show-limits"><label for="show-limits">预算</label>
+      <div class="feature"><div><h3>超出上限，请求会发出去吗？</h3><p>Carol 每天可用 $5.00，已花 $4.56。这次需要预留 $2.08，余额不足。网关在发送前拦下了这笔请求，未产生费用。</p><a href="site-docs/limits-and-billing.html">设置花费上限</a></div><figure class="shot"><a href="../media/landing-refused-zh.png"><picture><img src="../media/landing-refused-zh.png" width="215" height="475" loading="lazy" alt="Carol 的请求因超出每日上限被拦下，未计费"></picture></a><figcaption>拒绝原因与计费状态 · 点图查看原图</figcaption></figure></div>
+      <input type="radio" name="tour" id="show-usage"><label for="show-usage">用量</label>
+      <div class="feature"><div><h3>团队花了多少？</h3><p>按天查看模型花费、请求量和失败率。无法确认的费用会单独标注，核对账单时可以追到具体请求。</p><a href="site-docs/inspect-request.html">排查一条请求</a></div><figure class="shot"><a href="../media/console-overview-zh.png"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="195" height="380"><img src="../media/console-overview-zh.png" width="640" height="400" loading="lazy" alt="管理员概览中的本月花费和各模型每日花费"></picture></a><figcaption>管理员概览 · 点图查看原图</figcaption></figure></div>
+      <input type="radio" name="tour" id="show-providers"><label for="show-providers">接入</label>
+      <div class="feature"><div><h3>供应商密钥留在网关</h3><p>选定供应商，填入密钥，核对地址后读取模型。成员用自己的网关密钥，继续使用 Claude Code、Codex 等客户端。</p><a href="site-docs/providers-and-clients.html">供应商与客户端</a></div><figure class="shot"><a href="../media/landing-provider-zh.png"><picture><img src="../media/landing-provider-zh.png" width="215" height="475" loading="lazy" alt="添加供应商并选择模型"></picture></a><figcaption>添加供应商 · 点图查看原图</figcaption></figure></div>
     </div>
   </section>
-  <section class="section-block" id="one-call">
-    <div class="section-head"><h2>Bob 和管理员各能看到什么？</h2>
-    <p>Bob 用 curl 发了一条消息。首选供应商返回 429 后，Tollarch 切换到了备用供应商。Bob 正常收到了回答。</p></div>
+  <section class="section-block guides">
+    <div class="section-head"><h2>动手试试</h2></div>
+    <details id="demo">
+      <summary>在线演示怎么玩？</summary>
+      <p>点击<a href="#try">页首的「在线体验」</a>，无需注册或密钥。所有人都能看到修改，数据会定期重置。</p>
+      <ol>
+        <li>选择成员 <strong>Bob</strong>，打开「我的用量」，点开一条请求，复制请求 ID。</li>
+        <li>用隐私窗口再次打开演示，选择管理员 <strong>Alice</strong>。在「请求记录」里搜索这个 ID。</li>
+      </ol>
+      <a href="#one-call">对比两人的截图</a>
+    </details>
+    <details id="quickstart">
+      <summary>如何运行用完即清空的临时演示？</summary>
+      <p>使用 Docker Engine 28+，先腾出 8080 端口。只用虚构数据，不需要 API 密钥。</p>
+      <pre><code>docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo</code></pre>
+      <p>打开 <a href="http://localhost:8080/auth/login">localhost:8080</a>，按<a href="#demo">体验指引</a>操作。仅限本机访问，停止容器后演示数据清空。</p>
+    </details>
+    <details id="one-call">
+      <summary>供应商限流时，网关如何切换？</summary>
+    <p>Bob 用 curl 发了一条消息。首选供应商返回 429 后，Tollarch 切换到了备用供应商。Bob 正常收到了回答。</p>
     <div class="pair">
       <section>
         <pre><code>curl -i http://localhost:8080/v1/chat/completions \
@@ -144,11 +173,11 @@ X-Tollarch-Request-Id: 8f72723272d184bb</samp></pre>
     <div class="pair views">
       <section>
         <h3>Bob 看到的结果</h3>
-        <figure class="shot"><picture><img src="../media/landing-member-zh.png" width="219" height="660" loading="lazy" alt="Bob 的请求成功，费用为 0.000398 美元。网关共调用供应商 2 次，底部显示请求 ID"></picture><figcaption>Bob 能看到请求结果、费用和供应商调用次数。他可以把请求 ID 发给管理员。</figcaption></figure>
+        <figure class="shot"><a href="../media/landing-member-zh.png"><picture><img src="../media/landing-member-zh.png" width="219" height="660" loading="lazy" alt="Bob 的请求成功，费用为 0.000398 美元。网关共调用供应商 2 次，底部显示请求 ID"></picture></a><figcaption>Bob 能看到请求结果、费用和供应商调用次数。他可以把请求 ID 发给管理员。 · 点图查看原图</figcaption></figure>
       </section>
       <section>
         <h3>管理员查到的详情</h3>
-        <figure class="shot"><picture><img src="../media/landing-admin-zh.png" width="219" height="660" loading="lazy" alt="Demo Anthropic 返回 429，Demo OpenAI 返回 200。记录中还有报错原文和费用明细"></picture><figcaption>用同一个请求 ID，管理员能查到两家供应商的名称、响应状态和报错原文。完整记录里还有发送人、密钥名称和客户端。</figcaption></figure>
+        <figure class="shot"><a href="../media/landing-admin-zh.png"><picture><img src="../media/landing-admin-zh.png" width="219" height="660" loading="lazy" alt="Demo Anthropic 返回 429，Demo OpenAI 返回 200。记录中还有报错原文和费用明细"></picture></a><figcaption>用同一个请求 ID，管理员能查到两家供应商的名称、响应状态和报错原文。完整记录里还有发送人、密钥名称和客户端。 · 点图查看原图</figcaption></figure>
       </section>
     </div>
     <div class="pair">
@@ -161,9 +190,28 @@ X-Tollarch-Request-Id: 8f72723272d184bb</samp></pre>
 claude -p "Hello"</code></pre>
       </section>
     </div>
-  </section>
-  <section class="section-block" id="trade-offs">
-    <div class="section-head"><h2>设计取舍</h2></div>
+    </details>
+    <details id="clients">
+      <summary>如何配置客户端和联网搜索？</summary>
+    <div class="pair">
+      <section>
+        <h3>继续用现有客户端</h3>
+        <p>网关提供下载时，可从「命令行工具」安装 <code>tollarch</code> 并登录。一条命令可配置 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和 SDK 都有配置示例可复制。</p>
+        <pre><code>tollarch setup codex</code></pre>
+        <a href="site-docs/providers-and-clients.html">支持的客户端</a>
+      </section>
+      <section>
+        <h3>用同一把密钥联网搜索</h3>
+        <p>管理员先配置搜索供应商，再给分组授权。搜索也受花费上限约束。远程 MCP 服务器仍处于实验阶段，默认关闭。</p>
+        <pre><code>curl https://ai.example.com/v1/search \
+  -H &quot;Authorization: Bearer $TOLLARCH_API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;query&quot;: &quot;sqlite wal mode&quot;}&#x27;</code></pre>
+      </section>
+    </div>
+    </details>
+    <details id="trade-offs">
+      <summary>自托管需要考虑哪些取舍？</summary>
     <table class="trade-offs">
       <thead><tr><th scope="col">做法</th><th scope="col">好处</th><th scope="col">代价</th></tr></thead>
       <tbody>
@@ -179,47 +227,19 @@ claude -p "Hello"</code></pre>
 <section><h3>没有聊天界面</h3><p>成员继续使用自己的客户端。</p></section>
 <section><h3>不卖额度</h3><p>不支持充值、预付额度或兑换码，也不处理收款。</p></section></div>
     <p class="note">还在比较几款网关？ <a href="site-docs/comparison.html">怎么选网关</a></p>
-  </section>
-  <section class="section-block" id="demo">
-    <div class="section-head"><h2>在线演示</h2>
-    <p>演示使用示例数据，团队成员是虚构的，供应商由程序模拟。无需注册或提供 API 密钥，也不收费。</p></div>
-    <div class="demo">
-      <ol>
-        <li>在登录页选择成员 <strong>Bob</strong>，无需密码。打开「我的用量」，点开一条请求，复制请求 ID。</li>
-        <li>用隐私窗口打开演示，选择管理员 <strong>Alice</strong>。在「请求记录」里搜索刚才的 ID，对比两人看到的内容。</li>
-        <li>打开「成员与预算」→「分组与上限」，查看各组可用的模型和共用额度。</li>
-      </ol>
-      <div class="demo-start">
-        <p><strong>首次打开可能报错。</strong> 演示闲置后会休眠，唤醒可能需要一分钟。如果看到 502，请稍后刷新。仍无法打开时，可<a href="#quickstart">在本机运行演示</a>。</p>
-        <a class="btn btn-primary" href="https://tollarch-demo.onrender.com">打开在线演示</a>
-        <p class="note">所有访客共用演示数据。每次唤醒后，数据都会重置。请勿输入真实密钥。</p>
-      </div>
-    </div>
-  </section>
-  <section class="section-block" id="quickstart">
-    <div class="section-head"><h2>在本机运行演示</h2>
-    <p>使用 Docker Engine 28 或更高版本。以下命令拉取预览镜像并启动演示，只用虚构数据，无需 API 密钥。</p></div>
-    <pre><code>docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo</code></pre>
-    <p>启动后打开 <a href="http://localhost:8080/auth/login">localhost:8080</a>，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。</p>
-  </section>
-  <section class="section-block" id="first-request">
-    <div class="section-head"><h2>发出第一条请求</h2>
-    <p>请在自己的实例中操作。若还没启动，腾出 8080 端口后运行<a href="#docker">首页命令</a>。请勿在共享演示中输入真实密钥。</p></div>
-    <ol>
-      <li>打开 <a href="http://localhost:8080/setup">localhost:8080/setup</a>，输入终端里的初始化口令，创建管理员，立即下载并妥善保存密钥备份。</li>
-      <li>在「供应商 → 添加供应商 → API 接入」填入 API 密钥，核对地址，点「读取模型」或手填模型 ID。选一个模型，核对价格和权限，点「保存并测试」。测试和调用都可能收费。</li>
-      <li>在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，到「我的用量」核对请求 ID 和费用。</li>
-    </ol>
-    <p class="note" id="ai-deploy"><a href="site-docs/connect-provider.html#手动录入与模型授权">接入供应商</a> · <a href="site-docs/install.html#可选的-ai-部署提示词">用 AI 助手部署</a> · <a href="site-docs/install.html#高级安装">高级安装</a></p>
+    </details>
   </section>
   <section id="docs" class="section-block">
-    <div class="section-head"><h2>你要做什么？</h2></div>
+    <div class="section-head"><h2>常用文档</h2>
+      <p><a href="site-docs/member-setup.html#在门户中操作">收到同事邀请？配置你的客户端</a></p>
+    </div>
     <div class="docs-cards"><a class="doc-link-card" href="site-docs/inspect-request.html"><strong>排查请求</strong><span>遇到 402 能重试吗？按请求 ID 查原因和费用。</span></a>
 <a class="doc-link-card" href="site-docs/limits-and-billing.html"><strong>花费上限与费用</strong><span>为同事和 Agent 设置组共用额度，核对账单。</span></a>
 <a class="doc-link-card" href="site-docs/member-setup.html"><strong>接入同事和服务账号</strong><span>配置 Cursor 或命令行工具，申请服务账号，核对用量。</span></a>
 <a class="doc-link-card" href="site-docs/inspect-request.html#追踪一次任务运行"><strong>按任务 ID 对比费用</strong><span>给同一次运行的请求加上同一个任务 ID，再对比两次运行的费用。</span></a>
 <a class="doc-link-card" href="site-docs/install.html"><strong>安装与登录</strong><span>在单机上安装，配置登录方式与 HTTPS。</span></a>
 <a class="doc-link-card" href="site-docs/connect-provider.html"><strong>接入供应商</strong><span>导入已有配置，核对套餐与价格，按组开放模型。</span></a></div>
+    <details class="more-guides"><summary>更多文档</summary>
     <nav class="more-docs" aria-label="更多文档"><a href="site-docs/shared-budget.html">核对共用额度和账单</a>
 <a href="site-docs/coding-budget.html">Claude Code 和 Codex 预算</a>
 <a href="site-docs/agent-budget.html">排查 Agent 持续扣费</a>
@@ -236,6 +256,7 @@ claude -p "Hello"</code></pre>
 <a href="site-docs/api.html">HTTP 接口参考（英文）</a>
 <a href="site-docs/architecture.html">系统架构（英文）</a>
 <a href="site-docs/invariants.html">工程约束（英文）</a></nav>
+    </details>
   </section>
 </main>
   <footer class="site-footer site-footer-landing">
@@ -268,6 +289,42 @@ document.querySelectorAll('pre > code').forEach(code => {
     setTimeout(() => { btn.textContent = label; }, 1800);
   });
   code.parentElement.appendChild(btn);
+});
+</script>
+<script>
+// Keep one copy of the command. On phones the console comes before setup.
+const install = document.getElementById('install-guide');
+const phone = window.matchMedia('(max-width: 760px)');
+function placeInstall() {
+  if (phone.matches) {
+    document.getElementById('quickstart').before(install);
+    install.open = !!install.querySelector(':target') || install.matches(':target');
+  } else {
+    document.querySelector('.hero').append(install);
+    install.open = true;
+  }
+}
+placeInstall();
+phone.addEventListener('change', placeInstall);
+
+function revealGuide() {
+  const target = document.querySelector(':target');
+  if (!target) return;
+  let opened = false;
+  for (let node = target; node; node = node.parentElement) {
+    if (node.tagName === 'DETAILS' && !node.open) {
+      node.open = true;
+      opened = true;
+    }
+  }
+  if (opened) target.scrollIntoView();
+}
+revealGuide();
+window.addEventListener('hashchange', revealGuide);
+document.querySelectorAll('.home a[href^="#"]').forEach(link => {
+  link.addEventListener('click', () => {
+    if (link.hash === location.hash) revealGuide();
+  });
 });
 </script>
 </body>
