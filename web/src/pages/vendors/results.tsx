@@ -95,9 +95,9 @@ function BindProblem({ problem, busy, reload }: { problem: Problem; busy: boolea
   </div>
 }
 
-type NextActions = (grants: Grant[], rows: Outcome[]) => React.ReactNode
+type NextActions = (grants: Grant[], rows: Outcome[], ready: boolean) => React.ReactNode
 
-function ResultRows({ rows, directory, account, actions }: { rows: Outcome[]; directory: Directory; account?: Account; actions?: NextActions }) {
+function ResultRows({ rows, directory, account, actions }: { rows: Outcome[]; directory: Directory; account?: Account; actions?: (grants: Grant[]) => React.ReactNode }) {
   const { t } = useI18n()
   const failureText = useFailureText()
   const [page, setPage] = React.useState(0)
@@ -281,7 +281,7 @@ function ResultRows({ rows, directory, account, actions }: { rows: Outcome[]; di
       })}
     </ul>
     <Pager page={page} onPage={setPage} total={rows.length} size={PAGE_SIZE} />
-    {actions?.(grants, rows)}
+    {actions?.(grants)}
   </>
 }
 
@@ -305,10 +305,10 @@ function Tested({ report, directory, actions, onRetested }: {
   return <>
     {!report.error && !blocked && <PublishSummary rows={rows} />}
     {/* New results start their own page and access review. */}
-    <ResultRows key={account?.revision} rows={rows} directory={directory} account={account ?? report.account} actions={ready ? actions : undefined} />
+    <ResultRows key={account?.revision} rows={rows} directory={directory} account={account ?? report.account}
+      actions={actions && (grants => actions(grants, rows, ready))} />
     {error instanceof AccountSaveError && !error.rejected ? <SaveFailure error={error} /> : !!error && <PortalErrorView error={error} />}
     {run && <Button type="button" variant="outline" disabled={busy} data-testid="vendor-retest" onClick={run}>{t(busy ? "vendors.testing" : "vendors.retest")}</Button>}
-    {!ready && actions?.([], [])}
   </>
 }
 
@@ -340,13 +340,13 @@ export function Results({ fullPage, reports, directory, added, done, invite }: R
   const only = reports.length === 1 ? reports[0] : undefined
   const handoff = invite && next?.label === "setup.useClient" && next.state === "todo" &&
     !!only?.account && !only.error && !!only.results?.length
-  const actions: NextActions = (grants, rows) => {
+  const actions: NextActions = (grants, rows, ready) => {
     const reviewing = grants.some(g => g.status === "ready" || g.status === "pending")
     const shared = grants.some(g => g.status === "applied" || g.status === "unchanged") ||
       rows.some(row => row.groups_status === "applied" && !!row.groups?.length &&
         row.deployments.some(d => d.status === "enabled" || d.status === "reenabled" || d.status === "existing"))
     return <ResultActions next={next} done={done} invite={invite} reviewing={reviewing}
-      share={!!handoff && !reviewing && !!shared} />
+      share={ready && !reviewing && shared} />
   }
   return <div className={fullPage ? "space-y-4 py-4 wrap-anywhere" : "space-y-4 overflow-y-auto px-4 pb-5 wrap-anywhere"} data-testid="vendor-results">
     {held.error && <PortalErrorView error={held.error} retry={held.retry} />}
@@ -378,7 +378,7 @@ export function Results({ fullPage, reports, directory, added, done, invite }: R
           actions={handoff ? actions : undefined} onRetested={guided ? startup.refresh : undefined} />}
       </section>
     })}
-    {!handoff && actions([], [])}
+    {!handoff && <ResultActions next={next} done={done} invite={invite} reviewing={false} share={false} />}
   </div>
 }
 

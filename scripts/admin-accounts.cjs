@@ -3714,6 +3714,26 @@ const all = { providers: [working], models: [{ availability: 'ready' }], first: 
 const half = { providers: [working], models: [{ availability: 'ready' }] }
 const marked = prefs => prefs.has('tollarch-first-request')
 
+test('first provider reviews the successful model even if another model failed', async t => {
+  const { Results } = await load('pages/vendors/results.tsx')
+  firstRun(t, { ...half, other: ({ method }) => {
+    assert.equal(method, 'GET')
+    return { revision: 1, groups: [], inherited_groups: [] }
+  } })
+  const failed = { ...route, id: 'bad', public_model: 'bad', upstream_model: 'bad', enabled: false }
+  const results = [route, failed].map(model => ({
+    public_model: model.public_model, upstream_model: model.upstream_model,
+    groups_status: model.enabled ? 'review' : 'skipped',
+    deployments: [{ status: model.enabled ? 'enabled' : 'probe_failed', protocol: 'anthropic' }],
+  }))
+  const page = await mount(t, Results, { directory, invite: true, added: true, done() {},
+    reports: [{ name: account.name, results, account: { ...account, deployments: [route, failed] } }] })
+  await settle()
+  assert.ok(page.by('data-testid', 'vendor-retest'))
+  assert.ok(page.by('data-testid', 'vendor-confirm-groups'))
+  assert.equal(page.by('data-testid', 'vendor-invite')?.getAttribute('href'), undefined)
+})
+
 for (const retry of [false, true]) test('first provider reviews access before invitation ' + (retry ? 'after a retest' : 'on success'), async t => {
   const { Results } = await load('pages/vendors/results.tsx')
   const writes = []
