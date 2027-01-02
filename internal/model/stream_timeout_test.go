@@ -5,15 +5,65 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caoergou/tollarch/internal/manifest"
 	"github.com/caoergou/tollarch/internal/pricing"
 )
+
+// The clock must advance only while both the provider and the caller wait.
+// A TCP socket can block outside synctest, so run the real HTTP exchange over
+// net.Pipe. This listener serves one request per subtest.
+type streamListener struct{ conn net.Conn }
+
+func (l *streamListener) Accept() (net.Conn, error) {
+	c := l.conn
+	if c == nil {
+		return nil, net.ErrClosed
+	}
+	l.conn = nil
+	return c, nil
+}
+
+func (l *streamListener) Close() error   { return nil }
+func (l *streamListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8080} }
+
+func streamServer(t *testing.T, handler http.Handler) string {
+	// Keep the transport and its timers inside this subtest's clock.
+	proxyClients.Lock()
+	prev, had := proxyClients.entries["direct"]
+	delete(proxyClients.entries, "direct")
+	proxyClients.Unlock()
+	client := clientForResolved("direct", "", nil)
+	t.Cleanup(func() {
+		client.CloseIdleConnections()
+		proxyClients.Lock()
+		defer proxyClients.Unlock()
+		delete(proxyClients.entries, "direct")
+		if had {
+			proxyClients.entries["direct"] = prev
+		}
+	})
+
+	srv := &http.Server{Handler: handler}
+	t.Cleanup(func() { srv.Close() })
+	client.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
+		caller, provider := net.Pipe()
+		go srv.Serve(&streamListener{conn: provider})
+		return caller, nil
+	}
+	return "http://" + (&streamListener{}).Addr().String()
+}
+
+func streamClock(check func(*testing.T)) func(*testing.T) {
+	return func(t *testing.T) { synctest.Test(t, check) }
+}
 
 func TestSSELongMultiChunkStreamAndSlowTTFTAcrossProtocols(t *testing.T) {
 	const idleTimeout = 60 * time.Millisecond
@@ -36,8 +86,9 @@ func TestSSELongMultiChunkStreamAndSlowTTFTAcrossProtocols(t *testing.T) {
 		{name: "slow_ttft_before_headers", ttftDelay: 90 * time.Millisecond, chunkGap: 15 * time.Millisecond, chunks: 3},
 	} {
 		for _, proto := range []string{"openai-chat", "anthropic", "openai-responses"} {
-			t.Run(scenario.name+"/"+proto, func(t *testing.T) {
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Run(scenario.name+"/"+proto, streamClock(func(t *testing.T) {
+				start := time.Now()
+				url := streamServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if scenario.ttftDelay > 0 {
 						select {
 						case <-time.After(scenario.ttftDelay):
@@ -103,9 +154,8 @@ func TestSSELongMultiChunkStreamAndSlowTTFTAcrossProtocols(t *testing.T) {
 						send(fmt.Sprintf("event: response.completed\ndata: {\"type\":\"response.completed\",\"sequence_number\":%d,\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":6}}}\n\n", scenario.chunks+1))
 					}
 				}))
-				defer srv.Close()
 
-				m := &manifest.Manifest{Upstream: manifest.Upstream{Protocol: proto, URL: srv.URL}}
+				m := &manifest.Manifest{ProxyProfile: "direct", Upstream: manifest.Upstream{Protocol: proto, URL: url}}
 				w := httptest.NewRecorder()
 				var u pricing.Usage
 				var status int
@@ -121,10 +171,13 @@ func TestSSELongMultiChunkStreamAndSlowTTFTAcrossProtocols(t *testing.T) {
 				if err != nil || status != http.StatusOK {
 					t.Fatalf("expected clean stream completion, got status=%d err=%v body=%s", status, err, w.Body.String())
 				}
+				if elapsed, want := time.Since(start), scenario.ttftDelay+time.Duration(scenario.chunks)*scenario.chunkGap; elapsed != want {
+					t.Fatalf("stream took %v, want %v", elapsed, want)
+				}
 				if u["input_tokens"] != 10 || u["output_tokens"] != 6 {
 					t.Fatalf("unexpected usage: %v", u)
 				}
-			})
+			}))
 		}
 	}
 }
