@@ -95,7 +95,7 @@ function BindProblem({ problem, busy, reload }: { problem: Problem; busy: boolea
   </div>
 }
 
-type NextActions = (grants: Grant[]) => React.ReactNode
+type NextActions = (grants: Grant[], rows: Outcome[]) => React.ReactNode
 
 function ResultRows({ rows, directory, account, actions }: { rows: Outcome[]; directory: Directory; account?: Account; actions?: NextActions }) {
   const { t } = useI18n()
@@ -281,7 +281,7 @@ function ResultRows({ rows, directory, account, actions }: { rows: Outcome[]; di
       })}
     </ul>
     <Pager page={page} onPage={setPage} total={rows.length} size={PAGE_SIZE} />
-    {actions?.(grants)}
+    {actions?.(grants, rows)}
   </>
 }
 
@@ -293,17 +293,22 @@ export function SaveFailure({ error }: { error: AccountSaveError }) {
   </div>
 }
 
-function Tested({ report, directory, actions }: { report: Report; directory: Directory; actions?: NextActions }) {
+function Tested({ report, directory, actions, onRetested }: {
+  report: Report; directory: Directory; actions?: NextActions; onRetested?: () => void
+}) {
   const { t } = useI18n()
   // A custom address that Tollarch blocks fails the same way until the rule changes.
   const blocked = isEgressBlockedReport(report)
-  const { account, rows, busy, error, run } = useRetest({ account: report.error ? undefined : report.account, rows: report.results! }, report.account?.default_groups ?? [])
+  const { account, rows, busy, error, run } = useRetest(
+    { account: report.error ? undefined : report.account, rows: report.results! }, report.account?.default_groups ?? [], onRetested)
+  const ready = !busy && !error && !testFailed({ ...report, results: rows })
   return <>
     {!report.error && !blocked && <PublishSummary rows={rows} />}
     {/* New results start their own page and access review. */}
-    <ResultRows key={account?.revision} rows={rows} directory={directory} account={account ?? report.account} actions={actions} />
+    <ResultRows key={account?.revision} rows={rows} directory={directory} account={account ?? report.account} actions={ready ? actions : undefined} />
     {error instanceof AccountSaveError && !error.rejected ? <SaveFailure error={error} /> : !!error && <PortalErrorView error={error} />}
     {run && <Button type="button" variant="outline" disabled={busy} data-testid="vendor-retest" onClick={run}>{t(busy ? "vendors.testing" : "vendors.retest")}</Button>}
+    {!ready && actions?.([], [])}
   </>
 }
 
@@ -334,11 +339,11 @@ export function Results({ fullPage, reports, directory, added, done, invite }: R
   // does not mean the selected groups received access.
   const only = reports.length === 1 ? reports[0] : undefined
   const handoff = invite && next?.label === "setup.useClient" && next.state === "todo" &&
-    only?.account && !only.error && !only.syncError && !testFailed(only) && !!only.results?.length
-  const actions = (grants: Grant[]) => {
+    !!only?.account && !only.error && !!only.results?.length
+  const actions: NextActions = (grants, rows) => {
     const reviewing = grants.some(g => g.status === "ready" || g.status === "pending")
     const shared = grants.some(g => g.status === "applied" || g.status === "unchanged") ||
-      only?.results?.some(row => row.groups_status === "applied" && !!row.groups?.length &&
+      rows.some(row => row.groups_status === "applied" && !!row.groups?.length &&
         row.deployments.some(d => d.status === "enabled" || d.status === "reenabled" || d.status === "existing"))
     return <ResultActions next={next} done={done} invite={invite} reviewing={reviewing}
       share={!!handoff && !reviewing && !!shared} />
@@ -369,10 +374,11 @@ export function Results({ fullPage, reports, directory, added, done, invite }: R
             )}
           </>
         )}
-        {!!report.results?.length && <Tested report={report} directory={directory} actions={handoff ? actions : undefined} />}
+        {!!report.results?.length && <Tested report={report} directory={directory}
+          actions={handoff ? actions : undefined} onRetested={guided ? startup.refresh : undefined} />}
       </section>
     })}
-    {!handoff && actions([])}
+    {!handoff && actions([], [])}
   </div>
 }
 
@@ -396,7 +402,7 @@ function ResultActions({ next, done, invite, reviewing, share }: Pick<ResultsPro
     <a ref={invitation} href="/people?panel=invite" data-testid="vendor-invite">{t("vendors.inviteMember")}</a>
   </Button>
   return <div className="flex flex-wrap items-center gap-2">
-    {(share || reviewing) && inviteLink}
+    {share && inviteLink}
     <Button ref={button} type="button" variant={share || reviewing ? "outline" : "default"}
       onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
       {share || reviewing ? t("nav.member-connect") : next ? t("setup.next", t(next.label)) : t("vendors.done")}

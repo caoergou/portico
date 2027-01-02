@@ -3714,24 +3714,32 @@ const all = { providers: [working], models: [{ availability: 'ready' }], first: 
 const half = { providers: [working], models: [{ availability: 'ready' }] }
 const marked = prefs => prefs.has('tollarch-first-request')
 
-test('first provider reviews group access before the invitation, with no implicit grant', async t => {
+for (const retry of [false, true]) test('first provider reviews access before invitation ' + (retry ? 'after a retest' : 'on success'), async t => {
   const { Results } = await load('pages/vendors/results.tsx')
   const writes = []
+  const enabled = { ...route, public_model: 'one', upstream_model: 'one', enabled: true }
+  const provider = { ...account, deployments: [{ ...enabled, enabled: !retry }], default_groups: ['staff'] }
   firstRun(t, { ...half, other: ({ path, method, body }) => {
+    if (path.endsWith('/probe')) return { channel_id: enabled.id, revision: enabled.revision, request_id: 'retry' }
+    if (path === '/admin/api/connections/lab') return { ...provider, revision: 18, deployments: [enabled] }
     assert.equal(path, '/admin/api/model-access/one')
     if (method === 'PUT') writes.push(body)
     return { groups: writes.length ? ['staff'] : [], inherited_groups: [], revision: writes.length + 1 }
   } })
-  const deployments = [{ ...route, public_model: 'one', upstream_model: 'one', enabled: true }]
-  const results = [{ public_model: 'one', upstream_model: 'one', groups_status: 'review',
-    deployments: [{ status: 'enabled', protocol: 'anthropic' }] }]
+  const results = [{ public_model: 'one', upstream_model: 'one', groups_status: retry ? 'skipped' : 'review',
+    deployments: [{ status: retry ? 'probe_failed' : 'enabled', protocol: 'anthropic' }] }]
   const page = await mount(t, Results, { directory, invite: true, added: true, done() {},
-    reports: [{ name: account.name, results, account: { ...account, deployments, default_groups: ['staff'] } }] })
+    reports: [{ name: account.name, results, account: provider }] })
   await settle()
+  if (retry) {
+    await page.by('data-testid', 'vendor-retest').click()
+    await settle()
+  }
   assert.deepEqual(writes, [])
   const review = page.by('data-testid', 'vendor-access-review')
   assert.ok(review && document.activeElement === review, 'focus the review before client setup')
   assert.match(page.textContent, /Add · staff/)
+  assert.equal(page.by('data-testid', 'vendor-invite')?.getAttribute('href'), undefined)
   assert.ok(page.button('Client setup'))
   await page.by('data-testid', 'vendor-confirm-groups').click()
   await settle()
