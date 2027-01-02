@@ -345,6 +345,37 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 self.assertIn("被拒绝的请求" if locale else "refused request", paragraph)
                 self.assertIn("CSV", paragraph)
 
+    def test_direct_guide_links_before_fragment_navigation(self):
+        # While the HTML parser is running, location.hash is set but :target
+        # can still be absent. A cold navigation need not send hashchange.
+        runner = r"""
+const assert = require('node:assert/strict');
+const program = require('node:fs').readFileSync(0, 'utf8');
+for (const hash of ['#demo', '#quickstart', '#first-request', '#ai-deploy', '#clients', '#one-call', '#trade-offs']) {
+  const details = parentElement => ({
+    tagName: 'DETAILS', parentElement, open: false, querySelector: () => null,
+    matches: () => false, before() {}, scrollIntoView() {}
+  });
+  const install = details(null);
+  const first = details(install);
+  const nodes = { 'install-guide': install, 'first-request': first, 'ai-deploy': {parentElement: first, scrollIntoView() {}},
+    demo: details(null), quickstart: details(null), clients: details(null), 'one-call': details(null), 'trade-offs': details(null) };
+  const document = { getElementById: id => nodes[id], querySelector: () => null, querySelectorAll: () => [] };
+  const window = { matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener() {} };
+  require('node:vm').runInNewContext(program, {window, document, location: {hash}});
+  for (let n = nodes[hash.slice(1)]; n; n = n.parentElement) {
+    if (n.tagName === 'DETAILS') assert.ok(n.open, hash);
+  }
+  assert.equal(install.open, ['#ai-deploy', '#first-request'].includes(hash));
+}
+"""
+        for locale in ("", "zh/"):
+            with self.subTest(locale=locale):
+                page = (DOCS / locale / "index.html").read_text(encoding="utf-8")
+                script, = [s for s in re.findall(r"<script>(.*?)</script>", page, re.S) if "revealGuide" in s]
+                result = subprocess.run(["node", "-e", runner], input=script, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_mobile_start_order(self):
         for locale in ("", "zh/"):
             with self.subTest(locale=locale):
