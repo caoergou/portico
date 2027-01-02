@@ -435,6 +435,75 @@ LANGUAGE_SCRIPT: Final[str] = """<script id="site-language">
 </script>"""
 
 
+# Check an application asset, not an opaque cross-origin response that also succeeds on a 502.
+DEMO_SCRIPT: Final[str] = r"""<script id="demo-launch">
+(() => {
+  const link = document.getElementById('try');
+  const status = document.getElementById('demo-status');
+  const options = document.getElementById('demo-options');
+  document.getElementById('demo-direct').href = link.href;
+  const label = link.textContent;
+  const zh = document.documentElement.lang === 'zh-CN';
+  let active;
+  function stop(message = '') {
+    if (active) clearTimeout(active.timer);
+    active = null;
+    link.textContent = label;
+    status.textContent = message;
+    options.hidden = !message;
+  }
+  function start() {
+    const run = {};
+    active = run;
+    link.textContent = zh ? '取消等待' : 'Cancel';
+    status.textContent = zh ? '正在启动演示，准备好后自动打开。' : 'Starting the demo. It will open when ready.';
+    options.hidden = false;
+    function probe(attempt) {
+      const icon = new Image();
+      const current = () => active === run && run.icon === icon;
+      run.icon = icon;
+      function retry() {
+        if (!current()) return;
+        clearTimeout(run.timer);
+        run.icon = null;
+        if (attempt === 10) {
+          stop(zh ? '暂时无法连接。可重试或查看接入演示。' : 'The demo is unreachable. Try again or preview setup.');
+          return;
+        }
+        run.timer = setTimeout(() => probe(attempt + 1), Math.min(8000, attempt * 3000));
+      }
+      icon.onload = () => {
+        if (!current()) return;
+        stop();
+        if (!document.hidden) location.assign(link.href);
+      };
+      icon.onerror = retry;
+      run.timer = setTimeout(retry, 5000);
+      icon.referrerPolicy = 'no-referrer';
+      icon.src = link.href.replace(/\/$/, '') + '/favicon.png?launch=' + Date.now();
+    }
+    probe(1);
+  }
+  link.addEventListener('click', event => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (active) stop();
+    else start();
+  });
+  // Choosing another action, even an already selected fragment, cancels the redirect.
+  document.addEventListener('click', event => {
+    if (active && !link.contains(event.target)) stop();
+  }, true);
+  window.addEventListener('pagehide', () => stop());
+  window.addEventListener('hashchange', () => {
+    stop();
+    if (location.hash === '#live') start();
+  });
+  if (location.hash === '#live') start();
+})();
+</script>"""
+
+
 INTERACTIVE_SCRIPT: Final[str] = """<script>
 document.querySelectorAll('pre > code').forEach(code => {
   const btn = document.createElement('button');
@@ -593,35 +662,35 @@ def render_landing(lang: Lang) -> str:
 
     title = tr("Tollarch｜团队共用的开源自托管 AI 网关",
                "Tollarch · Open-source, self-hosted AI gateway for teams")
-    intro = tr("给每位成员和服务账号独立密钥。按组开放模型、控制预算，用请求 ID 核对每笔费用。",
-               "Self-host your gateway. Issue separate keys, set shared budgets and trace costs by request ID.")
+    intro = tr("一行命令启动，接入模型，按组分给团队。成员用自己的密钥，继续使用 Claude Code、Codex 等工具。",
+               "Start with one command, connect a provider and share models by group. Members use their own keys in Claude Code, Codex and other tools.")
     run_anchor = tr("追踪一次任务运行", "trace-one-run-of-a-job")
 
     features = [
-        ("access", tr("权限", "Access"), tr("谁可以用哪些模型？", "Who can use each model?"),
-         tr("Data 组可以用 3 个模型，Engineering 组可以用 9 个。成员和服务账号各用自己的密钥，可以单独撤销。",
-            "Data has access to 3 models and Engineering has access to 9. People and services use separate keys that you can revoke individually."),
-         "member-setup.html", tr("为同事和服务账号授权", "Set up access"),
-         picture("landing-groups", tr("Data 组与 Engineering 组的可用模型和额度", "Models and spending limits for Data and Engineering"),
-                 tr("分组与上限", "Groups and limits"))),
-        ("limits", tr("预算", "Limits"), tr("超出上限，请求会发出去吗？", "What if the next call costs too much?"),
-         tr("Carol 每天可用 $5.00，已花 $4.56。这次需要预留 $2.08，余额不足。网关在发送前拦下了这笔请求，未产生费用。",
-            "Carol spent $4.56 of her $5.00 daily limit. The next request needs a $2.08 reserve. The gateway stops it before sending it to a provider. This request costs nothing."),
-         "limits-and-billing.html", tr("设置花费上限", "Set spending limits"),
-         picture("landing-refused", tr("Carol 的请求因超出每日上限被拦下，未计费", "Carol's request was blocked before sending and was not billed"),
-                 tr("拒绝原因与计费状态", "Refusal and billing status"))),
-        ("usage", tr("用量", "Usage"), tr("团队花了多少？", "Where did the budget go?"),
-         tr("按天查看模型花费、请求量和失败率。无法确认的费用会单独标注，核对账单时可以追到具体请求。",
-            "See daily spend by model alongside request volume and failures. Unknown costs stay separate so you can investigate them by request ID."),
-         "inspect-request.html", tr("排查一条请求", "Investigate a request"),
-         picture("console-overview", tr("管理员概览中的本月花费和各模型每日花费", "Monthly spend and daily cost by model in Overview"),
-                 tr("管理员概览", "Administrator overview"), phone="landing-overview-phone")),
         ("providers", tr("接入", "Models"), tr("供应商密钥留在网关", "Keep provider keys on the gateway"),
          tr("选定供应商，填入密钥，核对地址后读取模型。成员用自己的网关密钥，继续使用 Claude Code、Codex 等客户端。",
             "Choose a provider, check the destination and fetch models. People keep their tools, including Claude Code and Codex, and use their own gateway keys."),
          "providers-and-clients.html", tr("供应商与客户端", "Providers and clients"),
          picture("landing-provider", tr("添加供应商并选择模型", "Adding a provider and choosing models"),
                  tr("添加供应商", "Add provider"))),
+        ("access", tr("权限", "Access"), tr("按组分配模型", "Share models by group"),
+         tr("Data 组可以用 3 个模型，Engineering 组可以用 9 个。成员和服务账号各用自己的密钥，可以单独撤销。",
+            "Data has access to 3 models and Engineering has access to 9. People and services use separate keys that you can revoke individually."),
+         "member-setup.html", tr("为同事和服务账号授权", "Set up access"),
+         picture("landing-groups", tr("Data 组与 Engineering 组的可用模型和额度", "Models and spending limits for Data and Engineering"),
+                 tr("分组与上限", "Groups and limits"))),
+        ("limits", tr("预算", "Limits"), tr("设置团队预算", "Set team budgets"),
+         tr("给成员或组设置花费上限。额度不足时，网关会在转发前拒绝请求，成员可以查看原因。",
+            "Set spending limits for members or groups. When a request would exceed a limit, the gateway stops it before forwarding it and shows the member why."),
+         "limits-and-billing.html", tr("设置花费上限", "Set spending limits"),
+         picture("landing-refused", tr("Carol 的请求因超出每日上限被拦下，未计费", "Carol's request was blocked before sending and was not billed"),
+                 tr("拒绝原因与计费状态", "Refusal and billing status"))),
+        ("usage", tr("用量", "Usage"), tr("查看团队用量", "Review team usage"),
+         tr("按天查看模型花费、请求量和失败率。无法确认的费用会单独标注，核对账单时可以追到具体请求。",
+            "See daily spend by model alongside request volume and failures. Unknown costs stay separate so you can investigate them by request ID."),
+         "inspect-request.html", tr("排查一条请求", "Investigate a request"),
+         picture("console-overview", tr("管理员概览中的本月花费和各模型每日花费", "Monthly spend and daily cost by model in Overview"),
+                 tr("管理员概览", "Administrator overview"), phone="landing-overview-phone")),
     ]
     # Native radios provide a single Tab stop and arrow-key selection, even without JS.
     feature_rows = "\n".join(
@@ -734,7 +803,7 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
 {header_html(lang, root_prefix=root, alt_href=alt, is_landing=True)}
 <main class="landing-main">
   <section class="hero">
-    <div class="pitch">
+    <div class="pitch" id="live">
       <div class="hero-copy">
         <a class="release" href="{GITHUB}/releases/tag/{LOCAL_VERSION}">{LOCAL_VERSION} · {tr('候选版', 'Release candidate')}</a>
         <h1>{tr('团队共用的<br><span>自托管 AI 网关</span>', 'One AI gateway<br><span>for your team.</span>')}</h1>
@@ -743,7 +812,11 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
           <a class="btn btn-primary" id="try" href="{DEMO}">{tr('在线体验', 'Try online')}</a>
           <a class="btn btn-secondary tour-link" href="#why-tollarch">{tr('控制台预览', 'Explore features')}</a>
           <a class="btn btn-secondary install-link" href="#docker">{tr('本机部署', 'Run locally')}</a>
-          <p>{tr('共享演示，请勿输入真实密钥。<br>若遇 502，请等一分钟再刷新。', 'Shared demo. Never enter real keys. <br>On a 502, retry in a minute.')} <a href="#demo">{tr('体验指引', 'Demo guide')}</a></p>
+          <p>{tr('共享演示，请勿输入真实密钥。', 'Shared demo. Never enter real keys.')} <a href="#demo">{tr('体验指引', 'Demo guide')}</a>
+            <noscript>{tr('若遇 502，请稍后重试。', 'On a 502, try again shortly.')}</noscript>
+            <span id="demo-status" role="status"></span>
+            <span id="demo-options" hidden><a href="#why-tollarch">{tr('先看接入演示', 'Preview setup')}</a> · <a id="demo-direct">{tr('直接打开控制台', 'Open directly')}</a></span>
+          </p>
         </div>
       </div>
       <div class="arch" aria-hidden="true"></div>
@@ -772,7 +845,7 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
   </section>
   <section class="section-block" id="why-tollarch">
     <div class="section-head">
-      <h2>{tr('团队如何使用 Tollarch？', 'Explore the console')}</h2>
+      <h2>{tr('接入模型，分给团队', 'Connect and share models')}</h2>
       <p>{tr('以下截图来自共享演示，成员和供应商均为模拟。', 'Screenshots use fictional people and simulated providers.')}</p>
     </div>
     <div class="tour" role="group" aria-label="{tr('选择功能', 'Choose a feature')}">
@@ -782,11 +855,11 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
   <section class="section-block guides">
     <div class="section-head"><h2>{tr('动手试试', 'Try it yourself')}</h2></div>
     <details id="demo">
-      <summary>{tr('在线演示怎么玩？', 'What can I try in the online demo?')}</summary>
+      <summary>{tr('体验管理员和成员视角', 'Try the admin and member views')}</summary>
       <p>{tr('点击<a href="#try">页首的「在线体验」</a>，无需注册或密钥。所有人都能看到修改，数据会定期重置。', 'Choose <a href="#try">Try online at the top</a>. No account or key required. Visitors share changes and the data resets regularly.')}</p>
       <ol>
-        <li>{tr('选择成员 <strong>Bob</strong>，打开「我的用量」，点开一条请求，复制请求 ID。', 'Choose <strong>Bob</strong>, a member. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
-        <li>{tr('用隐私窗口再次打开演示，选择管理员 <strong>Alice</strong>。在「请求记录」里搜索这个 ID。', 'In a private window, open the demo as <strong>Alice</strong>, the administrator. Search for the same ID in <strong>Request records</strong>.')}</li>
+        <li>{tr('选择管理员 <strong>Alice</strong>，在「供应商」查看已接入的模型，在「成员」查看各组的使用权限。', 'Choose <strong>Alice</strong>, the administrator. Review the connected models in <strong>Providers</strong> and group access in <strong>Members</strong>.')}</li>
+        <li>{tr('切换到成员 <strong>Bob</strong>，在「模型与额度」选择可用模型，发送一条测试请求。', 'Switch to <strong>Bob</strong>, a member. In <strong>Models &amp; limits</strong>, select an available model and send a trial request.')}</li>
       </ol>
       <a href="#one-call">{tr('对比两人的截图', 'Compare the screenshots')}</a>
     </details>
@@ -872,6 +945,7 @@ claude -p "Hello"</code></pre>
 </main>
 {footer_html(lang, root_prefix=root, is_landing=True)}
 {INTERACTIVE_SCRIPT}
+{DEMO_SCRIPT}
 <script>
 // Keep one copy of the command. On phones the console comes before setup.
 const install = document.getElementById('install-guide');
@@ -886,8 +960,6 @@ function placeInstall() {{
   }}
 }}
 placeInstall();
-// Start wide screens with the full dashboard. Preserve the visitor's selection on resize.
-if (!phone.matches) document.getElementById('show-usage').checked = true;
 phone.addEventListener('change', placeInstall);
 
 function revealGuide() {{

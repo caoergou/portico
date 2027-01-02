@@ -376,6 +376,73 @@ for (const hash of ['#demo', '#quickstart', '#first-request', '#ai-deploy', '#cl
                 result = subprocess.run(["node", "-e", runner], input=script, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_demo_waits_for_the_console_and_leaves_the_preview_available(self):
+        runner = r"""
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(0, 'utf8');
+function visit(hash = '') {
+  const events = {}, timers = new Map(), images = [], visits = [];
+  let timer = 0;
+  const link = { href: 'https://example.test', textContent: 'Open', contains: target => link === target,
+    addEventListener: (key, fn) => { events[key] = fn; } };
+  const status = {};
+  const browser = {
+    document: { documentElement: { lang: 'en' }, hidden: false,
+      addEventListener: (key, fn) => { events['document-' + key] = fn; },
+      getElementById: id => id === 'try' ? link : id === 'demo-status' ? status : {} },
+    location: { hash, assign: value => visits.push(value) },
+    window: { addEventListener: (key, fn) => { events[key] = fn; } },
+    Image: class { constructor() { images.push(this); } },
+    setTimeout: fn => { timers.set(++timer, fn); return timer; }, clearTimeout: id => timers.delete(id),
+  };
+  require('node:vm').runInNewContext(source, browser);
+  return {events, timers, images, visits, link, status, browser,
+    click: () => events.click({button: 0, preventDefault() {}}),
+    tick() { const [id, fn] = timers.entries().next().value; timers.delete(id); fn(); }};
+}
+const v = visit();
+assert.equal(v.images.length, 0);
+v.events.click({button: 0, ctrlKey: true, preventDefault() { assert.fail(); }});
+assert.equal(v.images.length, 0);
+v.click();
+assert.match(v.images[0].src, /^https:\/\/example\.test\/favicon\.png\?/);
+v.images[0].onerror();
+assert.equal(v.visits.length, 0);
+v.tick();
+v.images[1].onload();
+assert.deepEqual(v.visits, [v.link.href]);
+assert.equal(v.timers.size, 0);
+const stalled = visit('#live');
+const late = stalled.images[0].onload;
+for (let n = 0; n < 40 && stalled.timers.size; n++) stalled.tick();
+assert.equal(stalled.timers.size, 0);
+assert.ok(stalled.images.length > 1 && stalled.images.length <= 10);
+assert.ok(stalled.status.textContent);
+late();
+assert.equal(stalled.visits.length, 0);
+stalled.click();
+stalled.images.at(-1).onload();
+assert.equal(stalled.visits.length, 1);
+for (const action of ['pagehide', 'hashchange', 'click', 'document-click']) {
+  const a = visit('#live');
+  const arrive = a.images[0].onload;
+  if (action === 'click') a.click();
+  else { a.browser.location.hash = '#why-tollarch'; a.events[action]({ target: {} }); }
+  arrive();
+  assert.equal(a.visits.length, 0);
+  assert.equal(a.timers.size, 0);
+}
+"""
+        for locale in ("", "zh/"):
+            with self.subTest(locale=locale):
+                page = (DOCS / locale / "index.html").read_text(encoding="utf-8")
+                self.assertIn('id="live"', page)
+                self.assertIn('id="demo-status"', page)
+                self.assertLess(page.index('id="show-providers"'), page.index('id="show-access"'))
+                code, = re.findall(r'<script id="demo-launch">(.*?)</script>', page, re.S)
+                result = subprocess.run(["node", "-e", runner], input=code, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_mobile_start_order(self):
         for locale in ("", "zh/"):
             with self.subTest(locale=locale):
