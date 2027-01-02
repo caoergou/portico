@@ -35,8 +35,8 @@ function SetupCommand() {
   const { t } = useI18n()
   const [method, setMethod] = React.useState<Method>("docker")
   return (
-    <div className="space-y-3">
-      <p className="text-muted-foreground">{t("setup.intro")}</p>
+    <div className="space-y-3 pt-2">
+      <p className="text-muted-foreground">{t("setup.readCode")}</p>
       <ToggleGroup type="single" variant="outline" value={method} aria-label={t("setup.method")}
         onKeyDown={e => selectOnArrow(e.currentTarget, methods, method, e.key, setMethod)}
         onValueChange={value => value && setMethod(value as Method)}>
@@ -46,7 +46,7 @@ function SetupCommand() {
       </ToggleGroup>
       <Command key={method} text={setupCommands[method]} />
       <details className="text-xs text-muted-foreground" data-testid="setup-paas-hint">
-        <summary className="cursor-pointer py-1">{t("setup.paasTitle")}</summary>
+        <summary className="cursor-pointer py-2 max-md:min-h-11">{t("setup.paasTitle")}</summary>
         <p className="pt-1 leading-relaxed">{t("setup.paasHelp")}</p>
       </details>
     </div>
@@ -88,8 +88,11 @@ export default function Setup() {
   React.useEffect(() => {
     if (!locked && error && setupMessage(error) === "setup.origin" && more.current) more.current.open = true
   }, [locked, error])
+  const backupButton = React.useRef<HTMLButtonElement>(null)
   const next = React.useRef<HTMLAnchorElement>(null)
-  React.useEffect(() => { if (complete) next.current?.focus() }, [complete])
+  React.useEffect(() => {
+    if (complete && !pending) (backupButton.current ?? next.current)?.focus()
+  }, [complete, pending])
 
   function submit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -129,18 +132,24 @@ export default function Setup() {
         </div>
       ) : !complete ? (
         <>
-          <SetupCommand />
+          <p id="setup-intro" className="text-muted-foreground">{t("setup.intro")}</p>
           <form ref={formRef} method="post" className="grid gap-4" onSubmit={submit}>
-            <p className="text-xs text-muted-foreground">{t("setup.oidc")}</p>
-            <div className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
-                <Field label={t("setup.token")} name="token" type={visible ? "text" : "password"}
-                  autoComplete="off" autoCapitalize="none" spellCheck={false} required />
+            <p className="text-sm">{t("setup.oidc")}</p>
+            <div className="space-y-2">
+              <div className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <Field label={t("setup.token")} name="token" type={visible ? "text" : "password"}
+                    aria-describedby="setup-intro" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
+                </div>
+                <Button variant="outline" type="button" size="icon" className="border-muted-foreground"
+                  aria-label={t(visible ? "setup.hide" : "setup.show")} onClick={() => setVisible(v => !v)}>
+                  {visible ? <EyeOff /> : <Eye />}
+                </Button>
               </div>
-              <Button variant="outline" type="button" size="icon" className="border-muted-foreground"
-                aria-label={t(visible ? "setup.hide" : "setup.show")} onClick={() => setVisible(v => !v)}>
-                {visible ? <EyeOff /> : <Eye />}
-              </Button>
+              <details data-testid="setup-command-help">
+                <summary className="cursor-pointer py-2 text-primary max-md:min-h-11">{t("setup.findCode")}</summary>
+                <SetupCommand />
+              </details>
             </div>
             <Field label={t("signin.email")} name="email" type="email" autoComplete="email" maxLength={254} required />
             <NewPassword />
@@ -170,7 +179,7 @@ export default function Setup() {
           {complete.backup && (
             <div className="space-y-3 border-t py-4">
               <p className="text-muted-foreground">{t("setup.reminder")}</p>
-              <Button id="backup" variant="default" disabled={pending} onClick={() => run(download)}>
+              <Button ref={backupButton} id="backup" variant="default" disabled={pending} onClick={() => run(download)}>
                 <Download /> {t("setup.backup")}
               </Button>
             </div>

@@ -2998,6 +2998,18 @@ test('when both clock headers are missing only a new request ID confirms a check
   });
 });
 
+test('one-line setup starts with the code field and keeps server commands in closed help', async t => {
+  const { default: Setup } = await load('pages/setup.tsx');
+  const ui = await mount(t, h(Setup));
+  const first = ui.find('form').tags('input')[0];
+  assert.equal(first.name ?? first.getAttribute('name'), 'token');
+  const help = ui.el.by('data-testid', 'setup-command-help');
+  assert.ok(help);
+  assert.equal(help.tagName, 'DETAILS');
+  assert.equal(help.getAttribute('open'), null);
+  assert.match(help.textContent, /docker exec tollarch tollarch-server setup-token/);
+});
+
 test('after setup the success page goes straight to Add provider without repeating the guide', async t => {
   const { default: Setup } = await load('pages/setup.tsx');
   const ui = await mount(t, h(Setup), { api: path => path === '/setup' ? json({ backup_available: false }) : json({}, 404) });
@@ -3016,6 +3028,7 @@ test('after setup the success page goes straight to Add provider without repeati
   const next = ui.el.all(n => n.tagName === 'A' && n.getAttribute('href') === '/vendors?add=1');
   assert.equal(next.length, 1);
   assert.equal(next[0].textContent, 'Add provider');
+  assert.ok(ui.doc.activeElement === next[0]);
 });
 
 test('after setup the backup branch still goes straight to Add provider without repeating the guide', async t => {
@@ -3037,4 +3050,5 @@ test('after setup the backup branch still goes straight to Add provider without 
   const backupLink = ui.el.all(n => n.tagName === 'A' && n.getAttribute('href') === '/vendors?add=1');
   assert.equal(backupLink.length, 1);
   assert.equal(backupLink[0].textContent, 'Add provider');
+  assert.ok(ui.doc.activeElement === ui.el.by('id', 'backup'), 'focus the one-time backup first');
 });
